@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security vulnerability
+    url: https://github.com/TIZZ13/DeepTiz-Browser/security/policy
+    about: Please report security issues privately.
+  - name: Releases & downloads
+    url: https://github.com/TIZZ13/DeepTiz-Browser/releases
+    about: Download installers for Linux and Windows.

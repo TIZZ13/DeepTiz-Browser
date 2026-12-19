@@ -1,24 +1,29 @@
-# История изменений
+# Changelog
 
-## 1.0.0 — 2026-12-20
+All notable changes to DeepTiz Browser are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-Первый публичный релиз DeepTiz Browser для Linux и Windows 10/11.
+## [1.0.0] — 2026-12-20
 
-### Основное
-- Собственный браузер на Qt 6 WebEngine (Chromium) с матовым «стеклянным» интерфейсом Liquid Glass.
-- 5 тёмных тем и 7 акцентов; статичные (8 SVG-пейзажей + свои) и 7 живых анимированных обоев новой вкладки.
-- Виджеты новой вкладки: часы, календарь, цитата, прогресс дня, фокус-таймер, секундомер, заметка, обратный отсчёт; 3 стиля, перетаскивание с коллизиями, предпросмотр и включение/выключение, сохранение раскладки.
-- Командная палитра (Ctrl+K), Split View (Alt+Ctrl+U), закреплённые вкладки, папки вкладок и закладок как в Firefox, разделители и переименование.
-- Панель загрузок в стиле Firefox с прогрессом на кнопке, паузой, отменой, проверкой файлов; страница загрузок с поиском.
-- Панель настроек справа; приветственное обучение с выбором из 28 языков (по умолчанию English); заставка при запуске с приветствием по времени суток.
-- Глобальные анимации и звуки печати (5 стилей/5 звуков), плавная прокрутка, чувствительность колёсика, Ctrl+колесо с пилюлей процентов, выбор поисковика в строке новой вкладки.
-- 17 шрифтов интерфейса и сайтов (Terraria, Minecraft, Inter и др.), нормализованные по размеру.
-- Инструменты: скриншот (Ctrl+Shift+S), PDF, исходный код (Ctrl+U), DevTools (F12).
-- Приватность: блокировка рекламы/трекеров, HTTPS-only, антифингерпринт, отключение WebRTC, нулевая телеметрия.
-- Импорт cookies Google/Яндекс из Firefox.
-- Экспорт/импорт закладок (Netscape HTML, JSON) и настроек (JSON); подсказки в адресной строке из истории и закладок; автосохранение сеанса.
-- Кросс-платформенная сборка (Linux/Windows 10/11), CI, тесты ядра, упаковка .deb/tar.gz/zip/установщик.
+First public release for Linux and Windows 10/11.
 
-### Известные ограничения
-- Windows-сборка требует Qt 6 WebEngine (MSVC 2022 x64); готовые артефакты формируются CI.
-- Расширения браузера, синхронизация между устройствами и менеджер паролей запланированы на следующие версии.
+### Added
+- Standalone Qt 6 WebEngine browser with matte liquid-glass UI, 5 dark themes, and 7 muted accents.
+- Static wallpapers (8 SVG landscapes + custom images) and 7 smooth live Canvas wallpapers.
+- New-tab widgets: Clock, Calendar, Quote, Day progress, Focus timer, Stopwatch, Note, New Year countdown; 3 styles, drag & drop with collision bounce, per-widget toggles and previews, saved layouts.
+- Command palette (`Ctrl+K`), Split View (`Alt+Ctrl+U`), pinned tabs, tab folders, rename.
+- Firefox-style bookmarks toolbar (folders, nested folders, separators, rename, drag ghost) and downloads panel with progress on toolbar button.
+- 28 interface languages (English default) with onboarding language picker and Settings card; live switching.
+- 17 selectable fonts (Terraria, Minecraft, Inter, etc.) normalized to consistent size across UI, pages, widgets, and websites.
+- Typing animations (5 styles), synthesized key sounds (5 packs), smooth scrolling, wheel sensitivity, `Ctrl+wheel` zoom pill, new-tab search-engine picker.
+- Startup splash with time-of-day greeting and first-run onboarding.
+- Privacy suite: ad/tracker blocker, HTTPS-only, anti-fingerprinting, WebRTC off, DoH/proxy, zero telemetry, Firefox cookie import, local download scanner.
+- Tools: screenshot, PDF export, view source, DevTools; export/import bookmarks (Netscape HTML/JSON) and settings (JSON); address bar suggestions; session autosave.
+- Tests (`ctest`), Linux `.deb`/`.tar.gz` packaging, Windows `windeployqt` zip + Inno Setup installer, GitHub Actions CI and release workflows.
+
+### Known limitations
+- Windows binaries are built by GitHub Actions with Qt 6.8 MSVC 2022 x64 + WebEngine.
+- DRM/Widevine is not bundled by Qt WebEngine.
+- Extensions, cross-device sync, reader mode, and a password manager are planned for future releases.
+- Some locale translations beyond major terms may benefit from native-speaker review.
+
+[1.0.0]: https://github.com/TIZZ13/DeepTiz-Browser/releases/tag/v1.0.0

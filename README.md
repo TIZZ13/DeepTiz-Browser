@@ -1,225 +1,223 @@
-# DeepTiz Browser
+<p align="center">
+  <img src="assets/logo-256.png" width="112" alt="DeepTiz Browser logo">
+</p>
 
-Приватный браузер для Linux на движке **Chromium (QtWebEngine)** с собственным интерфейсом в духе Liquid Glass: матовые тёмно-синие и чёрные тона, статичные и живые обои новой вкладки, настоящее размытие фона KDE Plasma, плавные анимации и собственная многоуровневая защита приватности.
+<h1 align="center">DeepTiz Browser</h1>
 
-> Движок Chromium уже поставляется системным пакетом `qt6-webengine`. Отдельный Chromium или Electron не требуется.
+<p align="center">
+  A calm, private, open-source web browser built on Chromium (Qt 6 WebEngine) —<br>
+  matte liquid-glass interface, live wallpapers, desktop widgets, zero telemetry.
+</p>
 
-> **DeepTiz Browser 1.0.0** · открытый исходный код (GPL-3.0-or-later) · Linux и Windows 10/11 · без телеметрии.
->
-> Автосборка: `.github/workflows/ci.yml` (Linux + Windows), `.github/workflows/release.yml` (теги `v*` → GitHub Release с `.deb`, `.tar.gz`, Windows `.zip` и установщиком Inno Setup). Локальная упаковка Linux: `packaging/linux/package.sh`; Windows: `packaging/windows/package.ps1` + `deeptiz.iss`.
+<p align="center">
+  <a href="https://github.com/TIZZ13/DeepTiz-Browser/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/TIZZ13/DeepTiz-Browser/actions/workflows/ci.yml/badge.svg"></a>
+  <img alt="Platforms" src="https://img.shields.io/badge/platform-Linux%20%7C%20Windows%2010%2F11-2f6f8f">
+  <img alt="License" src="https://img.shields.io/badge/license-GPL--3.0--or-later-success">
+  <img alt="Qt" src="https://img.shields.io/badge/Qt-6.8%2B-41CD52">
+  <img alt="Telemetry" src="https://img.shields.io/badge/telemetry-none-4a658e">
+  <img alt="Languages" src="https://img.shields.io/badge/languages-28-7a6fa8">
+</p>
 
-## Windows 10/11
+<p align="center">
+  <img src="docs/media/newtab.png" alt="DeepTiz Browser new tab with live Sakura wallpaper and widgets" width="900">
+</p>
 
-- Исходники собираются без изменений через CMake + Qt 6 (MSVC 2022 x64 или MinGW); KF6WindowSystem на Windows не требуется, вместо него используется DWM (тёмный режим, скругление углов, Acrylic).
-- Пути данных: `%APPDATA%\DeepTiz Browser` и `%LOCALAPPDATA%\DeepTiz Browser`. UA и импорт cookies Firefox учитывают Windows.
-- CI (`windows-latest`) ставит Qt 6.8.3 `win64_msvc2022_64` + `qtwebengine`, собирает, прогоняет тесты, запускает `windeployqt`, собирает `DeepTiz-Browser-1.0.0-win64.zip` и Inno Setup установщик.
-- Локальная сборка:
+<p align="center">
+  <img src="docs/media/live-wallpapers.gif" alt="DeepTiz live wallpapers showcase" width="760">
+</p>
+
+---
+
+## Why DeepTiz?
+
+DeepTiz Browser is a complete desktop browser with its own interface — not a reskinned Electron wrapper. It pairs the Chromium engine from Qt 6 WebEngine with a quiet matte-glass UI, useful built-in tools, and privacy protections enabled by default.
+
+- **Zero telemetry** — no analytics, counters, crash uploads, or background sync.
+- **Beautiful by default** — 5 dark themes, 8 static SVG landscapes, and 7 real-time animated wallpapers rendered on Canvas.
+- **Useful new tab** — draggable widgets with collision physics, 3 visual styles, previews, and per-widget toggles.
+- **Firefox-grade workflows** — bookmarks toolbar with folders, nested folders, separators, inline rename and drag ghost; Firefox-style downloads panel; tab folders and pinned tabs.
+- **Power tools, no clutter** — command palette (Ctrl+K), Split View, screenshots, PDF export, view source, and DevTools.
+- **Speaks your language** — 28 languages with English as the default; switch any time in Settings or at the end of onboarding.
+- **Personal** — 17 bundled fonts including Terraria and Minecraft, typing animations and key sounds, smooth wheel scrolling with adjustable sensitivity, and a custom search-engine picker right in the new-tab search bar.
+- **Open source** — GPL-3.0-or-later, reproducible CMake builds, Linux + Windows CI, and unit tests.
+
+## Screenshots
+
+| Settings drawer | Command palette |
+| --- | --- |
+| ![Settings panel](docs/media/settings.png) | ![Command palette](docs/media/command-palette.png) |
+
+| Downloads panel | First-run welcome |
+| --- | --- |
+| ![Downloads](docs/media/downloads.png) | ![Welcome](docs/media/welcome.png) |
+
+<p align="center">
+  <img src="docs/media/splash.png" alt="DeepTiz Browser startup splash" width="820">
+</p>
+
+## Features
+
+### Appearance & New Tab
+- 5 dark themes (**Abyss, Midnight, Slate, Ocean, Carbon**) and 7 muted accents.
+- **Static wallpapers**: 8 SVG landscapes + custom image (PNG/JPG/WebP/BMP up to 30 MB) + no wallpaper.
+- **Live wallpapers**: Aurora Lake, Lunar Peaks, Misty Forest, Sunset Surf, Blooming Sakura, Warm Dunes, Summer Meadow — smooth Canvas scenes with stars, snow, leaves, birds, petals, dust, caravans, and dandelion seeds. They pause when hidden and respect reduced-motion/animation settings.
+- **New-tab widgets**: Clock, Calendar, Quote, Day progress, Focus timer (25 min), Stopwatch, Note, New Year countdown.
+  - 3 styles: **DeepTiz** (matte dark glass), **Apple Glass** (light frosted glass), **Minimal**.
+  - Drag & drop with translucent ghost, collision blocking, bounce feedback, keyboard nudging, and saved layout.
+  - Enable/disable individual widgets; live previews in Settings → Appearance → New tab.
+- **Font picker**: 17 fonts (Inter, Terraria, Minecraft, JetBrains Mono, Unbounded, Russo One, Play, Comfortaa, Caveat, Pacifico, Lobster, Oswald, Philosopher, Lora, Handjet, Press Start 2P, Pixelify Sans), normalized for consistent visual size and applied to browser chrome, internal pages, widgets, and websites.
+- **Typing animations & key sounds**: 5 animation styles and 5 synthesized key sounds, live-adjustable volume. Works in address bar, Find bar, new tab, widgets note, and text fields on any website (bypasses site CSP via constructable stylesheets).
+- **Startup splash** with time-of-day greeting (Good morning / day / evening / night), animated scenery, and local time-aware mood.
+- **First-run onboarding**: 5 slides covering features, mouse/keyboard shortcuts, privacy, and language selection (English default).
+
+### Browsing
+- **Command palette** (`Ctrl+K` / `Ctrl+Shift+P`): search open tabs, bookmarks, history, browser actions, URLs, and Google/Yandex queries; keyboard-driven.
+- **Split View**: two tabs side by side with a draggable divider, smooth reveal, click-to-focus panes; close with `Alt+Ctrl+U`.
+- **Tabs**: tab folders, inline rename, pin/unpin (Essentials), drag with ghost, middle-click close, reopen closed tab, vertical sidebar mode.
+- **Bookmarks toolbar like Firefox**: folders and nested folders, separators `|`, insert separator before/after any item, rename, move to folder, drag & drop; bookmarks open in a new tab.
+- **Bookmarks page** with search and quick actions; **history page** with search and grouping; **downloads page** with search, type badges, file scanning, pause/resume/cancel/remove.
+- **Firefox-style downloads panel**: click the download button in the toolbar; progress indicator right on the button; auto-opens when a download starts; smooth fade/slide open and close.
+- **Address bar suggestions** from history and bookmarks via `QCompleter`.
+- **Search engine picker** directly in the new-tab search bar (Google/Yandex) with a dropdown; magnifier button submits. The new-tab default is English and search engine can be changed in Settings → Search too.
+- **Zoom**: `Ctrl+=` / `Ctrl+-` / `Ctrl+0`, and `Ctrl+wheel` with a Firefox-style percentage pill.
+- **Fonts, scrolling & animations**: smooth 60 fps wheel scrolling (8 ms frame-delivered deltas, native scroll animator disabled), 25–300% wheel sensitivity, smooth UI transitions throughout.
+- **Tooling**: page screenshot (`Ctrl+Shift+S`), save as PDF, view source (`Ctrl+U`), DevTools (`F12` / `Ctrl+Shift+I`), command palette, export/import bookmarks (Netscape HTML / JSON) and settings (JSON).
+- **Startup behavior**: new tab, homepage, or restore session; session auto-saves every 20 seconds and on close.
+
+### Privacy & Security
+- **No telemetry**: Chromium metrics, crash reporter, breakpad, domain reliability, component updater, field trials, background networking, client-side phishing detection, network time queries, and Optimization Guide model downloads are disabled.
+- Built-in ad/tracker blocker: hosts list, EasyList/EasyPrivacy/PGL/hosts lists (optional update), Adblock Plus network rules (`$third-party`, `$domain`, resource types, exceptions), custom filters.
+- HTTPS-only mode, tracking-parameter stripping, Referer trimming, DNT & Sec-GPC, hyperlink audit blocking, DNS prefetch toggle, DoH (Quad9/Cloudflare/Mullvad/custom), proxy modes (HTTP/SOCKS5).
+- Anti-fingerprinting: deterministic Canvas/Audio noise, WebGL/navigator normalization, UTC timezone, WebRTC disabled.
+- Strict internal pages: isolated `deeptiz://` scheme, strict CSP, and a `QWebChannel` bridge that validates the calling page and window on every RPC.
+- Local heuristic download scanner (PE/ELF/Mach-O signatures, double extensions, MIME mismatch, Office VBA macros, active PDF content, suspicious scripts, EICAR). No file is uploaded.
+- Private windows use an isolated off-the-record profile; optional clear-on-exit; per-site adblock/JS switches.
+- One-click **local** import of Google/Yandex cookies from an installed Firefox (Windows & Linux paths) with automatic recovery for Google cookie mismatch/captcha pages.
+
+### Localization
+- **28 languages**: English (default), Русский, Қазақша, Беларуская, Português, Deutsch, Українська, Español, Français, Italiano, Polski, Türkçe, 中文, 日本語, 한국어, العربية, हिन्दी, Bahasa Indonesia, Nederlands, Svenska, Čeština, Română, Eesti, Latviešu, Lietuvių, Tiếng Việt, فارسی, עברית.
+- Language names are always shown in their native language. Select the language on the last onboarding slide or in **Settings → Appearance → Browser language**. Applies live to pages, widgets, menus, and tooltips.
+
+## Install
+
+### Windows 10/11
+Download from [Releases](https://github.com/TIZZ13/DeepTiz-Browser/releases):
+- **`DeepTiz-Browser-1.0.0-win64-setup.exe`** — installer with Start Menu and Desktop shortcuts, uninstaller, and bundled Qt WebEngine runtime.
+- **`DeepTiz-Browser-1.0.0-win64.zip`** — portable build.
+
+System requirements: Windows 10/11 x64, GPU with WebGL, 4 GB RAM (8 GB recommended).
+
+### Linux
+Download from Releases:
+- **`DeepTiz-Browser-1.0.0-linux-amd64.deb`**
+  ```bash
+  sudo apt install ./DeepTiz-Browser-1.0.0-linux-amd64.deb
+  ```
+  Installs `/usr/bin/deeptiz-browser`, desktop entry (application menu shortcut), hicolor icons, AppStream metadata, and docs. Dependencies include Qt 6 Widgets/WebEngine/WebChannel/Svg/Network/Concurrent/Sql.
+- **`DeepTiz-Browser-1.0.0-linux-x64.tar.gz`** — portable archive with `usr/` layout.
+
+A desktop shortcut is created in the application menu; you can also copy `assets/deeptiz-browser.desktop` to `~/.local/share/applications/` for a per-user install.
+
+## Build from Source
+
+Requirements:
+- CMake ≥ 3.21, Ninja, C++20 compiler
+- Qt 6.8+ with **Widgets, WebEngineWidgets, WebEngineCore, WebChannel, Svg, Network, Concurrent, Sql**
+- Linux only: `KF6WindowSystem` optional (for KDE blur/contrast); without it the app still builds and runs.
+- Windows: Visual Studio 2022 x64 with Qt 6 MSVC 2022 x64 + `qtwebengine` module.
+
+### Linux
+```bash
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DDEEPTIZ_BUILD_TESTS=ON
+cmake --build build -j$(nproc)
+ctest --test-dir build --output-on-failure
+./build/deeptiz-browser
+```
+Package:
+```bash
+BUILD_DIR=build DIST_DIR=dist ./packaging/linux/package.sh
+# dist/DeepTiz-Browser-1.0.0-linux-x64.tar.gz
+# dist/DeepTiz-Browser-1.0.0-linux-amd64.deb
+```
+
+### Windows
 ```powershell
-cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -DCMAKE_PREFIX_PATH="C:\Qt\6.8.3\msvc2022_64" -DDEEPTIZ_BUILD_TESTS=ON
+cmake -S . -B build -G "Visual Studio 17 2022" -A x64 `
+  -DCMAKE_PREFIX_PATH="C:\Qt\6.8.3\msvc2022_64" -DDEEPTIZ_BUILD_TESTS=ON
 cmake --build build --config Release
 ctest --test-dir build -C Release --output-on-failure
 pwsh packaging/windows/package.ps1 -BuildDir build -Configuration Release
 ```
+The script runs `windeployqt` and creates `dist/DeepTiz-Browser-1.0.0-win64.zip`. The Inno Setup script `packaging/windows/deeptiz.iss` builds the `.exe` installer (Start Menu + Desktop shortcut).
 
-## Импорт и экспорт данных
+### Continuous Integration & Releases
+- `.github/workflows/ci.yml`: builds and tests Linux and Windows on every push/PR, uploads packages.
+- `.github/workflows/release.yml`: triggered by tags `v*`, builds both platforms and publishes a GitHub Release with `.deb`, `.tar.gz`, `.zip`, and `setup.exe`.
 
-- «Настройки → Данные и загрузки → Экспорт и импорт»: закладки в Netscape HTML (как в Firefox/Chrome) или JSON и обратный импорт; настройки — JSON (служебные ключи, сессии и пути не переносятся). Файлы сохраняются только локально.
-- Подсказки в адресной строке формируются из истории и закладок (QCompleter); сеанс автоматически сохраняется каждые 20 секунд, чтобы аварийное закрытие не теряло вкладки.
+## Keyboard Shortcuts
 
+| Action | Shortcut |
+| --- | --- |
+| New tab / New window / Private window | `Ctrl+T` / `Ctrl+N` / `Ctrl+Shift+N` |
+| Close tab / Reopen closed tab | `Ctrl+W` / `Ctrl+Shift+T` |
+| Next / Previous tab | `Ctrl+Tab` / `Ctrl+Shift+Tab` |
+| Select tab 1–9 | `Ctrl+1…9` |
+| Address bar | `Ctrl+L` or `F6` |
+| Command palette | `Ctrl+K` or `Ctrl+Shift+P` |
+| Find on page | `Ctrl+F` |
+| Bookmark current page | `Ctrl+D` |
+| History / Bookmarks / Downloads | `Ctrl+H` / `Ctrl+Shift+O` / `Ctrl+J` |
+| Settings | `Ctrl+,` |
+| Toggle bookmarks bar | `Ctrl+Shift+B` |
+| Close Split View | `Alt+Ctrl+U` |
+| Screenshot / PDF / View source / DevTools | `Ctrl+Shift+S` / palette / `Ctrl+U` / `F12` |
+| Zoom in / out / reset | `Ctrl+=` / `Ctrl+-` / `Ctrl+0` |
+| Zoom with mouse | `Ctrl + Wheel` |
+| Back / Forward | `Alt+←` / `Alt+→` |
+| Full screen | `F11` |
+| Quit | `Ctrl+Q` |
 
-## Возможности
-
-### Оформление и новая вкладка
-- Спокойный матовый тёмный интерфейс в духе Firefox: без неона, светящихся кантов и градиентных бликов. 5 тем: **Бездна**, **Полночь**, **Графит**, **Океан**, **Уголь**.
-- 7 приглушённых акцентов: сталь, морская волна, слива, туман, янтарь, мох, терракота.
-- Панели — ровное матовое стекло с тонкой нейтральной рамкой; **настоящее размытие фона** через `KWindowEffects::enableBlurBehind` и `enableBackgroundContrast` (KDE Plasma / KWin, Wayland).
-- **Обои новой вкладки**: два типа на выбор в одном блоке настроек — **Статичные** и **Живые**.
-  - **Статичные**: 8 разных пейзажных иллюстраций в SVG (*Северное сияние*, *Горные вершины*, *Туманный лес*, *Закатный океан*, *Вечерний город*, *Сакура*, *Тёплые дюны*, *Весенний луг*), вариант «Без обоев» или собственное растровое изображение (PNG, JPG, WebP, BMP). К каждой теме по умолчанию подбирается подходящий пейзаж (Бездна → Северное сияние, Полночь → Горные вершины, Графит → Туманный лес, Океан → Закатный океан, Уголь → Вечерний город); при смене темы статичные обои подменяются автоматически, кроме своего файла и выбранных живых обоев.
-  - **Живые**: 7 плавных анимированных пейзажей, которые рисуются в реальном времени на Canvas 2D без внешних библиотек — **Сияние над озером** (полярное сияние, отражения, светящаяся пыль над водой и падающие звёзды), **Лунные вершины** (луна, облака, лунная дорожка, снегопад, искры и падающие звёзды), **Туманный лес** (дрейфующий туман, солнечные лучи, светлячки, падающие листья и золотистая пыльца), **Закатный прибой** (волны, блики солнца, чайки, парусник на горизонте и брызги), **Цветущая сакура** (падающие лепестки, ветви, боке и облака), **Тёплые дюны** (песчинки, пыльные шлейфы, колышущаяся трава, птицы и медленный караван вдали), **Летний луг** (колышущаяся трава, цветы, пыльца, бабочки, пушистые семена одуванчиков и птицы). Анимация автоматически замирает, когда вкладка не видна, и уважает отключённые «Анимации» и системный `prefers-reduced-motion`. Затемнение и размытие обоев действуют и на живые обои.
-- **Плавная анимация ввода**: только что набранные буквы красиво появляются в адресной строке, поиске по странице (Ctrl+F), поиске на новой вкладке и **в любых текстовых полях на всех сайтах** (внедряемый скрипт `typingfx.js` с зеркальным оверлеем и собственным курсором; для contenteditable — лёгкий «всплывающий» символ у курсора). 5 стилей: **Подъём**, **Волна**, **Пружина**, **Печатная машинка**, **Свечение**. Включается/выключается переключателем «Анимация набора текста», стиль выбирается в «Настройки → Внешний вид → Стиль анимации букв». Зеркальный оверлей учитывает отступы, перенос строк и меняющиеся размеры поля (включая поиск на странице результатов Google), а при выделении текста временно уступает место нативному выделению.
-- **Свой шрифт во всём браузере** («Настройки → Внешний вид → Шрифт интерфейса и сайтов»): 17 встроенных шрифтов с карточками-предпросмотром, применяются сразу и без перезапуска — панели и меню Qt, заголовок окна, новая вкладка, **все виджеты** (включая «Заметку» и анимацию печати в ней), настройки, история, закладки, загрузки, приветствие, заставка и **текст на сайтах**. В комплекте: **DeepTiz (Inter)**, **Terraria** (Andy Bold — тот же, что в моде Yandex Music Mod), **Minecraft** (Minecraft Rus — как в игре), **JetBrains Mono**, **Unbounded**, **Russo One**, **Play**, **Comfortaa**, **Caveat**, **Pacifico**, **Lobster**, **Oswald**, **Philosopher**, **Lora**, **Handjet**, **Press Start 2P**, **Pixelify Sans** (у всех есть кириллица; открытые шрифты OFL). Выбор сохраняется в `uiFont` в `settings.json`. На сайтах шрифт внедряется через `FontFace API` + constructable stylesheet (`resources/scripts/fontfx.js`), поэтому работает в обход CSP сайтов; иконочные шрифты (Material Icons, Font Awesome, SVG-иконки) и превью в настройках не ломаются. Тема и `DT.applyTheme` обновляют CSS-переменную `--font` для внутренних страниц и виджетов. Визуальный размер всех 16 шрифтов (TTF и WOFF2, включая жирные начертания) нормализован под Inter по высоте строчных букв, чтобы Terraria, Minecraft и остальные не выглядели мельче или крупнее базового шрифта; оригиналы сохранены в `.font-backups/`.
-- **Звуки печати**: синтезируются через Web Audio прямо в браузере (без файлов и загрузок), работают в полях на сайтах и на новой вкладке. 5 тембров: **Кремовый**, **Механический**, **Печатная машинка**, **Пузырёк**, **Дерево**; отдельный переключатель «Звуки печати» и ползунок громкости 0–100%. Настройки применяются сразу, без перезагрузки страниц.
-- Прозрачность панелей 55–100%, компактный режим, вертикальные вкладки в боковой панели, панель закладок (всегда видна, если включена в настройках; Ctrl+Shift+B), кнопка «Домой», полный адрес в адресной строке, **чувствительность прокрутки колёсиком мыши 25–300%** (100% — как обычно; применяется сразу на всех вкладках), **Ctrl+колесо** меняет масштаб текущей страницы по 10% с плавной пилюлей процентов вверху по центру (как в Firefox; событие перехватывается до WebEngine, поэтому встроенный зум не дублируется) и **плавная прокрутка** (включена по умолчанию, переключатель в настройках, применяется сразу; реализована покадровой подачей дельты колесика в `BrowserView` с шагом 8 мс, а встроенный скролл-аниматор Chromium отключён, чтобы не было двойного сглаживания и рывков; работает на всех сайтах и внутренних страницах).
-- **Виджеты новой вкладки**: 8 плавных перетаскиваемых виджетов — аналоговые часы с секундной стрелкой, календарь на месяц (‹ ›), цитата дня («Другая»), прогресс дня с кольцом, фокус-таймер 25 минут, секундомер, заметка и обратный отсчёт до Нового года. В «Настройки → Внешний вид → Новая вкладка» — **встроенный выбор стиля** вместо системного списка: три карточки с мини-предпросмотром (DeepTiz — матовое тёмное стекло, Apple Glass — светлое размытое стекло с бликом, Минимал — лёгкие полупрозрачные карточки) и **галерея виджетов с предпросмотром**: каждую карточку можно включить/выключить, есть «Все»/«Ничего» (скрытые хранятся в `newTabWidgetsHidden`); оформление предпросмотра сразу следует выбранному стилю. Появление виджетов — каскадная анимация; перетаскивание мышью с плавным подъёмом/масштабом и **столкновениями**: виджет не ставится поверх других виджетов и центрального содержимого (логотип, поиск, быстрые ссылки), при ударе пружинисто «стукается» и скользит вдоль препятствия; после отпускания нет мигания/повторного появления, позиции сохраняются в `newTabWidgetsLayout` (нормализованные координаты), есть «Сбросить раскладку» и перемещение стрелками с клавиатуры. В заметке работает глобальная анимация набора букв и звук печати.
-- **Заставка при запуске**: при каждом старте браузера поверх окна на ~2.9 с появляется атмосферная заставка в цветах времени суток: глубокий фон темы с медленно дрейфующими цветными облаками, мерцающими звёздами/пылинками, слоистыми холмами и тёплым свечением у горизонта; в центре — стеклянная плитка-сквиркл с логотипом DeepTiz, тонкое вращающееся кольцо-орбита и пульсирующее сияние, рядом — иконка времени суток (восход/солнце/закат/полумесяц) и приветствие по местному времени: **Доброе утро / Good morning** (5–11), **Добрый день / Good afternoon** (12–17), **Добрый вечер / Good evening** (18–22), **Доброй ночи / Good night** (23–4) — на выбранном языке браузера, с тематической подписью, внизу — подпись и полоса прогресса. Всё плавно появляется и растворяется; клик/Esc/Enter/Space завершают заставку. Для автотестов `DEEPTIZ_SKIP_SPLASH=1`.
-- Новая вкладка: матовые обои, поиск, плитки закладок с иконками сайтов (или быстрые ссылки с настоящими иконками Google, Яндекс, YouTube, GitHub, Википедия, ВКонтакте, если закладок нет). **Поисковик переключается прямо в строке поиска**: слева на месте лупы — кнопка с иконкой текущего поисковика и стрелкой, открывающая стеклянное меню Google/Яндекс (галочка у активного, закрытие по Esc/клику вне); выбор сразу сохраняется в `searchEngine` и меняет подсказку. Лупа перенесена вправо и стала кнопкой отправки запроса.
-- Собственный матовый логотип: светлая «D» на тёмно-серой плитке (`assets/logo.svg`).
-
-### Поиск
-- В адресной строке и на новой вкладке — **Google** и **Яндекс** на выбор (переключается в «Настройки → Поиск»). По умолчанию — Яндекс.
-- Если Google или Яндекс показывают проверку «подозрительный трафик» / «верификация» — это ограничение на стороне сервисов для вашей сети, а не блокировка браузера. На страницах проверки правила приватности, cookie-фильтр и антифингерпринт не вмешиваются в капчу; пройдите проверку один раз (cookie сохранится) или включите VPN/прокси.
-- Домены, IP-адреса, `localhost` и адреса со схемой открываются напрямую; остальные запросы уходят в выбранную поисковую систему.
-
-### Приватность и собственная защита
-- **Блокировка рекламы и трекеров** до загрузки запроса:
-  - встроенный hosts-список рекламных и трекинговых доменов;
-  - внешние списки EasyList, EasyPrivacy, PGL/yoyo.org, StevenBlack hosts (загружаются в фоне и обновляются автоматически);
-  - правила формата Adblock Plus: домены, пути, регулярные выражения, исключения `@@`, `$third-party`, `$domain=`, типы ресурсов (`script`, `image`, `stylesheet`, `xmlhttprequest`, `subdocument`, `font`, `media`, `ping`, `websocket`, `document` и др.); косметические правила пропускаются;
-  - собственные правила в разделе «Приватность → Пользовательские фильтры».
-- Верхнеуровневые переходы не блокируются рекламными правилами, а HTTP-ответы сервера (4xx/5xx) показываются как есть и не подменяются страницей ошибки.
-- **Нулевая телеметрия**: в браузере нет аналитики, счётчиков и отправки статистики. В Chromium принудительно отключены metrics/metrics-reporting, crash-reporter и breakpad, domain reliability, component-update, field trial config, background networking, client-side phishing detection, сетевые запросы времени (`NetworkTimeServiceQuerying`) и загрузка моделей Optimization Guide; User-Agent и заголовки не содержат идентификаторов DeepTiz. Наружу уходят только запросы, нужные открытому сайту и выбранным сервисам (поиск, DNS/DoH, обновление списков фильтров при включённом обновлении).
-- **Только HTTPS** для http- и ws-запросов (кроме localhost и IP).
-- **Удаление tracking-параметров**: `utm_*`, `fbclid`, `gclid`, `dclid`, `gbraid`, `wbraid`, `msclkid`, `yclid`, `mc_eid`, `mc_cid`, `igshid`, `twclid`, `ttclid`, `li_fat_id`, `_hsenc`, `_hsmi`, `vero_id`, `s_cid`.
-- **Обрезка Referer** между сайтами до корня домена, заголовки **DNT** и **Sec-GPC**, отключение аудита гиперссылок (`ping`) и DNS prefetch.
-- **Защита от отпечатков**: детерминированный шум Canvas (включая `getImageData` и OffscreenCanvas) и Audio, нормализация `navigator`, подмена WebGL vendor/renderer, часовой пояс UTC.
-- **Отключение WebRTC** (`RTCPeerConnection`, `webkitRTCPeerConnection`, `RTCDataChannel`) — исключает утечку реального IP.
-- Блокировка сторонних cookie и (опционально) всех сторонних запросов.
-- Автоматический отказ от запросов разрешений (камера, микрофон, геолокация, уведомления, буфер обмена, шрифты) или ручное подтверждение.
-- Блокировка всплывающих окон без явного действия пользователя.
-- Три пресета приватности: **Стандарт**, **Строгий**, **Максимальный**.
-- **Приватные окна** (Ctrl+Shift+N) с отдельным off-the-record профилем: cookie, кэш и история не сохраняются.
-- **Импорт сессий из Firefox**: при первом запуске (или кнопкой «Настройки → Данные → Импортировать cookies») локально переносятся cookies Google, Gstatic и Яндекса — поиск Google/Яндекс и вход в аккаунт работают без капчи. Не импортируются только `__Secure-ENID`/`ENID`: в связке с QtWebEngine они вызывали капчу Google `/sorry/index`; поиск получает проверенный `NID`, а если Google всё же показал `/sorry/index`, браузер сам очищает конфликтующие cookies и повторяет исходный поисковый запрос. Если при входе в аккаунт Google всё же возникает `accounts.google.com/CookieMismatch`, импортированные авторизационные cookies Google автоматически снимаются и страница входа перезагружается. Уже сохранённые старые остатки cookies Google один раз заменяются свежим импортом. Данные никуда не отправляются.
-- Для входа в Google/YouTube блокировка сторонних cookie не применяется к обмену cookie между своими доменами Google и YouTube (`accounts.google.com` ↔ `accounts.youtube.com`), иначе Google также выдаёт `CookieMismatch`; для посторонних сайтов блокировка сторонних cookie продолжает действовать.
-- Очистка кэша, cookie, истории, данных сайтов и «всё сразу» из настроек; очистка при выходе (`clearOnExit`).
-- **Внутренние страницы `deeptiz://` изолированы**: мост `QWebChannel` проверяет, что и страница, и вкладка — внутренние `deeptiz://`; внутренним страницам разрешены только безопасные схемы переходов и запрещена загрузка во фрейме; на страницах действует строгий CSP (`default-src deeptiz:`, `object-src 'none'`, `base-uri 'none'`, `form-action 'none'`); служебные ключи настроек нельзя менять через мост. Внешний сайт не может открыть `file://`, `javascript:`, `chrome://`, `deeptiz://` или встроить внутреннюю страницу. Свои обои — только растровые изображения с проверкой формата и размера.
-
-### Проверка скачанных файлов
-- Встроенная **локальная эвристическая проверка** скачанных файлов (включается/выключается переключателем «Проверка файлов при загрузке» в настройках, по умолчанию включена):
-  - **«Опасно»** — только явные признаки: двойное расширение (`.pdf.exe`, `.jpg.scr`), исполняемый PE/ELF/Mach-O или OLE/RTF/HTML/ZIP под чужим расширением, проект макросов VBA (`vbaProject.bin` в OOXML или `_VBA_PROJECT` в OLE2), несоответствие MIME-типа расширению, тестовая сигнатура EICAR;
-  - **«Подозрительно»** — исполняемые файлы и скрипты (`.exe`, `.msi`, `.bat`, `.cmd`, `.ps1`, `.vbs`, `.js`, `.hta`, `.lnk`, `.sh` и др.), документы с поддержкой макросов (`.docm`, `.xlsm`, …) без найденного проекта VBA, PDF с активным содержимым (JavaScript/`/Launch`/вложения), RTF со встроенными OLE-объектами, скрипты с командами запуска/загрузки/декодирования (PowerShell `-EncodedCommand`, `FromBase64String`, `WScript.Shell`, `certutil`, `bitsadmin` и т.п.), образы дисков, SVG со скриптами;
-  - обычные документы Office (включая старые `.doc/.xls` без потока `_VBA_PROJECT`), архивы ZIP/RAR/7z, PDF без активного содержимого, картинки и остальные файлы получают **«Проверено · угроз не найдено»** и не считаются вирусами.
-- Результат виден в панели загрузок и на странице `deeptiz://downloads`. Перед открытием файла со статусом «Подозрительно» или «Опасно» браузер спрашивает подтверждение (по умолчанию — «Отмена»). Файлы не отправляются в интернет.
-- Честно: это **собственная локальная проверка**, а не облачный Google Safe Browsing — QtWebEngine не предоставляет API Google Safe Browsing, и браузер не отправляет списки/файлы в Google. Она не даёт 100% гарантии: неизвестный вирус без характерных признаков может быть пропущен, а исполняемый файл или скрипт помечается «Подозрительно» из предосторожности. Для сигнатурной проверки нужен отдельный антивирус с базой (ClamAV/VirusTotal); переключатель включает и выключает именно эту локальную проверку.
-
-### Сеть
-- Режимы прокси: напрямую, системные настройки, HTTP, SOCKS5. Для прокси-режимов отключаются WebRTC UDP-утечки.
-- **DNS поверх HTTPS**: Quad9, Cloudflare, Mullvad или свой шаблон. При работе через прокси DoH отключается, чтобы DNS не уходил мимо прокси.
-- Дополнительные флаги Chromium: `--disable-background-networking`, `--disable-component-update`, `--disable-domain-reliability`, `--disable-sync`, `--disable-breakpad`, `--disable-crash-reporter`, `--disable-metrics`, `--disable-metrics-reporting`, `--disable-client-side-phishing-detection`, `--disable-field-trial-config`, `--disable-default-apps`, `--no-first-run`, `--no-default-browser-check`, `--process-per-site` (меньше процессов и памяти при нескольких вкладках одного сайта), `--enable-quic` (HTTP/3), `--enable-features=UseDnsHttpsSvcb` (HTTPS/SVCB DNS-записи ускоряют установку соединения), отключены Translate, OptimizationHints, AutofillServerCommunication, InterestFeedContentSuggestions, MediaRouter, SpeculationRules, BackForwardCache и SpareRendererForSitePerProcess, `--no-pings`. Аппаратное ускорение и Vulkan QtWebEngine не отключаются, песочница Chromium **не отключается**.
-- Автосохранение: любое изменение настройки (тема, обои, приватность, сеть, поиск, загрузки) сразу записывается в `settings.json`.
-- Чистый User-Agent Chrome без подписи `QtWebEngine/...`, согласованные Client Hints и `userAgentData`; можно задать свой User-Agent.
-
-### Вкладки и интерфейс
-- **Командная палитра (Ctrl+K)**: плавно появляющееся окно поиска по открытым вкладкам, закладкам, истории и действиям браузера (новая вкладка/окно, настройки, история, загрузки, масштаб, скриншот, PDF, исходный код, DevTools, «Копировать адрес как Markdown», закрепление вкладки, разделение экрана и др.). Понимает запросы без `ё` (ё → е), при вводе домена предлагает открыть адрес, а обычного текста — поиск в Google/Яндексе. Управление с клавиатуры: ↑↓, Enter, Esc.
-- **Инструменты без лишних кнопок**: пункты спрятаны в меню «Инструменты», командной палитре и горячих клавишах, не занимают панели и не мешают:
-  - **Скриншот страницы** (Ctrl+Shift+S) — сохраняет PNG в `~/Картинки/Screenshots` (или `~/Pictures/Screenshots`) и показывает короткое ненавязчивое уведомление внизу окна;
-  - **Сохранить страницу в PDF…** — через диалог сохранения, с уведомлением о результате;
-  - **Исходный код страницы** (Ctrl+U) — открывается в новой вкладке через `view-source:` для http/https-страниц;
-  - **Инструменты разработчика** (F12 или Ctrl+Shift+I) — DevTools в отдельном окне для текущей вкладки, с тёмным фоном; повторное нажатие поднимает уже открытое окно.
-- **Разделение экрана (Split View)**: две вкладки рядом с перетаскиваемой разделительной полосой и плавным раскрытием второй панели. В контекстном меню вкладки — «Открыть рядом с текущей (разделить экран)» и «Разделить экран с…» (список вкладок), в палитре — «Разделить экран с «…»» / «Закрыть разделённый режим». Клик по любой панели делает её активной (адресная строка, кнопки «назад/вперёд» и заголовок окна переключаются на неё); Alt+Ctrl+U закрывает разделение, оставляя активную вкладку. Вкладки в разделении не выгружаются из памяти, пока видны.
-- **Закреплённые вкладки (Essentials)**: ПКМ по вкладке → «Закрепить вкладку» (или действие в командной палитре). Закреплённые вкладки компактные (без кнопки закрытия, с акцентной точкой), всегда показываются первыми в полосе и сохраняются в `pinnedUrls`; при запуске/восстановлении сеанса открываются закреплёнными. Повторное действие открепляет вкладку.
-- Вкладки с плавной анимацией, закрытие средней кнопкой мыши, контекстное меню (дублировать, переименовать, закрепить, разделить экран, закрыть другие/справа, открыть закрытую вкладку).
-- **Панель закладок как в Firefox**: ПКМ по пустому месту — «Создать папку…», «Добавить разделитель `|`», «Добавить текущую страницу»; ПКМ по закладке, папке или разделителю — переименовать, переместить в папку (включая вложенные), вставить разделитель перед/после, удалить. В папках можно создавать вложенные папки, открывать все их вкладки, добавлять текущую страницу. Закладки и папки перетаскиваются мышью с полупрозрачным «призраком»: на папку — внутрь неё, на элемент — перед ним, на пустое место — в корень панели. ЛКМ по закладке открывает её в новой вкладке, СКМ — тоже; старые плоские `bookmarks.json` совместимы.
-- **Папки вкладок**: в контекстном меню вкладки («Переместить в папку → Новая папка…»), в главном меню («Папка для вкладок…») или через правый клик по папке. Папка показывается компактной плашкой со счётчиком вкладок, сворачивается/разворачивается (свёрнутые вкладки скрываются, активная вкладка переключается на соседнюю), переименовывается, открывает новую вкладку внутри себя, закрывает все свои вкладки или удаляется с сохранением вкладок. Новые вкладки, открытые из вкладки в папке, автоматически попадают в ту же папку. Папки работают и в горизонтальной полосе, и в вертикальных вкладках.
-- **Переименование вкладок**: контекстное меню вкладки → «Переименовать вкладку…»; своё имя показывается на вкладке и в заголовке окна, пункт «Сбросить своё название» возвращает заголовок страницы.
-- Ленивая загрузка фоновых вкладок и заморозка неактивных (`LifecycleState::Frozen`) для экономии CPU и памяти.
-- Собственная страница ошибки только для сетевых сбоев, с кнопками «Повторить» и «Назад».
-- Контекстное меню страницы: ссылки, изображения, копирование, вырезание/вставка, сохранение изображения, открытие в приватном окне.
-- Меню сайта (щит в адресной строке): отключение блокировки рекламы и JavaScript для текущего сайта, статистика блокировок.
-- Поиск по странице (Ctrl+F) с подсветкой и счётчиком совпадений.
-- **Загрузки как в Firefox**: клик по кнопке загрузок на панели навигации открывает плавно выезжающую панель поверх окна (дочерний оверлей, поэтому она надёжно работает и на Wayland/KWin) со списком активных и недавних загрузок — цветные значки по типу файла, имя, источник, статус проверки, прогресс-бар, пауза/продолжить, отмена, открытие файла, удаление из списка, «Очистить завершённые» и переход «Все загрузки». Панель также автоматически открывается при старте скачивания, плавно появляется при открытии (230 мс: мягкое скольжение + проявление) и плавно растворяется при закрытии (165 мс), закрывается кликом вне неё или Esc; повторный клик по кнопке загрузок именно закрывает панель, а не открывает её заново. На самой кнопке загрузок во время скачивания показывается тонкий индикатор прогресса, а подсказка — число активных загрузок. Полная страница `deeptiz://downloads` получила поиск по имени/адресу, цветные бейджи типов файлов и удаление записей; старая нижняя панель загрузок убрана, чтобы не мешать.
-- История (`deeptiz://history`) с поиском и группировкой по дням, закладки (`deeptiz://bookmarks`), настройки (`deeptiz://settings`).
-- Собственные кнопки окна, перетаскивание за заголовок и пустые места, изменение размера за края и углы, разворачивание двойным кликом, F11 и полноэкранное видео.
-
-- **Настройки в боковой панели справа**: `Ctrl+,`, пункт меню «Настройки» и командная палитра открывают плавно выезжающую справа панель поверх текущей вкладки (ширина 360–520 px, отступ 8 px от краёв окна, все четыре угла скруглены, тёмный фон в тон теме без белой обводки, заголовок с крестиком). Вкладка и её состояние остаются на месте; `Esc`, крестик или повторный `Ctrl+,` плавно закрывают панель. Для узкой панели страница настроек адаптируется: горизонтальная компактная навигация без иконок, один столбец карточек, поля на всю ширину. Пункт «О браузере» открывает панель сразу на разделе `about`. Прямой ввод `deeptiz://settings` в адресной строке по-прежнему открывает настройки обычной вкладкой. Мост внутренних страниц (`PageBridge`) поддерживает отдельное представление настроек без вкладки, но по-прежнему разрешает вызовы только для `deeptiz://` и только из нашего окна.
-- **Приветствие первого запуска** (`deeptiz://welcome`): спокойное знакомство на **5 слайдов** — возможности, таблица горячих клавиш и мыши (включая новые бинды: палитра, Split View, скриншот, исходник, DevTools, загрузки, закладки, история, настройки, закрепление вкладок), приватность, нулевая телеметрия и **выбор языка в конце**. 28 языков с названиями на своих языках (English, Русский, Қазақша, Беларуская, Português, Deutsch и др.); по умолчанию и изначально выбран **English**, поэтому приветствие сразу на английском. Выбор языка сразу переводит интерфейс браузера. После «Start browsing»/«Пропустить» открывается новая вкладка, а факт показа сохраняется в `onboardingDone`; закрытие вкладки/окна с приветствием тоже не показывает его повторно. Сброс настроек приветствие не возвращает. При обновлении со старой версии без ключа `language` обновлённое приветствие показывается один раз для выбора языка.
-- **Язык всего браузера**: выбор в конце приветствия и в «Настройки → Внешний вид → Язык браузера» (28 языков: English, Русский, Қазақша, Беларуская, Português, Deutsch, Українська, Español, Français, Italiano, Polski, Türkçe, 中文, 日本語, 한국어, العربية, हिन्दी, Bahasa Indonesia, Nederlands, Svenska, Čeština, Română, Eesti, Latviešu, Lietuvių, Tiếng Việt, فارسی, עברית). Дефолт — `en`. Язык хранится в `settings.json` (`language`) и применяется сразу: внутренние страницы (новая вкладка, настройки, история, закладки, загрузки, приветствие) переводятся скриптом `common.js` по словарю `resources/i18n.json` / `i18n-data.js` (с переводами дат, чисел, байтов), пункты меню, контекстных меню, панель загрузок, диалоги и заставка — через `I18n::t` (ключ — русская строка, fallback на исходник), заставка и приветствие по умолчанию на English. Пользовательские данные (имена закладок, файлов, URL, заметки) не переводятся.
-
-### Оптимизация памяти и скорости
-- **Выгрузка фоновых вкладок**: через минуту бездействия (или сразу по рекомендации Qt/Chromium при нехватке памяти) фоновая вкладка переводится в `QWebEnginePage::LifecycleState::Discarded` — её рендерер полностью выгружается, освобождая десятки–сотни мегабайт. Вкладка, адрес, заголовок, иконка и история переходов сохраняются; при возврате страница автоматически перезагружается. Вкладки со звуком, загрузкой или ошибкой не выгружаются. После выгрузки вызывается `malloc_trim`, возвращающий освобождённую память кучи ОС.
-- Отключены BackForwardCache (страницы не держатся в памяти при переходах «назад/вперёд»), спекулятивный prerender (`SpeculationRules`) и резервный renderer-процесс.
-- Правила фильтрации собираются в фоновом потоке; пересборка контекста и фильтров при изменении нескольких настроек объединяется в один отложенный проход.
-- Regex-правила Adblock получили буквальный префильтр: 90%+ регулярных выражений отсеиваются одним `contains()` до запуска `QRegularExpression`; статистика по хостам ограничена, чтобы не росла бесконечно.
-- Флаги приватности кэшируются в перехватчике запросов и не читаются из настроек на каждый сетевой запрос.
-- Скрипты совместимости и антифингерпринта переинжектируются только при реальном изменении User-Agent/настроек, а не при каждом переключении приватности.
-- Неактивные вкладки замораживаются (`LifecycleState::Frozen`), фоновые вкладки при восстановлении сеанса и открытии ссылки «в фоновой вкладке» создаются лениво, без загрузки до первого перехода.
-- Внутренние страницы обновляют DOM только при реальном изменении состояния (сравнение снимков состояния), тема применяется без лишних перерисовок; кэш favicon ограничен 8 МБ.
-- HTTP/3 (QUIC) и HTTPS/SVCB DNS-записи включены для более быстрого установления соединений; DoH (Quad9/Cloudflare/Mullvad/свой) остаётся на выбор.
-- Отключены фоновые сетевые сервисы Chromium (обновления компонентов, domain reliability, background networking, sync, breakpad, ping), проверка орфографии и push-уведомления.
-- Активная тяжёлая страница (например, YouTube) всё равно потребляет память рендерера — это ограничение Chromium/QtWebEngine, а не оболочки; освобождение даёт выгрузка фоновых вкладок.
-- Release-сборка с `-O3 -march=native -fno-plt`.
-
-## Горячие клавиши
-
-| Действие | Клавиши |
-|---|---|
-| Новая вкладка | Ctrl+T |
-| Закрыть вкладку | Ctrl+W |
-| Восстановить закрытую вкладку | Ctrl+Shift+T |
-| Новое окно / приватное окно | Ctrl+N / Ctrl+Shift+N |
-| Следующая / предыдущая вкладка | Ctrl+Tab / Ctrl+Shift+Tab |
-| Выбрать вкладку 1–9 | Ctrl+1…9 (9 — последняя) |
-| Адресная строка | Ctrl+L или F6 |
-| Командная палитра | Ctrl+K или Ctrl+Shift+P |
-| Закрыть разделённый режим (Split View) | Alt+Ctrl+U |
-| Назад / вперёд | Alt+← / Alt+→ |
-| Обновить / без кэша | F5 или Ctrl+R / Ctrl+Shift+R |
-| Остановить загрузку / закрыть поиск | Esc |
-| Найти на странице | Ctrl+F |
-| Скриншот страницы | Ctrl+Shift+S |
-| Исходный код страницы | Ctrl+U |
-| Инструменты разработчика | F12 или Ctrl+Shift+I |
-| Добавить/убрать закладку | Ctrl+D |
-| История / Закладки / Загрузки | Ctrl+H / Ctrl+Shift+O / Ctrl+J |
-| Настройки | Ctrl+, |
-| Панель закладок | Ctrl+Shift+B |
-| Масштаб | Ctrl+= / Ctrl+- / Ctrl+0 |
-| Полный экран | F11 |
-| Выход | Ctrl+Q |
-
-## Сборка
-
-Требования (CachyOS / Arch): `qt6-webengine`, `qt6-base` (включая Qt6 Sql и драйвер QSQLITE), `qt6-webchannel`, `qt6-svg`, `qt6-declarative`, `kf6-kwindowsystem` (или соответствующие пакеты `*-dev` в других дистрибутивах), CMake ≥ 3.21 и Ninja.
-
-```bash
-cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
-cmake --build build -j"$(nproc)"
-```
-
-Запуск из каталога сборки:
-
-```bash
-./build/deeptiz-browser
-./build/deeptiz-browser --url https://example.com
-./build/deeptiz-browser --private
-```
-
-## Установка
-
-```bash
-mkdir -p ~/.local/bin ~/.local/share/applications ~/.local/share/icons/hicolor
-install -Dm755 build/deeptiz-browser ~/.local/bin/deeptiz-browser
-
-for s in 16 32 48 64 128 256 512; do
-    dir="$HOME/.local/share/icons/hicolor/${s}x${s}/apps"
-    mkdir -p "$dir"
-    rsvg-convert -w "$s" -h "$s" assets/logo.svg -o "$dir/deeptiz-browser.png"
-done
-
-sed "s|^Exec=.*|Exec=$HOME/.local/bin/deeptiz-browser %U|" assets/deeptiz-browser.desktop \
-    > ~/.local/share/applications/deeptiz-browser.desktop
-
-update-desktop-database ~/.local/share/applications 2>/dev/null || true
-```
-
-После установки браузер доступен в меню приложений KDE как **DeepTiz Browser**.
-
-## Где хранятся данные
-
-- `~/.config/deeptiz-browser/settings.json` — настройки (включая обои новой вкладки);
-- `~/.config/deeptiz-browser/history.json` — история (до 5000 записей);
-- `~/.config/deeptiz-browser/bookmarks.json` — закладки, папки и разделители панели закладок;
-- `~/.config/deeptiz-browser/favicons/` — сохранённые иконки сайтов (используются на новой вкладке, в закладках, истории и панели закладок);
-- `~/.local/share/deeptiz-browser/profile/` — профиль Chromium (cookie, localStorage, IndexedDB);
-- `~/.local/share/deeptiz-browser/cache/` — HTTP-кэш (до 256 МБ);
-- `~/.local/share/deeptiz-browser/filters/` — загруженные списки фильтров.
-
-## Технологии
-
-- C++20, Qt 6 Widgets, Qt 6 WebEngine (Chromium), Qt 6 WebChannel, Qt 6 Svg, Qt 6 Network, Qt 6 Concurrent.
-- KF6 WindowSystem (`KWindowEffects`) для размытия фона и контраста на Wayland/KWin.
-- Шрифт Inter (лицензия SIL OFL) встроен в ресурсы (`resources/fonts/`, `OFL.txt`).
-- Встроенные статичные обои — векторные SVG в `resources/wallpapers/`; живые обои — Canvas 2D в `resources/scripts/livewall.js`.
-- Шрифты — `resources/fonts/*.ttf` (для Qt и внутренних страниц) и `*.woff2` (для внедрения на сайты через `fontfx.js`); реестр — `src/fonts.{h,cpp}`. Terraria (Andy Bold), Minecraft (Minecraft Rus) и JetBrains Mono взяты из открытого мода Yandex Music Mod; остальные — Google Fonts (OFL).
-- Командная палитра — собственный виджет Qt (`src/commandpalette.{h,cpp}`); Split View — `QSplitter` с двумя `QStackedWidget`-панелями в `BrowserWindow`.
-
-## Структура проекта
+## Project Structure
 
 ```
-src/            исходники C++ (окно, вкладки, адресная строка, командная палитра, панель загрузок, панель настроек, заставка, движок, приватность, сеть)
-resources/      иконки SVG, шрифты, скрипты защиты от отпечатков, встроенные фильтры
-resources/pages внутренние страницы deeptiz:// (новая вкладка, приветствие, настройки, история, закладки, загрузки, ошибка)
-resources/wallpapers  встроенные статичные обои новой вкладки (SVG)
-resources/scripts/  typingfx.js (анимация и звуки печати), livewall.js (живые обои), widgets.js (виджеты новой вкладки), скрипты приватности
-assets/         логотип SVG/PNG и ярлык .desktop
-CMakeLists.txt  сборка
+assets/            logos, icons, Windows .rc/.ico, desktop entry, AppStream metadata
+docs/              architecture and README media (screenshots, GIF)
+packaging/         Linux (.deb/tar.gz) and Windows (windeployqt/Inno Setup) packaging
+resources/
+  pages/           internal deeptiz:// pages (newtab, settings, history, bookmarks, downloads, welcome, error)
+  scripts/         typingfx.js, livewall.js, widgets.js, fontfx.js, i18n-data.js, stealth/antifp
+  fonts/           17 bundled fonts (TTF + WOFF2) and OFL notices
+  icons/ wallpapers/ sites/ images/
+src/               C++20 sources (window, tabs, bridge, i18n, stores, theme, settings, tools)
+tests/             core unit tests (run with ctest)
+.github/           CI, release workflow, issue/PR templates
 ```
+
+More details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+## Documentation
+- [Architecture](docs/ARCHITECTURE.md)
+- [Contributing](CONTRIBUTING.md)
+- [Privacy Policy](PRIVACY.md)
+- [Security Policy](SECURITY.md)
+- [Changelog](CHANGELOG.md)
+- [Third-Party Notices](THIRD_PARTY_NOTICES.md)
+- [Support](SUPPORT.md)
+
+## Data Locations
+- **Linux**: `~/.config/deeptiz-browser/` (settings, bookmarks, history, favicons, filters) and `~/.local/share/deeptiz-browser/` (profile, cache).
+- **Windows**: `%APPDATA%\DeepTiz Browser\` and `%LOCALAPPDATA%\DeepTiz Browser\`.
+
+## Known Limitations
+- Bundled third-party fonts (e.g. Terraria/Minecraft) should be reviewed for redistribution terms before broad public distribution; see `THIRD_PARTY_NOTICES.md`.
+- DRM-protected streaming (Widevine) is not bundled by Qt WebEngine.
+- Browser extensions, cross-device sync, reader mode, and a password manager are planned for future releases.
+- Localizations beyond English/Russian/German major terms benefit from native-speaker review — PRs welcome!
+
+## Contributing
+Issues and pull requests are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) and the [Code of Conduct](CODE_OF_CONDUCT.md) first. For security issues, follow [SECURITY.md](SECURITY.md) instead of opening a public issue.
+
+## License
+DeepTiz Browser is free software licensed under the **GNU General Public License v3.0 or later** — see [LICENSE](LICENSE). Third-party components retain their own licenses; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+<p align="center"><sub>Built with Qt 6 WebEngine, C++20, and care for calm software · © 2026 TIZZ13</sub></p>

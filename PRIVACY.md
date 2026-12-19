@@ -1,24 +1,25 @@
-# Политика приватности DeepTiz Browser
+# Privacy Policy
 
-DeepTiz Browser не собирает телеметрию, аналитику, отчёты о падениях и не передаёт идентификаторы пользователя.
+DeepTiz Browser does not collect telemetry, analytics, crash reports, or user identifiers.
 
-## Что хранится локально
-- `settings.json` — настройки браузера.
-- `bookmarks.json`, `history.json` — закладки и история (история не ведётся в приватных окнах).
-- `favicons/` — локальный кэш иконок сайтов.
-- Профиль Chromium в каталоге данных (`~/.local/share/deeptiz-browser` на Linux, `%LOCALAPPDATA%\DeepTiz Browser` на Windows): cookies, кэш, локальное хранилище сайтов.
+## Stored locally
+- `settings.json` — browser preferences.
+- `bookmarks.json`, `history.json` — bookmarks and history (no history in private windows).
+- `favicons/` — local favicon cache.
+- Chromium profile in the data directory (`~/.local/share/deeptiz-browser` on Linux, `%LOCALAPPDATA%\DeepTiz Browser` on Windows): cookies, cache, site local storage.
 
-## Какие запросы уходят в сеть
-- Запросы к открытым вами сайтам.
-- Поисковые запросы к выбранной вами поисковой системе (Google или Яндекс).
-- DNS/DoH-запросы к выбранному провайдеру (если включён DoH).
-- Обновление списков блокировки рекламы (EasyList/EasyPrivacy/PGL/hosts), если включено обновление фильтров.
-- При ручном импорте cookies из Firefox данные читаются только локально и никуда не отправляются.
+## Network requests
+- Requests to websites you open.
+- Search queries to your selected engine (Google or Yandex).
+- DNS / DoH requests to your chosen provider (if DoH is enabled).
+- Filter-list updates (EasyList, EasyPrivacy, PGL, hosts) only when filter updates are enabled.
+- Optional Firefox cookie import reads Firefox files locally; nothing is uploaded.
 
-## Что принудительно отключено в Chromium
-metrics/metrics-reporting, crash-reporter, breakpad, domain reliability, component-update, field trial config, background networking, client-side phishing detection, NetworkTimeServiceQuerying, загрузка моделей Optimization Guide, sync, переводчик, `--no-pings`.
+## Disabled in Chromium
+Metrics/metrics-reporting, crash-reporter, breakpad, domain reliability, component-update, field-trial config, background networking, client-side phishing detection, `NetworkTimeServiceQuerying`, Optimization Guide model downloads, sync, translate, and `--no-pings`.
 
-## Управление данными
-Очистка кэша, cookie, истории и данных сайтов доступна в «Настройки → Данные и загрузки». Приватные окна используют отдельный временный профиль без сохранения данных.
+## Data controls
+Clear cache, cookies, history, and site data in **Settings → Data & downloads**. Private windows use a separate temporary profile. All downloaded files are scanned locally by `src/filescanner.cpp`; nothing is sent to a cloud.
 
-Файлы проверяются локальной эвристикой (`src/filescanner.cpp`) и не отправляются в облако.
+## Open source
+The full source is available under GPL-3.0-or-later at https://github.com/TIZZ13/DeepTiz-Browser — you can audit every network path yourself.

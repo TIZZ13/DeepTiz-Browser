@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Собирает Linux-артефакты DeepTiz Browser: tar.gz и .deb.
+# Build Linux release artifacts for DeepTiz Browser: .tar.gz and .deb.
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 BUILD_DIR="${BUILD_DIR:-$ROOT/build}"
@@ -16,10 +16,10 @@ TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 DESTDIR="$TMP/root" cmake --install "$BUILD_DIR" --prefix /usr --strip >/dev/null
 
-# tar.gz с сохранением структуры /usr
+# Portable tar.gz preserving the /usr layout
 tar -C "$TMP/root" -czf "$DIST_DIR/DeepTiz-Browser-${VERSION}-linux-x64.tar.gz" .
 
-# .deb
+# Debian package
 DEB="$TMP/deb"
 mkdir -p "$DEB/DEBIAN"
 cp -a "$TMP/root/." "$DEB/"

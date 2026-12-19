@@ -1,25 +1,26 @@
-# Участие в разработке
+# Contributing
 
-Спасибо, что хотите помочь DeepTiz Browser!
+Thanks for helping DeepTiz Browser!
 
-## Сборка
+## Build & test
 Linux (Qt 6.8+, CMake 3.21+, Ninja):
 ```bash
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DDEEPTIZ_BUILD_TESTS=ON
 cmake --build build -j$(nproc)
 ctest --test-dir build --output-on-failure
 ```
-Windows 10/11: Visual Studio 2022 + Qt 6 (MSVC 2022 x64, компоненты WebEngine) или MinGW; CMake:
+Windows 10/11 (Visual Studio 2022 + Qt 6 MSVC 2022 x64 with WebEngine):
 ```powershell
 cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -DCMAKE_PREFIX_PATH="C:\Qt\6.8.3\msvc2022_64" -DDEEPTIZ_BUILD_TESTS=ON
 cmake --build build --config Release
 ctest --test-dir build -C Release --output-on-failure
 ```
-Готовые workflow: `.github/workflows/ci.yml` и `release.yml`.
+CI workflows: `.github/workflows/ci.yml` and `.github/workflows/release.yml`.
 
-## Правила
-- Не отключайте песочницу Chromium и не добавляйте `--disable-features=Vulkan` — на NVIDIA/Wayland это ломает вывод WebEngine.
-- Все пользовательские строки добавляйте в `resources/i18n.json` и `resources/scripts/i18n-data.js` (или используйте существующие ключи `I18n::t` / `DT.t`).
-- Настройки по умолчанию добавляйте в `Settings::defaults()` и валидируйте в `coerce()`.
-- PR должен проходить `ctest` и не ломать приватные окна/безопасность моста.
-- Стиль: C++20, Qt6, без лишних зависимостей; интерфейс — спокойное матовое стекло в тон темам.
+## Rules
+- Do not disable the Chromium sandbox and do not add `--disable-features=Vulkan` (breaks WebEngine output on NVIDIA/Wayland).
+- Add user-facing strings to `resources/i18n.json` and `resources/scripts/i18n-data.js`, or reuse existing keys via `I18n::t` / `DT.t`.
+- Add new settings keys to `Settings::defaults()` and validate them in `coerce()`.
+- PRs must pass `ctest` and keep private windows and the internal bridge secure.
+- Style: C++20, Qt 6, minimal dependencies; UI stays calm matte glass matching the theme palette.
+- Use conventional, clear commit messages; attach screenshots for UI changes.

@@ -1,16 +1,16 @@
-# Безопасность
+# Security Policy
 
-## Поддерживаемые версии
-Поддерживается последняя ветка 1.0.x.
+## Supported versions
+The latest 1.0.x release receives security fixes.
 
-## Как сообщить об уязвимости
-Не создавайте публичный issue для уязвимостей. Свяжитесь с мейнтейнером через GitHub Security Advisory репозитория `TIZZ13/DeepTiz-Browser` или приватное сообщение владельцу профиля https://github.com/TIZZ13.
+## Reporting a vulnerability
+Please do **not** open a public issue for security problems. Use GitHub Security Advisories for `TIZZ13/DeepTiz-Browser` or contact the maintainer privately via https://github.com/TIZZ13.
 
-Укажите версию, ОС, шаги воспроизведения и ожидаемое/фактическое поведение. Постарайтесь приложить минимальный PoC.
+Include: version, OS, reproduction steps, expected vs actual behavior, and a minimal PoC if possible.
 
-## Модель безопасности
-- Внешние сайты не получают доступ к `QWebChannel`-мосту `deep`: мост активен только на `deeptiz://` страницах, каждая RPC-функция проверяет схему страницы и окно-владелец.
-- Внутренние страницы работают под строгим CSP (`default-src deeptiz:`, `object-src 'none'`, `base-uri 'none'`, `form-action 'none'`).
-- Загрузка файлов проверяется локально; опасные/подозрительные файлы требуют подтверждения.
-- Песочница Chromium не отключается. Приложение не запускается с правами root и не требует повышенных привилегий.
-- Секреты и токены не хранятся в репозитории.
+## Security model
+- Remote sites never get access to the `QWebChannel` `deep` bridge: it is only active on `deeptiz://` pages, and every RPC validates the calling page scheme and owning window.
+- Internal pages use strict CSP (`default-src deeptiz:`, `object-src 'none'`, `base-uri 'none'`, `form-action 'none'`).
+- Downloads are scanned locally; dangerous/suspicious files require explicit confirmation.
+- The Chromium sandbox is never disabled. The app runs unprivileged and never stores secrets or tokens in the repository.
+- TLS certificate errors are rejected; HTTPS-only mode is enabled by default.

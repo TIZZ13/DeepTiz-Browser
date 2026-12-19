@@ -1,0 +1,20 @@
+## Summary
+<!-- What does this PR change and why? -->
+
+## Type
+- [ ] Bug fix
+- [ ] Feature
+- [ ] Localization
+- [ ] Documentation / packaging / CI
+- [ ] Refactor
+
+## Testing
+- [ ] `ctest --test-dir build --output-on-failure` passes
+- [ ] Manually tested on Linux / Windows (specify)
+- [ ] UI changes include screenshots/GIF
+
+## Checklist
+- [ ] No telemetry or sandbox-disabling changes
+- [ ] New user-facing strings localized (`i18n.json` + `i18n-data.js`)
+- [ ] Settings validated in `Settings::coerce()`
+- [ ] Docs/CHANGELOG updated if needed

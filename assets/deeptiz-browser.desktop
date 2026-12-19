@@ -2,8 +2,8 @@
 Type=Application
 Name=DeepTiz Browser
 GenericName=Web Browser
-Comment=Приватный браузер на Chromium с собственным интерфейсом
-Comment[en]=Private Chromium-based browser with a custom glass interface
+Comment=Private Chromium-based browser with a custom glass interface
+Comment[ru]=Приватный браузер на Chromium с собственным интерфейсом
 Exec=deeptiz-browser %U
 Icon=deeptiz-browser
 Terminal=false
