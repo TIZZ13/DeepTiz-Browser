@@ -1,0 +1,441 @@
+#include "settings.h"
+#include "theme.h"
+#include "i18n.h"
+#include "fonts.h"
+#include "util.h"
+
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QSaveFile>
+#include <QSet>
+#include <QtGlobal>
+
+namespace {
+
+QString settingsPath()
+{
+    return dt::configDir() + QStringLiteral("/settings.json");
+}
+
+const QSet<QString>& privacyKeys()
+{
+    static const QSet<QString> keys = {
+        QStringLiteral("adblock"), QStringLiteral("filterLists"),
+        QStringLiteral("blockThirdPartyCookies"), QStringLiteral("blockThirdPartyRequests"),
+        QStringLiteral("stripTrackingParams"), QStringLiteral("httpsOnly"),
+        QStringLiteral("antiFingerprint"), QStringLiteral("disableWebRTC"),
+        QStringLiteral("trimReferrer"), QStringLiteral("sendDNT"),
+        QStringLiteral("denyPermissions"), QStringLiteral("blockPopups"),
+        QStringLiteral("disableHyperlinkAudit"), QStringLiteral("dnsPrefetch"),
+        QStringLiteral("clearOnExit")
+    };
+    return keys;
+}
+
+const QSet<QString>& restartKeySet()
+{
+    static const QSet<QString> keys = {
+        QStringLiteral("proxyMode"), QStringLiteral("proxyHost"), QStringLiteral("proxyPort"),
+        QStringLiteral("dohEnabled"), QStringLiteral("dohProvider"), QStringLiteral("dohUrl")
+    };
+    return keys;
+}
+
+} // namespace
+
+Settings::Settings(QObject* parent)
+    : QObject(parent)
+    , m_values(defaults())
+{
+    m_saveTimer = new QTimer(this);
+    m_saveTimer->setSingleShot(true);
+    m_saveTimer->setInterval(300);
+    connect(m_saveTimer, &QTimer::timeout, this, &Settings::saveNow);
+
+    const QVariantMap disk = peek();
+    for (auto it = disk.constBegin(); it != disk.constEnd(); ++it) {
+        if (m_values.contains(it.key())) m_values[it.key()] = coerce(it.key(), it.value());
+    }
+    const QString se = m_values.value(QStringLiteral("searchEngine")).toString();
+    if (se != QLatin1String("google") && se != QLatin1String("yandex")) {
+        m_values[QStringLiteral("searchEngine")] = QStringLiteral("yandex");
+    }
+    const QString pm = m_values.value(QStringLiteral("proxyMode")).toString();
+    if (pm != QLatin1String("none") && pm != QLatin1String("system")
+        && pm != QLatin1String("http") && pm != QLatin1String("socks5")) {
+        m_values[QStringLiteral("proxyMode")] = QStringLiteral("none");
+    }
+    const QString wall = m_values.value(QStringLiteral("newTabWallpaper")).toString();
+    if (!disk.contains(QStringLiteral("newTabWallpaper")) && disk.contains(QStringLiteral("theme"))) {
+        m_values[QStringLiteral("newTabWallpaper")] = Theme::wallpaperFor(m_values.value(QStringLiteral("theme")).toString());
+    }
+    static const QStringList wallpapers = {
+        QStringLiteral("aurora"), QStringLiteral("mountains"), QStringLiteral("forest"),
+        QStringLiteral("ocean"), QStringLiteral("city"), QStringLiteral("sakura"),
+        QStringLiteral("desert"), QStringLiteral("meadow"), QStringLiteral("none"),
+        QStringLiteral("custom"),
+        QStringLiteral("live-aurora"), QStringLiteral("live-mountains"), QStringLiteral("live-forest"),
+        QStringLiteral("live-ocean"), QStringLiteral("live-sakura"), QStringLiteral("live-desert"),
+        QStringLiteral("live-meadow")
+    };
+    if (!wallpapers.contains(wall)) {
+        m_values[QStringLiteral("newTabWallpaper")] = Theme::wallpaperFor(m_values.value(QStringLiteral("theme")).toString());
+    }
+    if (m_values.value(QStringLiteral("newTabWallpaper")).toString() == QLatin1String("custom")
+        && m_values.value(QStringLiteral("customWallpaperPath")).toString().trimmed().isEmpty()) {
+        m_values[QStringLiteral("newTabWallpaper")] = Theme::wallpaperFor(m_values.value(QStringLiteral("theme")).toString());
+    }
+}
+
+QVariantMap Settings::defaults()
+{
+    QVariantMap m;
+    // Appearance
+    m[QStringLiteral("theme")] = QStringLiteral("abyss");
+    m[QStringLiteral("uiFont")] = QStringLiteral("inter");
+    m[QStringLiteral("language")] = QStringLiteral("en");
+    m[QStringLiteral("accent")] = QStringLiteral("#4A658E");
+    m[QStringLiteral("panelOpacity")] = 68;
+    m[QStringLiteral("blurEnabled")] = true;
+    m[QStringLiteral("animations")] = true;
+    m[QStringLiteral("compactMode")] = false;
+    m[QStringLiteral("verticalTabs")] = false;
+    m[QStringLiteral("showBookmarksBar")] = true;
+    m[QStringLiteral("showHomeButton")] = true;
+    m[QStringLiteral("showFullUrl")] = false;
+    m[QStringLiteral("typingAnimation")] = true;
+    m[QStringLiteral("typingStyle")] = QStringLiteral("rise");
+    m[QStringLiteral("typingSoundEnabled")] = true;
+    m[QStringLiteral("typingSound")] = QStringLiteral("creamy");
+    m[QStringLiteral("typingSoundVolume")] = 35;
+    m[QStringLiteral("onboardingDone")] = false;
+    m[QStringLiteral("newTabCustomUrl")] = QString();
+    m[QStringLiteral("newTabWallpaper")] = QStringLiteral("aurora");
+    m[QStringLiteral("newTabWallpaperDim")] = 0;
+    m[QStringLiteral("newTabWallpaperBlur")] = 0;
+    m[QStringLiteral("newTabWidgetsEnabled")] = true;
+    m[QStringLiteral("newTabWidgetStyle")] = QStringLiteral("deep");
+    m[QStringLiteral("newTabWidgetsLayout")] = QString();
+    m[QStringLiteral("newTabWidgetsHidden")] = QVariantList();
+    m[QStringLiteral("customWallpaperPath")] = QString();
+    m[QStringLiteral("homepage")] = QString();
+    m[QStringLiteral("defaultZoom")] = 100;
+    m[QStringLiteral("wheelSensitivity")] = 100;
+    m[QStringLiteral("smoothScrolling")] = true;
+    m[QStringLiteral("startupMode")] = QStringLiteral("newtab");
+    m[QStringLiteral("sessionUrls")] = QVariantList();
+    m[QStringLiteral("pinnedUrls")] = QVariantList();
+    // Privacy
+    m[QStringLiteral("adblock")] = true;
+    m[QStringLiteral("filterLists")] = true;
+    m[QStringLiteral("blockThirdPartyCookies")] = true;
+    m[QStringLiteral("blockThirdPartyRequests")] = false;
+    m[QStringLiteral("stripTrackingParams")] = true;
+    m[QStringLiteral("httpsOnly")] = true;
+    m[QStringLiteral("antiFingerprint")] = true;
+    m[QStringLiteral("disableWebRTC")] = true;
+    m[QStringLiteral("trimReferrer")] = true;
+    m[QStringLiteral("sendDNT")] = true;
+    m[QStringLiteral("denyPermissions")] = true;
+    m[QStringLiteral("blockPopups")] = false;
+    m[QStringLiteral("disableHyperlinkAudit")] = true;
+    m[QStringLiteral("dnsPrefetch")] = true;
+    m[QStringLiteral("clearOnExit")] = false;
+    m[QStringLiteral("customFilters")] = QString();
+    // Network
+    m[QStringLiteral("proxyMode")] = QStringLiteral("none");
+    m[QStringLiteral("proxyHost")] = QStringLiteral("127.0.0.1");
+    m[QStringLiteral("proxyPort")] = 9050;
+    m[QStringLiteral("dohEnabled")] = true;
+    m[QStringLiteral("dohProvider")] = QStringLiteral("quad9");
+    m[QStringLiteral("dohUrl")] = QStringLiteral("https://dns.quad9.net/dns-query");
+    m[QStringLiteral("customUserAgent")] = QString();
+    // Search
+    m[QStringLiteral("searchEngine")] = QStringLiteral("yandex");
+    m[QStringLiteral("customSearchUrl")] = QString();
+    // Downloads / counters
+    m[QStringLiteral("downloadDir")] = QString();
+    m[QStringLiteral("askDownloadDir")] = false;
+    m[QStringLiteral("safeBrowsing")] = true;
+    m[QStringLiteral("blockedTotal")] = 0;
+    m[QStringLiteral("firefoxCookieImportDone")] = false;
+    m[QStringLiteral("googleCaptchaCookiesRestored")] = false;
+    m[QStringLiteral("googleEnidCleanupDone")] = false;
+    return m;
+}
+
+QVariantMap Settings::peek()
+{
+    QVariantMap out;
+    QFile f(settingsPath());
+    if (!f.open(QIODevice::ReadOnly)) return out;
+    QJsonParseError err{};
+    const QJsonDocument doc = QJsonDocument::fromJson(f.readAll(), &err);
+    if (err.error != QJsonParseError::NoError || !doc.isObject()) return out;
+    return doc.object().toVariantMap();
+}
+
+bool Settings::requiresRestart(const QString& key)
+{
+    return restartKeySet().contains(key);
+}
+
+QStringList Settings::restartKeys()
+{
+    return restartKeySet().values();
+}
+
+QStringList Settings::buildChromiumFlags(const QVariantMap& v)
+{
+    QStringList flags;
+    flags << QStringLiteral("--disable-background-networking")
+          << QStringLiteral("--disable-component-update")
+          << QStringLiteral("--disable-domain-reliability")
+          << QStringLiteral("--disable-sync")
+          << QStringLiteral("--disable-breakpad")
+          << QStringLiteral("--disable-crash-reporter")
+          << QStringLiteral("--disable-metrics")
+          << QStringLiteral("--disable-metrics-reporting")
+          << QStringLiteral("--disable-client-side-phishing-detection")
+          << QStringLiteral("--disable-default-apps")
+          << QStringLiteral("--disable-component-extensions-with-background-pages")
+          << QStringLiteral("--disable-field-trial-config")
+          << QStringLiteral("--no-first-run")
+          << QStringLiteral("--no-default-browser-check")
+          << QStringLiteral("--disable-features=Translate,OptimizationHints,OptimizationHintsFetching,OptimizationGuideModelDownloading,OptimizationGuideOnDeviceModel,AutofillServerCommunication,InterestFeedContentSuggestions,MediaRouter,SpeculationRules,BackForwardCache,SpareRendererForSitePerProcess,NetworkTimeServiceQuerying")
+          << QStringLiteral("--process-per-site")
+          << QStringLiteral("--enable-quic")
+          << QStringLiteral("--no-pings");
+    // Плавную прокрутку колесика делаем сами в BrowserView (покадровая подача
+    // дельты), поэтому встроенную анимацию Chromium отключаем во избежание
+    // двойного сглаживания и запаздывания.
+    flags << QStringLiteral("--disable-smooth-scrolling");
+
+    const QString mode = v.value(QStringLiteral("proxyMode")).toString();
+    const QString host = v.value(QStringLiteral("proxyHost")).toString().trimmed();
+    const int port = v.value(QStringLiteral("proxyPort")).toInt();
+
+    bool proxied = false;
+    if (mode == QLatin1String("http")) {
+        flags << QStringLiteral("--proxy-server=http://%1:%2").arg(host).arg(port);
+        flags << QStringLiteral("--force-webrtc-ip-handling-policy=disable_non_proxied_udp");
+        proxied = true;
+    } else if (mode == QLatin1String("socks5")) {
+        flags << QStringLiteral("--proxy-server=socks5://%1:%2").arg(host).arg(port);
+        flags << QStringLiteral("--force-webrtc-ip-handling-policy=disable_non_proxied_udp");
+        proxied = true;
+    } else if (mode == QLatin1String("none")) {
+        flags << QStringLiteral("--no-proxy-server");
+    }
+
+    if (v.value(QStringLiteral("dohEnabled")).toBool() && !proxied) {
+        const QString provider = v.value(QStringLiteral("dohProvider")).toString();
+        QString url;
+        if (provider == QLatin1String("cloudflare")) url = QStringLiteral("https://cloudflare-dns.com/dns-query");
+        else if (provider == QLatin1String("mullvad")) url = QStringLiteral("https://dns.mullvad.net/dns-query");
+        else if (provider == QLatin1String("custom")) url = v.value(QStringLiteral("dohUrl")).toString().trimmed();
+        else url = QStringLiteral("https://dns.quad9.net/dns-query");
+        if (!url.isEmpty()) {
+            flags << QStringLiteral("--enable-features=DnsOverHttps,UseDnsHttpsSvcb")
+                  << QStringLiteral("--dns-over-https-mode=secure")
+                  << QStringLiteral("--dns-over-https-templates=%1").arg(url);
+        }
+    }
+    if (!flags.contains(QStringLiteral("--enable-features=DnsOverHttps,UseDnsHttpsSvcb"))
+        && v.value(QStringLiteral("dnsPrefetch")).toBool()) {
+        // HTTPS/SVCB DNS-записи ускоряют установку соединения (ALPN, HTTP/3).
+        flags << QStringLiteral("--enable-features=UseDnsHttpsSvcb");
+    }
+    return flags;
+}
+
+void Settings::applyChromiumFlags(const QVariantMap& values)
+{
+    const QStringList ours = buildChromiumFlags(values);
+    QString existing = qEnvironmentVariable("QTWEBENGINE_CHROMIUM_FLAGS");
+    QStringList parts;
+    if (!existing.trimmed().isEmpty()) parts << existing.trimmed();
+    for (const QString& f : ours) {
+        const QString key = f.section(QLatin1Char('='), 0, 0);
+        bool duplicate = false;
+        for (const QString& p : existing.split(QLatin1Char(' '), Qt::SkipEmptyParts)) {
+            if (p == f || (p.startsWith(key + QLatin1Char('=')) && key != QLatin1String("--enable-features"))) {
+                duplicate = true;
+                break;
+            }
+        }
+        if (!duplicate) parts << f;
+    }
+    qputenv("QTWEBENGINE_CHROMIUM_FLAGS", parts.join(QLatin1Char(' ')).toUtf8());
+}
+
+QVariant Settings::coerce(const QString& key, const QVariant& value) const
+{
+    const QVariant def = m_values.value(key);
+    if (!def.isValid()) return value;
+    switch (static_cast<QMetaType::Type>(def.typeId())) {
+    case QMetaType::Bool:
+        return value.toBool();
+    case QMetaType::Int: {
+        int n = value.toInt();
+        if (key == QLatin1String("panelOpacity")) n = qBound(55, n, 100);
+        if (key == QLatin1String("defaultZoom")) n = qBound(80, n, 150);
+        if (key == QLatin1String("wheelSensitivity")) n = qBound(25, n, 300);
+        if (key == QLatin1String("proxyPort")) n = qBound(1, n, 65535);
+        if (key == QLatin1String("newTabWallpaperDim")) n = qBound(0, n, 85);
+        if (key == QLatin1String("newTabWallpaperBlur")) n = qBound(0, n, 24);
+        if (key == QLatin1String("typingSoundVolume")) n = qBound(0, n, 100);
+        if (key == QLatin1String("blockedTotal")) n = qMax(0, n);
+        return n;
+    }
+    case QMetaType::QString: {
+        const QString sv = value.toString();
+        if (key == QLatin1String("uiFont")) return Fonts::normalizeId(sv);
+        if (key == QLatin1String("language")) return I18n::isLanguage(sv) ? sv.trimmed().toLower() : QStringLiteral("en");
+        if (key == QLatin1String("typingStyle")) {
+            static const QStringList styles = { QStringLiteral("rise"), QStringLiteral("wave"),
+                QStringLiteral("pop"), QStringLiteral("typewriter"), QStringLiteral("glow") };
+            return styles.contains(sv) ? sv : QStringLiteral("rise");
+        }
+        if (key == QLatin1String("typingSound")) {
+            static const QStringList sounds = { QStringLiteral("creamy"), QStringLiteral("mechanical"),
+                QStringLiteral("typewriter"), QStringLiteral("pop"), QStringLiteral("wood") };
+            return sounds.contains(sv) ? sv : QStringLiteral("creamy");
+        }
+        if (key == QLatin1String("newTabWidgetStyle")) {
+            static const QStringList styles = { QStringLiteral("deep"), QStringLiteral("apple"), QStringLiteral("minimal") };
+            return styles.contains(sv) ? sv : QStringLiteral("deep");
+        }
+        if (key == QLatin1String("newTabWidgetsLayout")) return sv.left(16384);
+        return sv;
+    }
+    case QMetaType::QVariantList:
+        return value.toList();
+    case QMetaType::LongLong:
+        return value.toLongLong();
+    default:
+        return value;
+    }
+}
+
+QVariant Settings::get(const QString& key) const
+{
+    return m_values.value(key);
+}
+
+bool Settings::flag(const QString& key) const
+{
+    return m_values.value(key).toBool();
+}
+
+QString Settings::str(const QString& key) const
+{
+    return m_values.value(key).toString();
+}
+
+int Settings::num(const QString& key, int fallback) const
+{
+    const QVariant v = m_values.value(key);
+    return v.isValid() ? v.toInt() : fallback;
+}
+
+QStringList Settings::list(const QString& key) const
+{
+    QStringList out;
+    const QVariantList l = m_values.value(key).toList();
+    for (const QVariant& v : l) out << v.toString();
+    return out;
+}
+
+QVariantMap Settings::all() const
+{
+    return m_values;
+}
+
+void Settings::setValue(const QString& key, const QVariant& value)
+{
+    if (!m_values.contains(key)) return;
+    const QVariant nv = coerce(key, value);
+    if (m_values.value(key) == nv) return;
+    m_values[key] = nv;
+
+    // Каждая тема имеет свои обои; свой файл пользователя не перезаписываем.
+    const QString curWall = m_values.value(QStringLiteral("newTabWallpaper")).toString();
+    if (key == QLatin1String("theme")
+        && curWall != QLatin1String("custom") && !curWall.startsWith(QLatin1String("live-"))) {
+        const QString paired = Theme::wallpaperFor(nv.toString());
+        if (m_values.value(QStringLiteral("newTabWallpaper")).toString() != paired) {
+            m_values[QStringLiteral("newTabWallpaper")] = paired;
+            emit changed(QStringLiteral("newTabWallpaper"), paired);
+        }
+    }
+
+    // Автосохранение: любое изменение настройки сразу пишется на диск.
+    saveNow();
+    emit changed(key, nv);
+}
+
+void Settings::applyPrivacyPreset(const QString& name)
+{
+    const QVariantMap def = defaults();
+    QStringList keys = QStringList{ QStringLiteral("stripTrackingParams"), QStringLiteral("httpsOnly"),
+        QStringLiteral("antiFingerprint"), QStringLiteral("disableWebRTC"), QStringLiteral("trimReferrer"),
+        QStringLiteral("sendDNT"), QStringLiteral("denyPermissions"), QStringLiteral("blockPopups"),
+        QStringLiteral("disableHyperlinkAudit"), QStringLiteral("dnsPrefetch"), QStringLiteral("clearOnExit"),
+        QStringLiteral("blockThirdPartyRequests"), QStringLiteral("blockThirdPartyCookies"),
+        QStringLiteral("adblock"), QStringLiteral("filterLists") };
+    for (const QString& k : keys) {
+        QVariant v = def.value(k);
+        if (name == QLatin1String("strict") || name == QLatin1String("maximum")) {
+            if (k == QLatin1String("trimReferrer") || k == QLatin1String("disableWebRTC") || k == QLatin1String("blockPopups")) v = true;
+            if (k == QLatin1String("dnsPrefetch")) v = false;
+        }
+        if (name == QLatin1String("maximum")) {
+            if (k == QLatin1String("blockThirdPartyRequests") || k == QLatin1String("clearOnExit")) v = true;
+        }
+        if (m_values.value(k) != v) {
+            m_values[k] = v;
+            emit changed(k, v);
+        }
+    }
+    saveNow();
+    emit bulkChanged();
+}
+
+void Settings::resetAll()
+{
+    const QVariantMap def = defaults();
+    const QVariantMap old = m_values;
+    for (auto it = def.constBegin(); it != def.constEnd(); ++it) {
+        if (it.key() == QLatin1String("sessionUrls") || it.key() == QLatin1String("blockedTotal")
+            || it.key() == QLatin1String("firefoxCookieImportDone")
+            || it.key() == QLatin1String("googleCaptchaCookiesRestored")
+            || it.key() == QLatin1String("googleEnidCleanupDone")
+            || it.key() == QLatin1String("onboardingDone")) continue;
+        m_values[it.key()] = it.value();
+    }
+    saveNow();
+    emit bulkChanged();
+    for (auto it = def.constBegin(); it != def.constEnd(); ++it) {
+        if (old.value(it.key()) != m_values.value(it.key())) emit changed(it.key(), m_values.value(it.key()));
+    }
+}
+
+void Settings::scheduleSave()
+{
+    if (m_saveTimer) m_saveTimer->start();
+}
+
+void Settings::saveNow()
+{
+    if (m_saveTimer) m_saveTimer->stop();
+    QDir().mkpath(dt::configDir());
+    QSaveFile f(settingsPath());
+    if (!f.open(QIODevice::WriteOnly)) return;
+    const QJsonDocument doc(QJsonObject::fromVariantMap(m_values));
+    f.write(doc.toJson(QJsonDocument::Indented));
+    f.commit();
+}

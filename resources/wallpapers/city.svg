@@ -1,0 +1,238 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#0A112E"/>
+      <stop offset="0.30" stop-color="#1D2452"/>
+      <stop offset="0.54" stop-color="#493C76"/>
+      <stop offset="0.74" stop-color="#9A577C"/>
+      <stop offset="0.90" stop-color="#DE8D7E"/>
+      <stop offset="1" stop-color="#F3B78A"/>
+    </linearGradient>
+    <linearGradient id="water" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1B2552"/>
+      <stop offset="0.45" stop-color="#10183C"/>
+      <stop offset="1" stop-color="#060A1C"/>
+    </linearGradient>
+    <linearGradient id="haze" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#F0A58C" stop-opacity="0"/>
+      <stop offset="0.6" stop-color="#F0A58C" stop-opacity="0.20"/>
+      <stop offset="1" stop-color="#F0A58C" stop-opacity="0"/>
+    </linearGradient>
+    <radialGradient id="lampGlow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#FFE1A0" stop-opacity="0.85"/>
+      <stop offset="0.35" stop-color="#FFC16B" stop-opacity="0.35"/>
+      <stop offset="1" stop-color="#FFC16B" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <rect width="1920" height="1080" fill="url(#sky)"/>
+  <g fill="#F5EDE1">
+    <circle cx="180" cy="110" r="1.8" opacity="0.6"/>
+    <circle cx="300" cy="70" r="1.3" opacity="0.42"/>
+    <circle cx="470" cy="132" r="1.6" opacity="0.5"/>
+    <circle cx="660" cy="80" r="1.3" opacity="0.35"/>
+    <circle cx="830" cy="150" r="1.7" opacity="0.42"/>
+    <circle cx="1040" cy="90" r="1.4" opacity="0.35"/>
+    <circle cx="1210" cy="138" r="1.6" opacity="0.32"/>
+    <circle cx="1770" cy="96" r="1.5" opacity="0.35"/>
+  </g>
+  <path d="M1516 150 A44 44 0 1 0 1572 224 A36 36 0 1 1 1516 150 Z" fill="#F6E7C8" opacity="0.9"/>
+
+  <g fill="#4F3F78" opacity="0.45">
+    <path d="M0 380 C210 354 380 372 560 356 C760 338 920 366 1120 348 C1330 330 1560 360 1920 336 L1920 382 C1640 398 1420 374 1200 392 C960 410 740 384 520 402 C320 418 160 396 0 410 Z"/>
+    <path d="M1080 470 C1280 452 1470 468 1650 456 C1770 448 1850 458 1920 454 L1920 488 C1740 500 1540 484 1360 500 C1240 510 1140 496 1080 502 Z" opacity="0.6"/>
+  </g>
+  <g fill="#B76A82" opacity="0.28">
+    <path d="M0 520 C220 504 390 518 600 508 C800 498 980 512 1180 504 C1400 496 1650 512 1920 496 L1920 530 C1640 542 1420 528 1200 538 C960 550 700 536 460 544 C280 550 140 538 0 546 Z"/>
+  </g>
+
+  <rect x="0" y="640" width="1920" height="190" fill="url(#haze)"/>
+
+  <!-- Дальний план -->
+  <g fill="#2A2B5A" opacity="0.8">
+    <rect x="-10" y="612" width="92" height="210"/>
+    <rect x="96" y="574" width="62" height="248"/>
+    <rect x="172" y="630" width="106" height="192"/>
+    <rect x="292" y="588" width="70" height="234"/>
+    <rect x="376" y="554" width="88" height="268"/>
+    <polygon points="410,554 420,506 430,554"/>
+    <rect x="480" y="620" width="120" height="202"/>
+    <rect x="616" y="576" width="74" height="246"/>
+    <rect x="704" y="610" width="110" height="212"/>
+    <rect x="830" y="560" width="68" height="262"/>
+    <rect x="912" y="596" width="122" height="226"/>
+    <rect x="1050" y="540" width="80" height="282"/>
+    <polygon points="1084,540 1090,490 1096,540"/>
+    <rect x="1144" y="608" width="116" height="214"/>
+    <rect x="1276" y="568" width="72" height="254"/>
+    <rect x="1364" y="602" width="106" height="220"/>
+    <rect x="1486" y="552" width="86" height="270"/>
+    <rect x="1588" y="614" width="120" height="208"/>
+    <rect x="1722" y="576" width="68" height="246"/>
+    <rect x="1806" y="600" width="124" height="222"/>
+  </g>
+
+  <!-- Средний план -->
+  <g fill="#1A1C46">
+    <rect x="24" y="520" width="108" height="310"/>
+    <rect x="150" y="472" width="82" height="358"/>
+    <rect x="252" y="566" width="118" height="264"/>
+    <rect x="386" y="430" width="94" height="400"/>
+    <polygon points="386,430 433,390 480,430"/>
+    <rect x="498" y="524" width="118" height="306"/>
+    <rect x="630" y="480" width="86" height="350"/>
+    <rect x="738" y="382" width="96" height="448"/>
+    <rect x="776" y="330" width="20" height="52"/>
+    <polygon points="740,382 786,352 832,382"/>
+    <rect x="852" y="508" width="122" height="322"/>
+    <rect x="990" y="452" width="84" height="378"/>
+    <rect x="1088" y="548" width="118" height="282"/>
+    <rect x="1222" y="430" width="102" height="400"/>
+    <rect x="1340" y="506" width="88" height="324"/>
+    <rect x="1442" y="474" width="126" height="356"/>
+    <polygon points="1442,474 1505,432 1568,474"/>
+    <rect x="1584" y="536" width="96" height="294"/>
+    <rect x="1694" y="432" width="108" height="398"/>
+    <path d="M1694 432 C1694 384 1802 384 1802 432 Z"/>
+    <rect x="1820" y="526" width="110" height="304"/>
+  </g>
+
+  <!-- Окна среднего плана -->
+  <g fill="#FFD187" opacity="0.8">
+    <rect x="52" y="548" width="7" height="10"/><rect x="72" y="548" width="7" height="10"/><rect x="94" y="572" width="7" height="10"/>
+    <rect x="52" y="590" width="7" height="10"/><rect x="94" y="606" width="7" height="10"/><rect x="72" y="632" width="7" height="10"/>
+    <rect x="172" y="504" width="6" height="9"/><rect x="196" y="504" width="6" height="9"/><rect x="172" y="544" width="6" height="9"/>
+    <rect x="204" y="560" width="6" height="9"/><rect x="188" y="600" width="6" height="9"/>
+    <rect x="276" y="594" width="7" height="9"/><rect x="302" y="594" width="7" height="9"/><rect x="330" y="620" width="7" height="9"/>
+    <rect x="276" y="640" width="7" height="9"/><rect x="316" y="664" width="7" height="9"/>
+    <rect x="404" y="466" width="6" height="9"/><rect x="428" y="466" width="6" height="9"/><rect x="404" y="506" width="6" height="9"/>
+    <rect x="450" y="520" width="6" height="9"/><rect x="416" y="562" width="6" height="9"/><rect x="450" y="596" width="6" height="9"/>
+    <rect x="528" y="556" width="7" height="10"/><rect x="554" y="556" width="7" height="10"/><rect x="580" y="588" width="7" height="10"/>
+    <rect x="528" y="606" width="7" height="10"/><rect x="566" y="636" width="7" height="10"/>
+    <rect x="650" y="512" width="6" height="9"/><rect x="678" y="512" width="6" height="9"/><rect x="650" y="552" width="6" height="9"/>
+    <rect x="678" y="584" width="6" height="9"/>
+    <rect x="762" y="418" width="7" height="10"/><rect x="788" y="418" width="7" height="10"/><rect x="802" y="458" width="7" height="10"/>
+    <rect x="762" y="496" width="7" height="10"/><rect x="790" y="530" width="7" height="10"/><rect x="776" y="578" width="7" height="10"/>
+    <rect x="876" y="540" width="7" height="10"/><rect x="904" y="540" width="7" height="10"/><rect x="932" y="570" width="7" height="10"/>
+    <rect x="876" y="590" width="7" height="10"/><rect x="916" y="618" width="7" height="10"/>
+    <rect x="1010" y="488" width="6" height="9"/><rect x="1038" y="488" width="6" height="9"/><rect x="1010" y="528" width="6" height="9"/>
+    <rect x="1040" y="562" width="6" height="9"/>
+    <rect x="1112" y="580" width="7" height="10"/><rect x="1140" y="580" width="7" height="10"/><rect x="1166" y="610" width="7" height="10"/>
+    <rect x="1112" y="626" width="7" height="10"/><rect x="1152" y="660" width="7" height="10"/>
+    <rect x="1244" y="466" width="7" height="10"/><rect x="1272" y="466" width="7" height="10"/><rect x="1296" y="500" width="7" height="10"/>
+    <rect x="1244" y="518" width="7" height="10"/><rect x="1280" y="552" width="7" height="10"/>
+    <rect x="1362" y="540" width="6" height="9"/><rect x="1388" y="540" width="6" height="9"/><rect x="1362" y="578" width="6" height="9"/>
+    <rect x="1464" y="512" width="7" height="10"/><rect x="1492" y="512" width="7" height="10"/><rect x="1520" y="548" width="7" height="10"/>
+    <rect x="1464" y="566" width="7" height="10"/><rect x="1508" y="598" width="7" height="10"/>
+    <rect x="1606" y="568" width="7" height="10"/><rect x="1634" y="568" width="7" height="10"/><rect x="1606" y="608" width="7" height="10"/>
+    <rect x="1642" y="646" width="7" height="10"/>
+    <rect x="1716" y="464" width="7" height="10"/><rect x="1744" y="464" width="7" height="10"/><rect x="1772" y="464" width="7" height="10"/>
+    <rect x="1716" y="506" width="7" height="10"/><rect x="1758" y="526" width="7" height="10"/><rect x="1722" y="566" width="7" height="10"/>
+    <rect x="1842" y="560" width="7" height="10"/><rect x="1870" y="560" width="7" height="10"/><rect x="1898" y="588" width="7" height="10"/>
+    <rect x="1842" y="602" width="7" height="10"/><rect x="1880" y="634" width="7" height="10"/>
+  </g>
+  <g fill="#B8DAF0" opacity="0.55">
+    <rect x="72" y="590" width="7" height="10"/><rect x="330" y="654" width="7" height="9"/>
+    <rect x="416" y="488" width="6" height="9"/><rect x="580" y="620" width="7" height="10"/>
+    <rect x="904" y="570" width="7" height="10"/><rect x="1140" y="610" width="7" height="10"/>
+    <rect x="1272" y="498" width="7" height="10"/><rect x="1492" y="548" width="7" height="10"/>
+    <rect x="1772" y="498" width="7" height="10"/><rect x="1870" y="602" width="7" height="10"/>
+  </g>
+
+  <!-- Передний план зданий -->
+  <g fill="#0C1029">
+    <rect x="-10" y="612" width="86" height="220"/>
+    <rect x="94" y="570" width="70" height="262"/>
+    <rect x="292" y="622" width="92" height="210"/>
+    <rect x="432" y="664" width="110" height="170"/>
+    <rect x="600" y="598" width="82" height="236"/>
+    <rect x="746" y="646" width="94" height="188"/>
+    <rect x="880" y="686" width="116" height="148"/>
+    <rect x="1044" y="626" width="90" height="208"/>
+    <rect x="1180" y="660" width="114" height="174"/>
+    <rect x="1348" y="612" width="98" height="222"/>
+    <rect x="1500" y="662" width="124" height="172"/>
+    <rect x="1684" y="624" width="96" height="210"/>
+    <rect x="1812" y="656" width="120" height="178"/>
+  </g>
+  <g fill="#FFD085" opacity="0.86">
+    <rect x="12" y="646" width="8" height="11"/><rect x="38" y="646" width="8" height="11"/><rect x="24" y="684" width="8" height="11"/>
+    <rect x="50" y="706" width="8" height="11"/>
+    <rect x="114" y="600" width="7" height="10"/><rect x="140" y="600" width="7" height="10"/><rect x="114" y="638" width="7" height="10"/>
+    <rect x="140" y="670" width="7" height="10"/>
+    <rect x="312" y="650" width="8" height="10"/><rect x="338" y="650" width="8" height="10"/><rect x="358" y="686" width="8" height="10"/>
+    <rect x="312" y="712" width="8" height="10"/>
+    <rect x="454" y="692" width="8" height="11"/><rect x="482" y="692" width="8" height="11"/><rect x="510" y="718" width="8" height="11"/>
+    <rect x="622" y="628" width="7" height="10"/><rect x="650" y="628" width="7" height="10"/><rect x="622" y="670" width="7" height="10"/>
+    <rect x="650" y="700" width="7" height="10"/>
+    <rect x="770" y="676" width="8" height="10"/><rect x="798" y="676" width="8" height="10"/><rect x="812" y="712" width="8" height="10"/>
+    <rect x="904" y="714" width="8" height="10"/><rect x="932" y="714" width="8" height="10"/><rect x="960" y="742" width="8" height="10"/>
+    <rect x="1068" y="656" width="8" height="10"/><rect x="1096" y="656" width="8" height="10"/><rect x="1082" y="696" width="8" height="10"/>
+    <rect x="1204" y="690" width="8" height="10"/><rect x="1232" y="690" width="8" height="10"/><rect x="1260" y="716" width="8" height="10"/>
+    <rect x="1372" y="642" width="8" height="10"/><rect x="1398" y="642" width="8" height="10"/><rect x="1420" y="676" width="8" height="10"/>
+    <rect x="1524" y="692" width="8" height="11"/><rect x="1552" y="692" width="8" height="11"/><rect x="1580" y="726" width="8" height="11"/>
+    <rect x="1706" y="654" width="8" height="10"/><rect x="1734" y="654" width="8" height="10"/><rect x="1748" y="692" width="8" height="10"/>
+    <rect x="1836" y="688" width="8" height="11"/><rect x="1864" y="688" width="8" height="11"/><rect x="1892" y="718" width="8" height="11"/>
+  </g>
+
+  <!-- Набережная и фонари -->
+  <rect x="0" y="818" width="1920" height="16" fill="#0A0D22"/>
+  <g>
+    <circle cx="215" cy="812" r="26" fill="url(#lampGlow)"/>
+    <circle cx="215" cy="811" r="4" fill="#FFE5AC"/>
+    <circle cx="645" cy="812" r="26" fill="url(#lampGlow)"/>
+    <circle cx="645" cy="811" r="4" fill="#FFE5AC"/>
+    <circle cx="1100" cy="812" r="26" fill="url(#lampGlow)"/>
+    <circle cx="1100" cy="811" r="4" fill="#FFE5AC"/>
+    <circle cx="1545" cy="812" r="26" fill="url(#lampGlow)"/>
+    <circle cx="1545" cy="811" r="4" fill="#FFE5AC"/>
+    <circle cx="1880" cy="812" r="24" fill="url(#lampGlow)"/>
+    <circle cx="1880" cy="811" r="3.5" fill="#FFE5AC"/>
+  </g>
+
+  <!-- Река -->
+  <rect x="0" y="834" width="1920" height="246" fill="url(#water)"/>
+  <rect x="0" y="834" width="1920" height="3" fill="#E79E83" opacity="0.3"/>
+
+  <!-- Отражения окон и фонарей -->
+  <g opacity="0.34">
+    <path d="M215 842 H235 V950 H215 Z" fill="#FFC36B" opacity="0.45"/>
+    <path d="M645 842 H666 V980 H645 Z" fill="#FFC36B" opacity="0.45"/>
+    <path d="M1100 842 H1120 V960 H1100 Z" fill="#FFC36B" opacity="0.42"/>
+    <path d="M1545 842 H1566 V970 H1545 Z" fill="#FFC36B" opacity="0.4"/>
+  </g>
+  <g fill="#FFD085" opacity="0.3">
+    <rect x="34" y="862" width="24" height="7" rx="3"/>
+    <rect x="122" y="886" width="20" height="6" rx="3"/>
+    <rect x="322" y="900" width="28" height="7" rx="3"/>
+    <rect x="462" y="880" width="22" height="6" rx="3"/>
+    <rect x="628" y="920" width="30" height="7" rx="3"/>
+    <rect x="778" y="888" width="22" height="6" rx="3"/>
+    <rect x="914" y="940" width="30" height="7" rx="3"/>
+    <rect x="1068" y="900" width="22" height="6" rx="3"/>
+    <rect x="1216" y="924" width="28" height="7" rx="3"/>
+    <rect x="1372" y="886" width="24" height="6" rx="3"/>
+    <rect x="1530" y="948" width="30" height="7" rx="3"/>
+    <rect x="1726" y="900" width="24" height="6" rx="3"/>
+    <rect x="1848" y="932" width="30" height="7" rx="3"/>
+  </g>
+  <g fill="#F1A494" opacity="0.22">
+    <rect x="150" y="994" width="260" height="8" rx="4"/>
+    <rect x="540" y="1018" width="360" height="9" rx="4.5"/>
+    <rect x="1000" y="986" width="310" height="8" rx="4"/>
+    <rect x="1440" y="1024" width="340" height="9" rx="4.5"/>
+    <rect x="420" y="952" width="180" height="7" rx="3.5"/>
+    <rect x="1180" y="966" width="220" height="7" rx="3.5"/>
+  </g>
+  <g fill="#9CBDE4" opacity="0.16">
+    <rect x="760" y="1014" width="240" height="8" rx="4"/>
+    <rect x="1620" y="1028" width="220" height="8" rx="4"/>
+    <rect x="60" y="1036" width="280" height="8" rx="4"/>
+  </g>
+
+  <!-- Перила набережной -->
+  <g stroke="#070A1C" stroke-width="4" opacity="0.9">
+    <path d="M0 1056 H1920"/>
+    <path d="M60 1056 V1024 M360 1056 V1024 M660 1056 V1024 M960 1056 V1024 M1260 1056 V1024 M1560 1056 V1024 M1860 1056 V1024"/>
+  </g>
+</svg>

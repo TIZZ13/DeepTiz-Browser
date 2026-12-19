@@ -1,0 +1,251 @@
+<!doctype html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>История — DeepTiz</title>
+    <link rel="icon" href="/assets/logo-64.png">
+    <link rel="stylesheet" href="/assets/common.css">
+    <script>//__QWEBCHANNEL__</script>
+    <script src="/assets/common.js"></script>
+    <script>if (window.top !== window.self) { document.documentElement.innerHTML = ''; }</script>
+    <style>
+        .hist-toolbar { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; flex-wrap: wrap; }
+        .day-sep {
+            font-size: 11px;
+            font-weight: 600;
+            letter-spacing: .08em;
+            text-transform: uppercase;
+            color: var(--faint);
+            padding: 16px 12px 6px;
+        }
+        .day-sep:first-child { padding-top: 2px; }
+        .list .item-title mark { background: transparent; color: var(--text); text-decoration: underline; text-decoration-color: var(--accent); text-underline-offset: 3px; }
+        .list .item-sub mark { background: transparent; color: var(--text); }
+    </style>
+</head>
+<body>
+    <div class="page">
+        <header class="topbar">
+            <img src="/assets/logo-64.png" alt="" class="brand-logo" width="30" height="30">
+            <div class="brand-text">
+                <span class="brand-name">DeepTiz Browser</span>
+                <span class="brand-sub">История посещений</span>
+            </div>
+            <div class="topbar-spacer"></div>
+            <button type="button" class="btn ghost small" id="newTabBtn">Новая вкладка</button>
+        </header>
+
+        <div class="page-head">
+            <div>
+                <h1>История</h1>
+                <p>Посещённые страницы сохраняются локально в профиле браузера. В приватном окне история не ведётся.</p>
+            </div>
+            <div class="page-actions">
+                <button type="button" class="btn danger" id="clearBtn">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/></svg>
+                    Очистить историю
+                </button>
+            </div>
+        </div>
+
+        <div class="hist-toolbar">
+            <div class="search-wrap">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4-4"/></svg>
+                <input type="text" id="query" placeholder="Поиск по названию или адресу" autocomplete="off" spellcheck="false">
+            </div>
+            <span class="pill" id="countPill">0 записей</span>
+        </div>
+
+        <div class="card card-pad" id="listCard">
+            <div class="list" id="list"></div>
+            <div class="empty" id="empty" hidden>
+                <div class="empty-icon">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg>
+                </div>
+                <strong id="emptyTitle">История пока пуста</strong>
+                <span id="emptyText">Посещённые страницы появятся здесь.</span>
+            </div>
+        </div>
+    </div>
+
+    <script>
+    (function () {
+        'use strict';
+        var $ = function (id) { return document.getElementById(id); };
+        var entries = [];
+        var query = '';
+        var debounceTimer = null;
+        var armed = false;
+        var armTimer = null;
+
+        function plural(n, forms) {
+            var n10 = n % 10, n100 = n % 100;
+            if (n10 === 1 && n100 !== 11) return forms[0];
+            if (n10 >= 2 && n10 <= 4 && (n100 < 12 || n100 > 14)) return forms[1];
+            return forms[2];
+        }
+
+        function pretty(url) {
+            try {
+                var u = new URL(url);
+                var p = u.hostname.replace(/^www\./, '') + u.pathname + u.search;
+                if (p.length > 1 && p.charAt(p.length - 1) === '/') p = p.slice(0, -1);
+                try { p = decodeURI(p); } catch (e) {}
+                return p;
+            } catch (e) { return url || ''; }
+        }
+
+        function dayLabel(ms) {
+            var d = new Date(Number(ms));
+            var now = new Date();
+            var y = new Date(now.getTime());
+            y.setDate(now.getDate() - 1);
+            if (d.toDateString() === now.toDateString()) return DT.t('Сегодня');
+            if (d.toDateString() === y.toDateString()) return DT.t('Вчера');
+            var opts = { day: 'numeric', month: 'long' };
+            if (d.getFullYear() !== now.getFullYear()) opts.year = 'numeric';
+            return d.toLocaleDateString((window.DT && DT.locale && DT.locale()) || 'ru-RU', opts);
+        }
+
+        function escRegex(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
+        function hl(text, q) {
+            var safe = DT.esc(text || '');
+            if (!q) return safe;
+            try {
+                var re = new RegExp('(' + escRegex(q) + ')', 'ig');
+                return safe.replace(re, '<mark>$1</mark>');
+            } catch (e) { return safe; }
+        }
+
+        function render() {
+            var list = $('list');
+            var empty = $('empty');
+            var n = entries.length;
+            $('countPill').textContent = DT.t('{n} записей').replace('{n}', DT.fmtNum(n));
+            $('countPill').className = 'pill' + (n ? ' good' : '');
+
+            if (!n) {
+                list.innerHTML = '';
+                empty.hidden = false;
+                if (query.trim()) {
+                    $('emptyTitle').textContent = 'Ничего не найдено';
+                    $('emptyText').textContent = 'Попробуйте изменить запрос или очистите поиск.';
+                } else {
+                    $('emptyTitle').textContent = 'История пока пуста';
+                    $('emptyText').textContent = 'Посещённые страницы появятся здесь. Открывайте сайты — и они будут доступны для быстрого возврата.';
+                }
+                return;
+            }
+            empty.hidden = true;
+
+            var html = '';
+            var lastDay = null;
+            entries.forEach(function (e) {
+                var day = dayLabel(e.visitedAt);
+                if (day !== lastDay) {
+                    html += '<div class="day-sep">' + DT.esc(day) + '</div>';
+                    lastDay = day;
+                }
+                var title = (e.title && e.title.trim()) || pretty(e.url);
+                var sub = pretty(e.url);
+                var visits = Number(e.visitCount || 1);
+                var meta = DT.fmtTime(e.visitedAt) + (visits > 1 ? ' · ' + DT.t('{n} посещений').replace('{n}', DT.fmtNum(visits)) : '');
+                html += '<div class="item clickable" data-url="' + DT.esc(e.url) + '" tabindex="0">' +
+                    '<div class="fav">' + (e.favicon ? '<img src="' + DT.esc(e.favicon) + '" alt="">' : DT.esc(DT.siteLetter(e.url))) + '</div>' +
+                    '<div class="item-main">' +
+                    '<div class="item-title">' + hl(title, query.trim()) + '</div>' +
+                    '<div class="item-sub">' + hl(sub, query.trim()) + ' · ' + DT.esc(meta) + '</div>' +
+                    '</div>' +
+                    '<div class="item-actions">' +
+                    '<button type="button" class="btn icon small ghost danger-hover" data-remove="' + DT.esc(e.id) + '" title="Удалить из истории">' +
+                    DT.icon('trash', 15) + '</button>' +
+                    '</div></div>';
+            });
+            list.innerHTML = html;
+        }
+
+        async function load() {
+            if (!window.deep) return;
+            try {
+                var list = await deep.getHistory(query, 500);
+                entries = Array.isArray(list) ? list : [];
+                render();
+            } catch (e) {
+                DT.toast('Не удалось загрузить историю');
+            }
+        }
+
+        function scheduleLoad() {
+            clearTimeout(debounceTimer);
+            debounceTimer = setTimeout(load, 140);
+        }
+
+        $('query').addEventListener('input', function () {
+            query = this.value || '';
+            scheduleLoad();
+        });
+
+        $('list').addEventListener('click', async function (e) {
+            var rm = e.target.closest('[data-remove]');
+            if (rm) {
+                e.stopPropagation();
+                var id = Number(rm.dataset.remove);
+                await deep.removeHistory(id);
+                entries = entries.filter(function (x) { return Number(x.id) !== id; });
+                render();
+                DT.toast('Запись удалена');
+                return;
+            }
+            var item = e.target.closest('.item[data-url]');
+            if (item) deep.openUrl(item.dataset.url);
+        });
+
+        $('list').addEventListener('keydown', function (e) {
+            if (e.key === 'Enter') {
+                var item = e.target.closest('.item[data-url]');
+                if (item && window.deep) deep.openUrl(item.dataset.url);
+            }
+        });
+
+        function resetClearButton() {
+            armed = false;
+            clearTimeout(armTimer);
+            var btn = $('clearBtn');
+            btn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/></svg>' + DT.t('Очистить историю');
+        }
+
+        $('clearBtn').addEventListener('click', async function () {
+            var btn = $('clearBtn');
+            if (!armed) {
+                armed = true;
+                btn.innerHTML = DT.icon('trash', 16) + DT.t('Нажмите ещё раз для очистки');
+                armTimer = setTimeout(resetClearButton, 3000);
+                return;
+            }
+            resetClearButton();
+            await deep.clearHistory();
+            entries = [];
+            render();
+            DT.toast('История очищена');
+        });
+
+        $('newTabBtn').addEventListener('click', function () {
+            if (window.deep) deep.openUrl('deeptiz://newtab');
+        });
+
+        document.addEventListener('visibilitychange', function () {
+            if (!document.hidden) load();
+        });
+
+        DT.connect(function (deep) {
+            if (!deep) return;
+            deep.getState().then(function (st) {
+                if (st && st.ui) DT.applyTheme(st.ui.theme);
+                load();
+            }).catch(function () { load(); });
+        });
+    })();
+    </script>
+</body>
+</html>

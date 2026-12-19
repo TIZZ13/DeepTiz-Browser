@@ -1,0 +1,125 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#28234F"/>
+      <stop offset="0.26" stop-color="#5F3763"/>
+      <stop offset="0.50" stop-color="#A7525E"/>
+      <stop offset="0.72" stop-color="#E58A5B"/>
+      <stop offset="0.9" stop-color="#FFC982"/>
+      <stop offset="1" stop-color="#FFE0A8"/>
+    </linearGradient>
+    <radialGradient id="sunGlow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#FFF6D8" stop-opacity="0.95"/>
+      <stop offset="0.3" stop-color="#FFD694" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#FFD694" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="sunDisc" cx="0.5" cy="0.45" r="0.6">
+      <stop offset="0" stop-color="#FFF9E5"/>
+      <stop offset="0.6" stop-color="#FFE3A6"/>
+      <stop offset="1" stop-color="#FFBE6B"/>
+    </radialGradient>
+    <linearGradient id="duneFar" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#D88B5D"/>
+      <stop offset="1" stop-color="#B05F47"/>
+    </linearGradient>
+    <linearGradient id="duneMid" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#C87550"/>
+      <stop offset="1" stop-color="#8C3F3C"/>
+    </linearGradient>
+    <linearGradient id="duneNear" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#9E5142"/>
+      <stop offset="1" stop-color="#5A2B34"/>
+    </linearGradient>
+    <linearGradient id="duneFront" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#6C363A"/>
+      <stop offset="1" stop-color="#341D2B"/>
+    </linearGradient>
+    <linearGradient id="mesa" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#7C4050"/>
+      <stop offset="1" stop-color="#5C2E42"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="1920" height="1080" fill="url(#sky)"/>
+  <circle cx="1380" cy="580" r="350" fill="url(#sunGlow)"/>
+  <circle cx="1380" cy="584" r="102" fill="url(#sunDisc)"/>
+
+  <g fill="#F7B48D" opacity="0.42">
+    <path d="M0 432 C220 408 420 424 650 410 C880 396 1110 422 1370 406 C1580 392 1760 410 1920 398 L1920 434 C1740 446 1560 430 1340 444 C1100 458 860 434 620 448 C400 460 200 444 0 456 Z"/>
+    <path d="M220 512 C420 492 600 508 820 494 C1040 480 1260 500 1480 488 C1660 478 1800 492 1920 486 L1920 516 C1760 526 1600 512 1420 524 C1220 538 1020 520 800 532 C600 544 420 526 220 538 Z" opacity="0.7"/>
+  </g>
+  <g fill="#6D3E69" opacity="0.45">
+    <path d="M0 188 C280 160 510 180 780 164 C1020 150 1240 174 1490 158 C1690 146 1810 160 1920 154 L1920 196 C1760 206 1600 190 1380 204 C1120 220 880 198 650 214 C420 230 220 208 0 222 Z"/>
+    <path d="M1120 296 C1320 280 1500 294 1700 282 C1800 276 1870 284 1920 280 L1920 312 C1740 322 1560 308 1360 322 C1250 330 1170 316 1120 322 Z" opacity="0.65"/>
+  </g>
+
+  <!-- Птицы -->
+  <g fill="none" stroke="#4B2A4A" stroke-width="3.5" stroke-linecap="round" opacity="0.72">
+    <path d="M500 330 q15 -13 30 0 q15 -13 30 0"/>
+    <path d="M600 374 q12 -10 24 0 q12 -10 24 0"/>
+    <path d="M448 392 q10 -8 20 0 q10 -8 20 0"/>
+    <path d="M1600 310 q13 -11 26 0 q13 -11 26 0"/>
+  </g>
+
+  <!-- Столовые горы на горизонте -->
+  <path d="M0 660 L0 594 L92 594 L112 570 L250 570 L270 594 L360 594 L382 620 L520 620 L520 660 Z" fill="url(#mesa)" opacity="0.8"/>
+  <path d="M1380 662 L1400 600 L1430 566 L1560 566 L1590 600 L1740 600 L1740 662 Z" fill="url(#mesa)" opacity="0.68"/>
+  <path d="M1010 660 L1040 632 L1120 632 L1136 610 L1210 610 L1226 660 Z" fill="#6A384A" opacity="0.55"/>
+
+  <!-- Дальние дюны -->
+  <path d="M0 660 C280 632 520 674 820 660 C1120 646 1390 682 1640 654 C1780 638 1860 650 1920 644 L1920 1080 L0 1080 Z" fill="url(#duneFar)"/>
+  <path d="M0 660 C280 632 520 674 820 660 C1120 646 1390 682 1640 654 C1780 638 1860 650 1920 644" fill="none" stroke="#FFD7A1" stroke-width="4" opacity="0.38"/>
+
+  <!-- Средние дюны -->
+  <path d="M0 764 C260 706 500 722 760 764 C1020 806 1250 726 1490 718 C1680 712 1810 750 1920 740 L1920 1080 L0 1080 Z" fill="url(#duneMid)"/>
+  <path d="M0 764 C260 706 500 722 760 764 C1020 806 1250 726 1490 718 C1680 712 1810 750 1920 740" fill="none" stroke="#FFBE87" stroke-width="4" opacity="0.4"/>
+  <path d="M0 764 C260 706 500 722 760 764 C660 780 420 782 200 820 L0 838 Z" fill="#E79A6A" opacity="0.2"/>
+
+  <!-- Ближние дюны -->
+  <path d="M0 882 C300 822 610 862 920 890 C1210 916 1470 822 1720 838 C1820 844 1880 862 1920 858 L1920 1080 L0 1080 Z" fill="url(#duneNear)"/>
+  <path d="M0 882 C300 822 610 862 920 890 C1210 916 1470 822 1720 838 C1820 844 1880 862 1920 858" fill="none" stroke="#F2AF7C" stroke-width="4" opacity="0.34"/>
+
+  <!-- Передний план -->
+  <path d="M0 986 C340 922 700 1018 1080 978 C1400 946 1660 944 1920 970 L1920 1080 L0 1080 Z" fill="url(#duneFront)"/>
+  <path d="M0 986 C340 922 700 1018 1080 978 C1400 946 1660 944 1920 970" fill="none" stroke="#D48963" stroke-width="4" opacity="0.3"/>
+
+  <!-- Текстура песка -->
+  <g fill="none" stroke="#FFD4A0" stroke-linecap="round" opacity="0.16">
+    <path d="M160 742 C330 720 500 730 680 754" stroke-width="2.5"/>
+    <path d="M1080 760 C1240 736 1400 728 1560 740" stroke-width="2.5"/>
+    <path d="M220 860 C420 832 620 842 820 866" stroke-width="3"/>
+    <path d="M1160 876 C1340 842 1520 824 1700 832" stroke-width="3"/>
+    <path d="M420 976 C620 952 820 980 1020 984" stroke-width="3"/>
+    <path d="M1320 956 C1460 944 1600 948 1740 958" stroke-width="3"/>
+  </g>
+  <g fill="none" stroke="#2F1928" stroke-linecap="round" opacity="0.2">
+    <path d="M80 900 C300 858 560 886 800 910" stroke-width="3"/>
+    <path d="M1120 1010 C1320 984 1520 976 1720 990" stroke-width="3"/>
+  </g>
+
+  <!-- Агава на переднем плане справа -->
+  <g transform="translate(1660 1038)">
+    <g fill="#2B1A2B">
+      <path d="M0 0 C-22 -54 -68 -92 -112 -118 C-62 -108 -26 -72 -8 -20 Z"/>
+      <path d="M0 0 C-14 -78 -34 -142 -60 -196 C-20 -150 -6 -86 6 -16 Z"/>
+      <path d="M0 0 C0 -84 8 -160 22 -222 C30 -156 24 -78 12 -6 Z"/>
+      <path d="M0 0 C22 -74 58 -132 102 -168 C70 -112 42 -58 16 -8 Z"/>
+      <path d="M0 0 C34 -50 82 -82 132 -96 C86 -68 46 -34 14 2 Z"/>
+      <path d="M0 0 C-30 -34 -78 -52 -132 -58 C-84 -54 -40 -32 -8 4 Z"/>
+    </g>
+    <g fill="none" stroke="#8E594C" stroke-width="2" opacity="0.5">
+      <path d="M-4 -24 C-38 -70 -72 -96 -100 -110"/>
+      <path d="M0 -32 C-8 -100 -26 -150 -52 -184"/>
+      <path d="M6 -30 C12 -102 16 -160 22 -204"/>
+      <path d="M8 -28 C30 -86 58 -126 92 -154"/>
+    </g>
+  </g>
+
+  <!-- Небольшой куст слева -->
+  <g transform="translate(196 1044)" fill="#2E1B2B" opacity="0.9">
+    <path d="M0 0 C-8 -36 -26 -60 -48 -76 C-22 -60 -4 -34 6 -4 Z"/>
+    <path d="M0 0 C6 -42 18 -70 38 -96 C24 -60 16 -30 10 -4 Z"/>
+    <path d="M0 0 C22 -28 46 -40 72 -46 C44 -30 22 -14 10 0 Z"/>
+    <path d="M0 0 C-24 -22 -50 -32 -78 -34 C-46 -24 -22 -10 -8 2 Z"/>
+  </g>
+</svg>

@@ -1,0 +1,94 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  linux:
+    name: Linux 1.0 artifact
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build g++ pkg-config dpkg-dev \
+            qt6-base-dev qt6-webengine-dev qt6-webchannel-dev qt6-svg-dev \
+            qt6-declarative-dev libkf6windowsystem-dev libgl1-mesa-dev libxkbcommon-dev
+      - name: Build & test
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DDEEPTIZ_BUILD_TESTS=ON
+          cmake --build build -j$(nproc)
+          ctest --test-dir build --output-on-failure
+      - name: Package
+        run: |
+          chmod +x packaging/linux/package.sh
+          BUILD_DIR=build DIST_DIR=dist ./packaging/linux/package.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-linux
+          path: |
+            dist/DeepTiz-Browser-*.tar.gz
+            dist/DeepTiz-Browser-*.deb
+
+  windows:
+    name: Windows 1.0 artifact
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Qt 6 with WebEngine
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.8.3'
+          arch: 'win64_msvc2022_64'
+          modules: 'qtwebengine'
+          cache: true
+      - name: Setup MSVC
+        uses: ilammy/msvc-dev-cmd@v1
+      - name: Build & test
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DDEEPTIZ_BUILD_TESTS=ON -DCMAKE_PREFIX_PATH="$env:QT_ROOT_DIR"
+          cmake --build build --parallel
+          ctest --test-dir build --output-on-failure
+      - name: Package zip
+        run: pwsh -NoProfile -File packaging/windows/package.ps1 -BuildDir build -Configuration Release
+      - name: Build installer (Inno Setup)
+        run: |
+          choco install innosetup -y --no-progress
+          $iscc = Get-ChildItem "C:\Program Files (x86)\Inno Setup*" -Filter ISCC.exe -Recurse | Select-Object -First 1
+          $ver = (Select-String -Path CMakeLists.txt -Pattern 'project\(DeepTizBrowser VERSION ([0-9.]+)' ).Matches[0].Groups[1].Value
+          & $iscc.FullName "/DMyAppVersion=$ver" "/DSourceDir=$(Resolve-Path 'dist\DeepTiz-Browser-'$ver'-win64').Path" "/DOutputDir=$(Resolve-Path dist).Path" "packaging\windows\deeptiz.iss"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-windows
+          path: |
+            dist/DeepTiz-Browser-*-win64.zip
+            dist/DeepTiz-Browser-*-win64-setup.exe
+
+  publish:
+    name: Publish GitHub Release
+    needs: [linux, windows]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+      - name: Collect release assets
+        run: |
+          mkdir -p release-assets
+          find artifacts -type f \( -name '*.deb' -o -name '*.tar.gz' -o -name '*.zip' -o -name '*setup.exe' \) -exec cp -v {} release-assets/ \;
+          ls -lh release-assets
+      - uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: release-assets/*
+          draft: false
+          prerelease: false

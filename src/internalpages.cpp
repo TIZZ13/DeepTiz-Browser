@@ -1,0 +1,163 @@
+#include "internalpages.h"
+#include "i18n.h"
+
+#include <QBuffer>
+#include <QFile>
+#include <QFileInfo>
+#include <QUrl>
+#include <QWebEngineUrlRequestJob>
+
+namespace {
+
+const QStringList& pageHosts()
+{
+    static const QStringList hosts = {
+        QStringLiteral("newtab"), QStringLiteral("settings"), QStringLiteral("history"),
+        QStringLiteral("bookmarks"), QStringLiteral("downloads"), QStringLiteral("error"),
+        QStringLiteral("welcome")
+    };
+    return hosts;
+}
+
+} // namespace
+
+InternalSchemeHandler::InternalSchemeHandler(QObject* parent)
+    : QWebEngineUrlSchemeHandler(parent)
+{
+    QFile qwc(QStringLiteral(":/scripts/qwebchannel.js"));
+    if (qwc.open(QIODevice::ReadOnly)) {
+        m_qwebchannel = qwc.readAll();
+    } else {
+        qwc.setFileName(QStringLiteral(":/qtwebchannel/qwebchannel.js"));
+        if (qwc.open(QIODevice::ReadOnly)) m_qwebchannel = qwc.readAll();
+    }
+}
+
+QByteArray InternalSchemeHandler::page(const QString& host) const
+{
+    if (!pageHosts().contains(host)) return QByteArray();
+    auto it = m_pages.constFind(host);
+    if (it != m_pages.constEnd()) {
+        QByteArray out = it.value();
+        out.replace("__DT_LANG_PLACEHOLDER__", I18n::language().toUtf8());
+        return out;
+    }
+
+    QFile f(QStringLiteral(":/pages/%1.html").arg(host));
+    if (!f.open(QIODevice::ReadOnly)) {
+        m_pages.insert(host, QByteArray());
+        return QByteArray();
+    }
+    QByteArray html = f.readAll();
+    html.replace("//__QWEBCHANNEL__", m_qwebchannel);
+    const QByteArray common = "<script src=\"/assets/common.js\"></script>";
+    const QByteArray inject = "<script>window.__DT_LANG='__DT_LANG_PLACEHOLDER__';</script>"
+                              "<script src=\"/assets/i18n-data.js\"></script>" + common;
+    if (html.contains(common)) html.replace(common, inject);
+
+    // Внутренние страницы получают единый CSP и запрет загрузки во фрейме.
+    static const QByteArray guard =
+        "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src deeptiz:; "
+        "script-src deeptiz: 'unsafe-inline'; style-src deeptiz: 'unsafe-inline'; "
+        "img-src deeptiz: data:; font-src deeptiz:; connect-src deeptiz:; object-src 'none'; "
+        "base-uri 'none'; form-action 'none'\">"
+        "<script>if(window.top!==window.self){document.documentElement.innerHTML='';}</script>";
+    const int head = html.indexOf("<head>");
+    if (head >= 0) html.insert(head + 6, guard);
+    else html.prepend(guard);
+
+    m_pages.insert(host, html);
+    html.replace("__DT_LANG_PLACEHOLDER__", I18n::language().toUtf8());
+    return html;
+}
+
+QByteArray InternalSchemeHandler::asset(const QString& path, QByteArray* mime) const
+{
+    // path starts with "/assets/"
+    const QString a = path.mid(8);
+    QString res;
+    QByteArray m;
+    if (a == QLatin1String("common.css")) { res = QStringLiteral(":/pages/common.css"); m = "text/css; charset=utf-8"; }
+    else if (a == QLatin1String("common.js")) { res = QStringLiteral(":/pages/common.js"); m = "application/javascript; charset=utf-8"; }
+    else if (a == QLatin1String("livewall.js")) { res = QStringLiteral(":/scripts/livewall.js"); m = "application/javascript; charset=utf-8"; }
+    else if (a == QLatin1String("widgets.js")) { res = QStringLiteral(":/scripts/widgets.js"); m = "application/javascript; charset=utf-8"; }
+    else if (a == QLatin1String("widgets.css")) { res = QStringLiteral(":/pages/widgets.css"); m = "text/css; charset=utf-8"; }
+    else if (a == QLatin1String("i18n-data.js")) { res = QStringLiteral(":/scripts/i18n-data.js"); m = "application/javascript; charset=utf-8"; }
+    else if (a.startsWith(QLatin1String("sites/"))) {
+        const QString fn = a.mid(6);
+        static const QStringList allowedSites = { QStringLiteral("google.png"), QStringLiteral("yandex.png"),
+                                                  QStringLiteral("youtube.png"), QStringLiteral("github.png"),
+                                                  QStringLiteral("wikipedia.png"), QStringLiteral("vk.png") };
+        if (!allowedSites.contains(fn)) return QByteArray();
+        res = QStringLiteral(":/sites/%1").arg(fn);
+        m = "image/png";
+    }
+    else if (a == QLatin1String("logo-64.png")) { res = QStringLiteral(":/images/logo-64.png"); m = "image/png"; }
+    else if (a == QLatin1String("logo.svg")) { res = QStringLiteral(":/images/logo.svg"); m = "image/svg+xml"; }
+    else if (a.startsWith(QLatin1String("wallpapers/"))) {
+        const QString fn = a.mid(11);
+        static const QStringList walls = { QStringLiteral("aurora.svg"), QStringLiteral("mountains.svg"),
+                                           QStringLiteral("forest.svg"), QStringLiteral("ocean.svg"),
+                                           QStringLiteral("city.svg"), QStringLiteral("sakura.svg"),
+                                           QStringLiteral("desert.svg"), QStringLiteral("meadow.svg") };
+        if (!walls.contains(fn)) return QByteArray();
+        res = QStringLiteral(":/wallpapers/%1").arg(fn);
+        m = "image/svg+xml";
+    }
+    else if (a.startsWith(QLatin1String("fonts/"))) {
+        const QString fn = a.mid(6);
+        if (fn.isEmpty() || fn.contains(QLatin1Char('/')) || fn.contains(QLatin1Char('\\'))
+            || fn.contains(QStringLiteral(".."))) return QByteArray();
+        res = QStringLiteral(":/fonts/%1").arg(fn);
+        m = fn.endsWith(QLatin1String(".woff2")) ? "font/woff2" : "font/ttf";
+        if (!QFileInfo::exists(res)) return QByteArray();
+    } else {
+        return QByteArray();
+    }
+    QFile f(res);
+    if (!f.open(QIODevice::ReadOnly)) return QByteArray();
+    if (mime) *mime = m;
+    return f.readAll();
+}
+
+void InternalSchemeHandler::requestStarted(QWebEngineUrlRequestJob* job)
+{
+    if (!job) return;
+    const QUrl url = job->requestUrl();
+    const QString host = url.host().toLower();
+    const QString path = url.path();
+
+    if (!pageHosts().contains(host)) {
+        job->fail(QWebEngineUrlRequestJob::UrlNotFound);
+        return;
+    }
+
+    QByteArray data;
+    QByteArray mime = "text/html; charset=utf-8";
+
+    if (host == QLatin1String("assets") || path.startsWith(QLatin1String("assets/"))) {
+        // deeptiz://assets/... is not used; assets are loaded as deeptiz://<page>/assets/... by relative paths
+    }
+
+    if (path.startsWith(QLatin1String("/assets/"))) {
+        data = asset(path, &mime);
+        if (data.isEmpty()) {
+            job->fail(QWebEngineUrlRequestJob::UrlNotFound);
+            return;
+        }
+    } else if (path.isEmpty() || path == QLatin1String("/") || path == QLatin1String("/index.html")) {
+        data = page(host);
+        if (data.isEmpty()) {
+            job->fail(QWebEngineUrlRequestJob::UrlNotFound);
+            return;
+        }
+    } else {
+        job->fail(QWebEngineUrlRequestJob::UrlNotFound);
+        return;
+    }
+
+    auto* buf = new QBuffer(job);
+    buf->setData(data);
+    buf->open(QIODevice::ReadOnly);
+    job->reply(mime, buf);
+}

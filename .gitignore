@@ -1,0 +1,6 @@
+build/
+dist/
+.font-backups/
+*.user
+*.log
+.DS_Store

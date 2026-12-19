@@ -1,0 +1,747 @@
+<!doctype html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Добро пожаловать — DeepTiz Browser</title>
+    <link rel="icon" href="/assets/logo-64.png">
+    <link rel="stylesheet" href="/assets/common.css">
+    <script>//__QWEBCHANNEL__</script>
+    <script src="/assets/common.js"></script>
+    <script>if (window.top !== window.self) { document.documentElement.innerHTML = ''; }</script>
+    <style>
+        html, body { height: 100%; }
+        body.onb {
+            margin: 0;
+            min-height: 100vh;
+            overflow-x: hidden;
+            overflow-y: auto;
+            background: var(--bgDeep);
+            color: var(--text);
+        }
+        .onb-bg {
+            position: fixed;
+            inset: -12%;
+            z-index: 0;
+            pointer-events: none;
+            background:
+                radial-gradient(46% 44% at 14% 16%, color-mix(in srgb, var(--accent) 34%, transparent) 0%, transparent 72%),
+                radial-gradient(42% 40% at 86% 22%, rgba(150, 126, 176, .15) 0%, transparent 72%),
+                radial-gradient(54% 48% at 52% 92%, color-mix(in srgb, var(--accent) 22%, transparent) 0%, transparent 74%);
+            filter: blur(14px) saturate(104%);
+            opacity: .85;
+            animation: onbDrift 28s ease-in-out infinite alternate;
+        }
+        @keyframes onbDrift {
+            from { transform: translate3d(-1.2%, -1%, 0) scale(1); }
+            to { transform: translate3d(1.4%, 1.2%, 0) scale(1.045); }
+        }
+        .onb-page {
+            position: relative;
+            z-index: 1;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            padding: 22px 34px 72px;
+        }
+        .onb-top {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 16px;
+            flex-shrink: 0;
+        }
+        .onb-brand {
+            display: inline-flex;
+            align-items: center;
+            gap: 11px;
+            font-size: 14px;
+            font-weight: 600;
+            letter-spacing: -.01em;
+            color: var(--text);
+        }
+        .onb-brand img {
+            width: 30px;
+            height: 30px;
+            border-radius: 9px;
+            display: block;
+        }
+        .onb-step {
+            font-size: 11.5px;
+            font-weight: 500;
+            color: var(--muted);
+            padding: 5px 10px;
+            border-radius: 999px;
+            border: 1px solid var(--border);
+            background: rgba(255, 255, 255, .035);
+            font-variant-numeric: tabular-nums;
+        }
+        .onb-wrap {
+            flex: 1;
+            width: 100%;
+            max-width: 1080px;
+            margin: 0 auto;
+            display: flex;
+            align-items: center;
+            padding: 12px 0 8px;
+        }
+        .onb-deck { position: relative; width: 100%; }
+        .onb-slide { display: none; }
+        .onb-slide.active { display: block; animation: onbIn .4s var(--ease) both; }
+        @keyframes onbIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: none; }
+        }
+        .onb-eyebrow {
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+            padding: 5px 10px;
+            border-radius: 999px;
+            border: 1px solid color-mix(in srgb, var(--accent) 42%, var(--border));
+            background: color-mix(in srgb, var(--accent) 16%, transparent);
+            color: var(--accentText);
+            font-size: 10.5px;
+            font-weight: 600;
+            letter-spacing: .09em;
+            text-transform: uppercase;
+            margin-bottom: 18px;
+        }
+        .onb-eyebrow svg { width: 12px; height: 12px; }
+        .onb-title {
+            margin: 0;
+            max-width: 780px;
+            font-size: clamp(32px, 4.7vw, 54px);
+            line-height: 1.06;
+            letter-spacing: -.035em;
+            font-weight: 600;
+            color: var(--text);
+        }
+        .onb-title.sm { font-size: clamp(24px, 3.1vw, 36px); }
+        .onb-lead {
+            margin: 12px 0 0;
+            max-width: 660px;
+            font-size: 14.5px;
+            line-height: 1.5;
+            color: var(--muted);
+        }
+        .onb-hero {
+            display: grid;
+            grid-template-columns: minmax(0, 1.15fr) minmax(260px, .85fr);
+            gap: 34px;
+            align-items: center;
+        }
+        .onb-hero-side {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 20px;
+            padding: 20px;
+            backdrop-filter: blur(18px);
+            display: grid;
+            gap: 9px;
+        }
+        .onb-mini {
+            display: flex;
+            align-items: center;
+            gap: 11px;
+            padding: 10px 11px;
+            border-radius: 12px;
+            background: rgba(255, 255, 255, .032);
+            border: 1px solid rgba(255, 255, 255, .055);
+        }
+        .onb-mini-ic {
+            width: 30px;
+            height: 30px;
+            flex-shrink: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 9px;
+            color: var(--accentText);
+            background: color-mix(in srgb, var(--accent) 18%, transparent);
+        }
+        .onb-mini-ic svg { width: 15px; height: 15px; }
+        .onb-mini b { display: block; font-size: 12.5px; font-weight: 500; color: var(--text); }
+        .onb-mini span { display: block; font-size: 11px; color: var(--muted); margin-top: 1px; }
+        .onb-cta-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 26px; }
+        .onb-btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            border: 1px solid var(--border);
+            background: rgba(255, 255, 255, .045);
+            color: var(--text);
+            font: inherit;
+            font-size: 13px;
+            font-weight: 500;
+            padding: 10px 16px;
+            border-radius: 11px;
+            cursor: pointer;
+            transition: background .16s var(--ease), border-color .16s var(--ease), transform .16s var(--ease), opacity .16s var(--ease);
+        }
+        .onb-btn:hover { background: rgba(255, 255, 255, .085); border-color: var(--borderStrong); }
+        .onb-btn:active { transform: scale(.98); }
+        .onb-btn.primary {
+            background: var(--accent);
+            border-color: color-mix(in srgb, var(--accent) 75%, white 12%);
+            color: #fff;
+        }
+        .onb-btn.primary:hover { background: var(--accentHover); }
+        .onb-btn.ghost { background: transparent; }
+        .onb-btn:disabled { opacity: .45; cursor: default; }
+        .onb-btn svg { width: 15px; height: 15px; }
+        .onb-kbd-hint {
+            position: fixed;
+            left: 36px;
+            bottom: 26px;
+            z-index: 4;
+            font-size: 11px;
+            color: var(--muted);
+            opacity: .8;
+            pointer-events: none;
+        }
+        .onb-kbd-hint kbd { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 10px; }
+
+        /* Слайд с горячими клавишами */
+        .onb-shortcuts {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 10px;
+            margin-top: 15px;
+        }
+        .onb-sc-group {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 15px;
+            padding: 12px 14px 9px;
+            backdrop-filter: blur(16px);
+        }
+        .onb-sc-title {
+            font-size: 11px;
+            font-weight: 600;
+            letter-spacing: .07em;
+            text-transform: uppercase;
+            color: var(--muted);
+            margin-bottom: 6px;
+        }
+        .onb-sc-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 14px;
+            padding: 4px 0;
+            border-top: 1px solid rgba(255, 255, 255, .045);
+            font-size: 12px;
+            color: var(--text);
+        }
+        .onb-sc-row:first-of-type { border-top: none; }
+        .onb-sc-row span { color: var(--muted); min-width: 0; }
+        .onb-sc-row .keys { display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; flex-wrap: wrap; justify-content: flex-end; }
+        kbd {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            min-width: 22px;
+            padding: 1.5px 6px;
+            border-radius: 6px;
+            border: 1px solid rgba(255, 255, 255, .14);
+            border-bottom-color: rgba(0, 0, 0, .42);
+            background: rgba(255, 255, 255, .065);
+            color: var(--text);
+            font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+            font-size: 10.5px;
+            font-weight: 500;
+            line-height: 1.35;
+            white-space: nowrap;
+        }
+
+        /* Слайд возможностей */
+        .onb-features {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 12px;
+            margin-top: 22px;
+        }
+        .onb-feature {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 16px;
+            padding: 16px 16px 15px;
+            backdrop-filter: blur(16px);
+            transition: transform .18s var(--ease), border-color .18s var(--ease);
+        }
+        .onb-feature:hover { transform: translateY(-2px); border-color: var(--borderStrong); }
+        .onb-feature-ic {
+            width: 32px;
+            height: 32px;
+            border-radius: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: var(--accentText);
+            background: color-mix(in srgb, var(--accent) 17%, transparent);
+            margin-bottom: 11px;
+        }
+        .onb-feature-ic svg { width: 16px; height: 16px; }
+        .onb-feature b { display: block; font-size: 13px; font-weight: 600; margin-bottom: 4px; color: var(--text); }
+        .onb-feature p { margin: 0; font-size: 12px; line-height: 1.5; color: var(--muted); }
+
+        /* Слайд приватности */
+        .onb-privacy-grid {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 12px;
+            margin-top: 24px;
+        }
+        .onb-privacy {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 16px;
+            padding: 18px;
+            backdrop-filter: blur(16px);
+        }
+        .onb-privacy b { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; margin-bottom: 6px; }
+        .onb-privacy b svg { width: 16px; height: 16px; color: var(--accentText); flex-shrink: 0; }
+        .onb-privacy p { margin: 0; font-size: 12px; line-height: 1.55; color: var(--muted); }
+        .onb-finish-note { margin-top: 16px; font-size: 12px; color: var(--muted); }
+
+        .onb-lang-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(138px, 1fr));
+            gap: 7px;
+            margin-top: 16px;
+            max-height: 268px;
+            overflow-y: auto;
+            padding: 2px 4px 2px 0;
+        }
+        .onb-lang-card {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            min-height: 36px;
+            padding: 7px 10px;
+            border-radius: 11px;
+            border: 1px solid var(--border);
+            background: rgba(255, 255, 255, .032);
+            color: var(--text);
+            font: inherit;
+            font-size: 12px;
+            font-weight: 500;
+            cursor: pointer;
+            text-align: left;
+            transition: background .16s var(--ease), border-color .16s var(--ease), transform .16s var(--ease);
+        }
+        .onb-lang-card:hover { background: rgba(255, 255, 255, .065); border-color: var(--borderStrong); transform: translateY(-1px); }
+        .onb-lang-card.active { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 18%, transparent); }
+        .onb-lang-code { font-size: 9.5px; color: var(--muted); letter-spacing: .06em; text-transform: uppercase; margin-left: auto; flex-shrink: 0; }
+        .onb-lang-card .onb-lang-check { width: 13px; height: 13px; color: var(--accentText); opacity: 0; flex-shrink: 0; }
+        .onb-lang-card.active .onb-lang-check { opacity: 1; }
+        .onb-lang-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+        .onb-nav {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 14px;
+            flex-shrink: 0;
+            padding-top: 4px;
+        }
+        .onb-dots { display: inline-flex; align-items: center; gap: 6px; padding: 0 6px; }
+        .onb-dot {
+            width: 7px;
+            height: 7px;
+            padding: 0;
+            border: none;
+            border-radius: 999px;
+            background: rgba(255, 255, 255, .20);
+            cursor: pointer;
+            transition: width .22s var(--ease), background .22s var(--ease);
+        }
+        .onb-dot:hover { background: rgba(255, 255, 255, .38); }
+        .onb-dot.active { width: 22px; background: var(--accentText); }
+        .onb-skip {
+            position: fixed;
+            right: 28px;
+            bottom: 24px;
+            z-index: 5;
+            padding: 8px 14px;
+            border-radius: 10px;
+            border: 1px solid var(--border);
+            background: rgba(20, 22, 28, .55);
+            color: var(--muted);
+            font: inherit;
+            font-size: 12px;
+            font-weight: 500;
+            cursor: pointer;
+            backdrop-filter: blur(16px);
+            transition: color .16s var(--ease), background .16s var(--ease), border-color .16s var(--ease);
+        }
+        .onb-skip:hover { color: var(--text); background: rgba(255, 255, 255, .075); border-color: var(--borderStrong); }
+        .onb-leaving .onb-wrap, .onb-leaving .onb-nav, .onb-leaving .onb-skip, .onb-leaving .onb-kbd-hint {
+            opacity: 0;
+            transform: translateY(5px);
+            transition: opacity .18s var(--ease), transform .18s var(--ease);
+        }
+
+        @media (max-width: 900px) {
+            .onb-hero { grid-template-columns: 1fr; gap: 22px; }
+            .onb-features, .onb-privacy-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        }
+        @media (max-width: 680px) {
+            .onb-page { padding: 20px 18px 88px; }
+            .onb-shortcuts, .onb-features, .onb-privacy-grid { grid-template-columns: 1fr; }
+            .onb-kbd-hint { display: none; }
+            .onb-skip { right: 16px; bottom: 16px; }
+        }
+        @media (prefers-reduced-motion: reduce) {
+            .onb-bg, .onb-slide.active { animation: none; }
+        }
+        html.no-anim .onb-bg, html.no-anim .onb-slide.active { animation: none; }
+        html.no-anim * { transition: none !important; }
+    </style>
+</head>
+<body class="onb">
+    <div class="onb-bg" aria-hidden="true"></div>
+    <div class="onb-page">
+        <header class="onb-top">
+            <div class="onb-brand">
+                <img src="/assets/logo-64.png" alt="">
+                <span>DeepTiz Browser</span>
+            </div>
+            <span class="onb-step" id="stepLabel">1 / 5</span>
+        </header>
+
+        <main class="onb-wrap">
+            <div class="onb-deck">
+                <!-- 1 -->
+                <section class="onb-slide active" data-slide="0">
+                    <div class="onb-hero">
+                        <div>
+                            <div class="onb-eyebrow">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4 6v6c0 5 3.4 8.2 8 9 4.6-.8 8-4 8-9V6z"/><path d="m9 12 2 2 4-4"/></svg>
+                                Первый запуск
+                            </div>
+                            <h1 class="onb-title">Тихий браузер, который уважает тебя</h1>
+                            <p class="onb-lead">Никакой телеметрии, рекламных трекеров и лишнего шума. Пара слайдов — и можно работать. Знакомство можно пропустить в любой момент.</p>
+                            <div class="onb-cta-row">
+                                <button type="button" class="onb-btn primary" id="heroStart">Начать знакомство
+                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>
+                                </button>
+                            </div>
+                        </div>
+                        <aside class="onb-hero-side" aria-label="Коротко о браузере">
+                            <div class="onb-mini">
+                                <div class="onb-mini-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4 6v6c0 5 3.4 8.2 8 9 4.6-.8 8-4 8-9V6z"/></svg></div>
+                                <div><b>Нулевая телеметрия</b><span>Без аналитики, счётчиков и отправки статистики</span></div>
+                            </div>
+                            <div class="onb-mini">
+                                <div class="onb-mini-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 15c3-2 5 1 8 0s5-3 10-1"/></svg></div>
+                                <div><b>Живые обои и темы</b><span>Спокойный матовый стиль и анимированные пейзажи</span></div>
+                            </div>
+                            <div class="onb-mini">
+                                <div class="onb-mini-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4-4"/></svg></div>
+                                <div><b>Всё под рукой</b><span>Командная палитра, Split View, папки вкладок и закладок</span></div>
+                            </div>
+                            <div class="onb-mini">
+                                <div class="onb-mini-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M4 21h16"/></svg></div>
+                                <div><b>Загрузки как в Firefox</b><span>Панель с прогрессом, паузой и проверкой файлов</span></div>
+                            </div>
+                        </aside>
+                    </div>
+                </section>
+
+                <!-- 2 -->
+                <section class="onb-slide" data-slide="1">
+                    <div class="onb-eyebrow">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10h.01M11 10h.01M15 10h.01M7 14h10"/></svg>
+                        Горячие клавиши
+                    </div>
+                    <h1 class="onb-title sm">Всё нужное — на расстоянии одной клавиши</h1>
+                    <p class="onb-lead">Запомни пару сочетаний — остальное всегда можно найти в командной палитре по <span style="white-space:nowrap"><kbd>Ctrl</kbd> + <kbd>K</kbd></span>.</p>
+                    <div class="onb-shortcuts">
+                        <div class="onb-sc-group">
+                            <div class="onb-sc-title">Навигация</div>
+                            <div class="onb-sc-row"><span>Адресная строка</span><span class="keys"><kbd>Ctrl</kbd><kbd>L</kbd></span></div>
+                            <div class="onb-sc-row"><span>Командная палитра</span><span class="keys"><kbd>Ctrl</kbd><kbd>K</kbd></span></div>
+                            <div class="onb-sc-row"><span>Найти на странице</span><span class="keys"><kbd>Ctrl</kbd><kbd>F</kbd></span></div>
+                            <div class="onb-sc-row"><span>Назад / вперёд</span><span class="keys"><kbd>Alt</kbd><kbd>←</kbd> / <kbd>→</kbd></span></div>
+                            <div class="onb-sc-row"><span>Масштаб страницы</span><span class="keys"><kbd>Ctrl</kbd><kbd>+</kbd> / <kbd>−</kbd> / <kbd>0</kbd></span></div>
+                            <div class="onb-sc-row"><span>Новое / приватное окно</span><span class="keys"><kbd>Ctrl</kbd><kbd>N</kbd> / <kbd>Shift</kbd><kbd>N</kbd></span></div>
+                        </div>
+                        <div class="onb-sc-group">
+                            <div class="onb-sc-title">Вкладки и закладки</div>
+                            <div class="onb-sc-row"><span>Новая / закрыть вкладку</span><span class="keys"><kbd>Ctrl</kbd><kbd>T</kbd> / <kbd>W</kbd></span></div>
+                            <div class="onb-sc-row"><span>Вернуть закрытую вкладку</span><span class="keys"><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>T</kbd></span></div>
+                            <div class="onb-sc-row"><span>Следующая вкладка</span><span class="keys"><kbd>Ctrl</kbd><kbd>Tab</kbd></span></div>
+                            <div class="onb-sc-row"><span>Выбрать вкладку 1–9</span><span class="keys"><kbd>Ctrl</kbd><kbd>1…9</kbd></span></div>
+                            <div class="onb-sc-row"><span>Панель закладок</span><span class="keys"><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>B</kbd></span></div>
+                            <div class="onb-sc-row"><span>Добавить закладку</span><span class="keys"><kbd>Ctrl</kbd><kbd>D</kbd></span></div>
+                            <div class="onb-sc-row"><span>Закрепить вкладку</span><span class="keys"><kbd>ПКМ</kbd> / <kbd>Ctrl</kbd><kbd>K</kbd></span></div>
+                        </div>
+                        <div class="onb-sc-group">
+                            <div class="onb-sc-title">Инструменты</div>
+                            <div class="onb-sc-row"><span>Скриншот страницы</span><span class="keys"><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>S</kbd></span></div>
+                            <div class="onb-sc-row"><span>Исходный код страницы</span><span class="keys"><kbd>Ctrl</kbd><kbd>U</kbd></span></div>
+                            <div class="onb-sc-row"><span>Инструменты разработчика</span><span class="keys"><kbd>F12</kbd></span></div>
+                            <div class="onb-sc-row"><span>Закрыть разделённый экран</span><span class="keys"><kbd>Alt</kbd><kbd>Ctrl</kbd><kbd>U</kbd></span></div>
+                            <div class="onb-sc-row"><span>Полный экран</span><span class="keys"><kbd>F11</kbd></span></div>
+                            <div class="onb-sc-row"><span>История / закладки / загрузки</span><span class="keys"><kbd>Ctrl</kbd><kbd>H</kbd> / <kbd>Shift</kbd><kbd>O</kbd> / <kbd>J</kbd></span></div>
+                            <div class="onb-sc-row"><span>Настройки</span><span class="keys"><kbd>Ctrl</kbd><kbd>,</kbd></span></div>
+                        </div>
+                        <div class="onb-sc-group">
+                            <div class="onb-sc-title">Мышь и жесты</div>
+                            <div class="onb-sc-row"><span>Прокрутка страницы</span><span class="keys"><kbd>Колесо</kbd></span></div>
+                            <div class="onb-sc-row"><span>Масштаб страницы</span><span class="keys"><kbd>Ctrl</kbd> + <kbd>Колесо</kbd></span></div>
+                            <div class="onb-sc-row"><span>Папки и разделители в закладках</span><span class="keys"><kbd>ПКМ</kbd></span></div>
+                            <div class="onb-sc-row"><span>Переименовать вкладку / папку</span><span class="keys"><kbd>ПКМ</kbd></span></div>
+                            <div class="onb-sc-row"><span>Перетаскивать вкладки и закладки</span><span class="keys"><kbd>Зажать ЛКМ</kbd></span></div>
+                            <div class="onb-sc-row"><span>Двигать виджеты на новой вкладке</span><span class="keys"><kbd>Зажать ЛКМ</kbd></span></div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- 3 -->
+                <section class="onb-slide" data-slide="2">
+                    <div class="onb-eyebrow">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/></svg>
+                        Возможности
+                    </div>
+                    <h1 class="onb-title sm">Продумано для ежедневного серфинга</h1>
+                    <p class="onb-lead">Спокойный интерфейс и полезные мелочи, которые не мешают работе.</p>
+                    <div class="onb-features">
+                        <div class="onb-feature">
+                            <div class="onb-feature-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4-4"/></svg></div>
+                            <b>Командная палитра</b>
+                            <p>Ctrl+K — поиск по открытым вкладкам, закладкам, истории и действиям браузера. Понимает домены и поисковые запросы.</p>
+                        </div>
+                        <div class="onb-feature">
+                            <div class="onb-feature-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="8" height="14" rx="1.5"/><rect x="13" y="5" width="8" height="14" rx="1.5"/></svg></div>
+                            <b>Split View</b>
+                            <p>Две вкладки рядом с перетаскиваемым разделителем. Открывается из меню вкладки или палитры, закрывается Alt+Ctrl+U.</p>
+                        </div>
+                        <div class="onb-feature">
+                            <div class="onb-feature-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/><path d="M9 9v11"/></svg></div>
+                            <b>Вкладки и папки</b>
+                            <p>Закрепляй важные вкладки, переименовывай, собирай в папки и перетаскивай мышью — с полупрозрачным «призраком».</p>
+                        </div>
+                        <div class="onb-feature">
+                            <div class="onb-feature-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1z"/></svg></div>
+                            <b>Закладки как в Firefox</b>
+                            <p>Панель закладок с папками, вложенными папками, разделителями | и переименованием по ПКМ. Закладки открываются в новой вкладке.</p>
+                        </div>
+                        <div class="onb-feature">
+                            <div class="onb-feature-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M4 21h16"/></svg></div>
+                            <b>Загрузки как в Firefox</b>
+                            <p>Панель с прогрессом, паузой, отменой, открытием файла и локальной проверкой. Поиск и цветные бейджи на странице загрузок.</p>
+                        </div>
+                        <div class="onb-feature">
+                            <div class="onb-feature-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 3v18M3 12h18"/></svg></div>
+                            <b>Оформление и анимации</b>
+                            <p>5 тем, статичные и живые пейзажные обои, плавная прокрутка, анимация набора букв и звуки клавиш.</p>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- 4 -->
+                <section class="onb-slide" data-slide="3">
+                    <div class="onb-eyebrow">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4 6v6c0 5 3.4 8.2 8 9 4.6-.8 8-4 8-9V6z"/><path d="m9 12 2 2 4-4"/></svg>
+                        Приватность
+                    </div>
+                    <h1 class="onb-title sm">Никакой слежки. Совсем.</h1>
+                    <p class="onb-lead">DeepTiz не собирает статистику и не отправляет данные о тебе. Всё важное для приватности уже включено.</p>
+                    <div class="onb-privacy-grid">
+                        <div class="onb-privacy">
+                            <b><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4 6v6c0 5 3.4 8.2 8 9 4.6-.8 8-4 8-9V6z"/></svg>Нулевая телеметрия</b>
+                            <p>В движке отключены metrics, crash-reporter, background networking, field trials, component-update и загрузка моделей. Наружу идут только запросы открытого сайта и выбранных тобой сервисов.</p>
+                        </div>
+                        <div class="onb-privacy">
+                            <b><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>Защита по умолчанию</b>
+                            <p>Блокировка рекламы и трекеров, HTTPS-only, защита от отпечатков, отключение WebRTC, блокировка сторонних cookie и всплывающих окон.</p>
+                        </div>
+                        <div class="onb-privacy">
+                            <b><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Полный контроль</b>
+                            <p>Свои темы и обои, поиск Google или Яндекс, чувствительность прокрутки, плавные анимации, проверка файлов — всё в настройках применяется сразу.</p>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- 5 -->
+                <section class="onb-slide" data-slide="4">
+                    <div class="onb-eyebrow">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18a14 14 0 0 1 0-18"/></svg>
+                        Язык
+                    </div>
+                    <h1 class="onb-title sm">Выбери язык браузера</h1>
+                    <p class="onb-lead">Язык интерфейса, страниц и сайтов. Применяется сразу — поменять можно в настройках (Ctrl+,).</p>
+                    <div class="onb-lang-grid" id="onbLangGrid" role="listbox" aria-label="Язык браузера"></div>
+                    <div class="onb-cta-row">
+                        <button type="button" class="onb-btn primary" id="finishBtn">Начать работу
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>
+                        </button>
+                    </div>
+                    <p class="onb-finish-note">Подсказки всегда можно найти в меню и командной палитре (Ctrl+K). Это приветствие больше не появится.</p>
+                </section>
+            </div>
+        </main>
+
+        <nav class="onb-nav" aria-label="Навигация по знакомству">
+            <button type="button" class="onb-btn ghost" id="backBtn">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5"/><path d="m11 18-6-6 6-6"/></svg>
+                Назад
+            </button>
+            <div class="onb-dots" id="dots" role="tablist" aria-label="Слайды">
+                <button type="button" class="onb-dot active" data-go="0" aria-label="Слайд 1"></button>
+                <button type="button" class="onb-dot" data-go="1" aria-label="Слайд 2"></button>
+                <button type="button" class="onb-dot" data-go="2" aria-label="Слайд 3"></button>
+                <button type="button" class="onb-dot" data-go="3" aria-label="Слайд 4"></button>
+                <button type="button" class="onb-dot" data-go="4" aria-label="Слайд 5"></button>
+            </div>
+            <button type="button" class="onb-btn primary" id="nextBtn">
+                Далее
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>
+            </button>
+        </nav>
+    </div>
+
+    <button type="button" class="onb-skip" id="skipBtn" title="Пропустить знакомство (Esc)">Пропустить</button>
+    <div class="onb-kbd-hint"><kbd>←</kbd> <kbd>→</kbd> листать · <kbd>Esc</kbd> пропустить</div>
+
+    <script>
+    (function () {
+        'use strict';
+        var slides = Array.prototype.slice.call(document.querySelectorAll('.onb-slide'));
+        var dots = Array.prototype.slice.call(document.querySelectorAll('.onb-dot'));
+        var backBtn = document.getElementById('backBtn');
+        var nextBtn = document.getElementById('nextBtn');
+        var skipBtn = document.getElementById('skipBtn');
+        var finishBtn = document.getElementById('finishBtn');
+        var heroStart = document.getElementById('heroStart');
+        var stepLabel = document.getElementById('stepLabel');
+        var langGrid = document.getElementById('onbLangGrid');
+        var langSel = (window.__DT_LANG || 'en');
+        var idx = 0;
+        var finishing = false;
+
+        function buildLangGrid() {
+            if (!langGrid) return;
+            var data = window.__DT_I18N;
+            var langs = (data && data.languages) ? data.languages : [{ code: 'en', native: 'English' }];
+            langGrid.innerHTML = '';
+            langs.forEach(function (l) {
+                var code = l.code || 'en';
+                var btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'onb-lang-card' + (code === langSel ? ' active' : '');
+                btn.dataset.lang = code;
+                btn.setAttribute('role', 'option');
+                btn.setAttribute('aria-selected', code === langSel ? 'true' : 'false');
+                btn.setAttribute('translate', 'no');
+                btn.innerHTML = '<span class="onb-lang-check"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4.5 4.5L19 7"/></svg></span>' +
+                    '<span class="onb-lang-name"></span><span class="onb-lang-code"></span>';
+                btn.querySelector('.onb-lang-name').textContent = l.native || code;
+                btn.querySelector('.onb-lang-code').textContent = code;
+                btn.addEventListener('click', function (ev) {
+                    ev.preventDefault();
+                    ev.stopPropagation();
+                    selectLanguage(code);
+                });
+                langGrid.appendChild(btn);
+            });
+        }
+
+        function selectLanguage(code) {
+            langSel = code || 'en';
+            if (window.DT && DT.applyLanguage) DT.applyLanguage(langSel);
+            if (langGrid) {
+                Array.prototype.slice.call(langGrid.querySelectorAll('.onb-lang-card')).forEach(function (b) {
+                    var on = b.dataset.lang === langSel;
+                    b.classList.toggle('active', on);
+                    b.setAttribute('aria-selected', on ? 'true' : 'false');
+                });
+            }
+            try {
+                if (window.deep && deep.setSetting) {
+                    var res = deep.setSetting('language', langSel);
+                    if (res && typeof res.catch === 'function') res.catch(function () {});
+                }
+            } catch (e) {}
+        }
+
+        buildLangGrid();
+
+        function render() {
+            slides.forEach(function (s, i) { s.classList.toggle('active', i === idx); });
+            dots.forEach(function (d, i) {
+                d.classList.toggle('active', i === idx);
+                d.setAttribute('aria-selected', i === idx ? 'true' : 'false');
+            });
+            backBtn.style.visibility = idx === 0 ? 'hidden' : 'visible';
+            nextBtn.style.visibility = idx === slides.length - 1 ? 'hidden' : 'visible';
+            stepLabel.textContent = (idx + 1) + ' / ' + slides.length;
+            try { window.scrollTo({ top: 0, behavior: 'auto' }); } catch (e) {}
+        }
+
+        function go(i) {
+            idx = Math.max(0, Math.min(slides.length - 1, i));
+            render();
+        }
+
+        function finish() {
+            if (finishing) return;
+            finishing = true;
+            document.body.classList.add('leaving');
+            var fallback = function () {
+                try { if (window.deep && deep.openUrl) deep.openUrl('deeptiz://newtab'); } catch (e) {}
+            };
+            try {
+                if (window.deep && deep.finishOnboarding) {
+                    var res = deep.finishOnboarding();
+                    if (res && typeof res.catch === 'function') res.catch(fallback);
+                    else setTimeout(fallback, 900);
+                } else fallback();
+            } catch (e) { fallback(); }
+        }
+
+        backBtn.addEventListener('click', function () { go(idx - 1); });
+        nextBtn.addEventListener('click', function () { if (idx < slides.length - 1) go(idx + 1); });
+        heroStart.addEventListener('click', function () { go(1); });
+        finishBtn.addEventListener('click', finish);
+        skipBtn.addEventListener('click', finish);
+        dots.forEach(function (d) {
+            d.addEventListener('click', function () { go(Number(d.dataset.go || 0)); });
+        });
+        document.addEventListener('keydown', function (e) {
+            if (e.ctrlKey || e.metaKey || e.altKey) return;
+            if (e.key === 'ArrowRight') {
+                e.preventDefault();
+                if (idx < slides.length - 1) go(idx + 1);
+            } else if (e.key === 'ArrowLeft') {
+                e.preventDefault();
+                if (idx > 0) go(idx - 1);
+            } else if (e.key === 'Escape') {
+                e.preventDefault();
+                finish();
+            } else if (e.key === 'Enter' && (document.activeElement === document.body || document.activeElement === nextBtn)) {
+                e.preventDefault();
+                if (idx === slides.length - 1) finish();
+                else go(idx + 1);
+            }
+        });
+
+        render();
+        DT.connect(function (deep) {
+            if (!deep) return;
+            deep.getState().then(function (st) {
+                if (st && st.ui) DT.applyTheme(st.ui.theme);
+                if (st && st.settings) {
+                    langSel = st.settings.language || 'en';
+                    if (window.DT && DT.applyLanguage) DT.applyLanguage(langSel);
+                    buildLangGrid();
+                }
+            }).catch(function () {});
+        });
+    })();
+    </script>
+</body>
+</html>

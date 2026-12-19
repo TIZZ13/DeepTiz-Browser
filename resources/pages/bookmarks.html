@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Закладки — DeepTiz</title>
+    <link rel="icon" href="/assets/logo-64.png">
+    <link rel="stylesheet" href="/assets/common.css">
+    <script>//__QWEBCHANNEL__</script>
+    <script src="/assets/common.js"></script>
+    <script>if (window.top !== window.self) { document.documentElement.innerHTML = ''; }</script>
+    <style>
+        .bm-toolbar { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; flex-wrap: wrap; }
+        .bm-grid-hint { font-size: 12px; color: var(--muted); }
+    </style>
+</head>
+<body>
+    <div class="page">
+        <header class="topbar">
+            <img src="/assets/logo-64.png" alt="" class="brand-logo" width="30" height="30">
+            <div class="brand-text">
+                <span class="brand-name">DeepTiz Browser</span>
+                <span class="brand-sub">Закладки</span>
+            </div>
+            <div class="topbar-spacer"></div>
+            <button type="button" class="btn ghost small" id="newTabBtn">Новая вкладка</button>
+        </header>
+
+        <div class="page-head">
+            <div>
+                <h1>Закладки</h1>
+                <p>Быстрый доступ к важным страницам. Первые шесть закладок показываются плитками на новой вкладке.</p>
+            </div>
+            <div class="page-actions">
+                <a class="btn primary" href="/" id="addHintBtn">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1z"/></svg>
+                    Открыть новую вкладку
+                </a>
+            </div>
+        </div>
+
+        <div class="bm-toolbar">
+            <div class="search-wrap">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4-4"/></svg>
+                <input type="text" id="query" placeholder="Поиск по закладкам" autocomplete="off" spellcheck="false">
+            </div>
+            <span class="pill" id="countPill">0 закладок</span>
+        </div>
+
+        <div class="card card-pad" id="listCard">
+            <div class="list" id="list"></div>
+            <div class="empty" id="empty" hidden>
+                <div class="empty-icon">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1z"/></svg>
+                </div>
+                <strong id="emptyTitle">Закладок пока нет</strong>
+                <span id="emptyText">Нажмите Ctrl+D на нужной странице или звёздочку в адресной строке, чтобы добавить её сюда.</span>
+            </div>
+        </div>
+    </div>
+
+    <script>
+    (function () {
+        'use strict';
+        var $ = function (id) { return document.getElementById(id); };
+        var all = [];
+        var query = '';
+
+        function plural(n, forms) {
+            var n10 = n % 10, n100 = n % 100;
+            if (n10 === 1 && n100 !== 11) return forms[0];
+            if (n10 >= 2 && n10 <= 4 && (n100 < 12 || n100 > 14)) return forms[1];
+            return forms[2];
+        }
+
+        function pretty(url) {
+            try {
+                var u = new URL(url);
+                var p = u.hostname.replace(/^www\./, '') + u.pathname + u.search;
+                if (p.length > 1 && p.charAt(p.length - 1) === '/') p = p.slice(0, -1);
+                return p;
+            } catch (e) { return url || ''; }
+        }
+
+        function render() {
+            var q = query.trim().toLowerCase();
+            var items = !q ? all : all.filter(function (b) {
+                return String(b.title || '').toLowerCase().indexOf(q) >= 0 || String(b.url || '').toLowerCase().indexOf(q) >= 0;
+            });
+            var count = $('countPill');
+            count.textContent = DT.t('{n} закладок').replace('{n}', DT.fmtNum(items.length));
+            count.className = 'pill' + (items.length ? ' good' : '');
+
+            var list = $('list');
+            var empty = $('empty');
+            if (!items.length) {
+                list.innerHTML = '';
+                empty.hidden = false;
+                if (q) {
+                    $('emptyTitle').textContent = 'Ничего не найдено';
+                    $('emptyText').textContent = 'Попробуйте изменить запрос.';
+                } else {
+                    $('emptyTitle').textContent = 'Закладок пока нет';
+                    $('emptyText').textContent = 'Нажмите Ctrl+D на нужной странице или звёздочку в адресной строке, чтобы добавить её сюда.';
+                }
+                return;
+            }
+            empty.hidden = true;
+            list.innerHTML = items.map(function (b) {
+                var title = (b.title && b.title.trim()) || pretty(b.url);
+                return '<div class="item clickable" data-url="' + DT.esc(b.url) + '" tabindex="0">' +
+                    '<div class="fav">' + (b.favicon ? '<img src="' + DT.esc(b.favicon) + '" alt="">' : DT.esc(DT.siteLetter(b.url))) + '</div>' +
+                    '<div class="item-main">' +
+                    '<div class="item-title">' + DT.esc(title) + '</div>' +
+                    '<div class="item-sub">' + DT.esc(pretty(b.url)) + '</div>' +
+                    '</div>' +
+                    '<div class="item-actions">' +
+                    '<button type="button" class="btn icon small ghost" data-newtab="' + DT.esc(b.url) + '" title="Открыть в новой вкладке">' + DT.icon('external', 15) + '</button>' +
+                    '<button type="button" class="btn icon small ghost danger-hover" data-remove="' + DT.esc(b.url) + '" title="Удалить закладку">' + DT.icon('trash', 15) + '</button>' +
+                    '</div></div>';
+            }).join('');
+        }
+
+        async function load() {
+            if (!window.deep) return;
+            try {
+                var list = await deep.getBookmarks();
+                all = (Array.isArray(list) ? list : []).filter(function (b) { return !b.type; });
+                render();
+            } catch (e) { DT.toast('Не удалось загрузить закладки'); }
+        }
+
+        $('query').addEventListener('input', function () {
+            query = this.value || '';
+            render();
+        });
+
+        $('list').addEventListener('click', async function (e) {
+            var nt = e.target.closest('[data-newtab]');
+            if (nt) {
+                e.stopPropagation();
+                deep.openUrlInNewTab(nt.dataset.newtab, false);
+                return;
+            }
+            var rm = e.target.closest('[data-remove]');
+            if (rm) {
+                e.stopPropagation();
+                var url = rm.dataset.remove;
+                var item = all.filter(function (b) { return b.url === url; })[0];
+                await deep.toggleBookmark(url, item ? item.title : '');
+                all = all.filter(function (b) { return b.url !== url; });
+                render();
+                DT.toast('Закладка удалена');
+                return;
+            }
+            var row = e.target.closest('.item[data-url]');
+            if (row) deep.openUrlInNewTab(row.dataset.url, false);
+        });
+
+        $('list').addEventListener('keydown', function (e) {
+            if (e.key === 'Enter') {
+                var row = e.target.closest('.item[data-url]');
+                if (row && window.deep) deep.openUrlInNewTab(row.dataset.url, false);
+            }
+        });
+
+        $('newTabBtn').addEventListener('click', function () {
+            if (window.deep) deep.openUrl('deeptiz://newtab');
+        });
+        $('addHintBtn').addEventListener('click', function (e) {
+            e.preventDefault();
+            if (window.deep) deep.openUrl('deeptiz://newtab');
+        });
+
+        document.addEventListener('visibilitychange', function () {
+            if (!document.hidden) load();
+        });
+
+        DT.connect(function (deep) {
+            if (!deep) return;
+            deep.getState().then(function (st) {
+                if (st && st.ui) DT.applyTheme(st.ui.theme);
+                load();
+            }).catch(function () { load(); });
+        });
+    })();
+    </script>
+</body>
+</html>

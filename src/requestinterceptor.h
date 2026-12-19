@@ -1,0 +1,29 @@
+#pragma once
+
+#include <QWebEngineUrlRequestInterceptor>
+
+class AppCore;
+
+class RequestInterceptor : public QWebEngineUrlRequestInterceptor
+{
+public:
+    explicit RequestInterceptor(AppCore* core, QObject* parent = nullptr);
+
+    void setChromeInfo(const QByteArray& major, const QByteArray& fullVersion);
+    void refreshSettings();
+
+    void interceptRequest(QWebEngineUrlRequestInfo& info) override;
+
+private:
+    AppCore* m_core = nullptr;
+    QByteArray m_chromeMajor;
+    QByteArray m_chromeFull;
+    QByteArray m_secChUa;
+    QByteArray m_fullVersionList;
+    bool m_adblock = true;
+    bool m_blockThirdPartyRequests = false;
+    bool m_httpsOnly = true;
+    bool m_stripTrackingParams = true;
+    bool m_sendDNT = true;
+    bool m_trimReferrer = true;
+};

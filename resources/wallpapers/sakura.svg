@@ -1,0 +1,192 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1920" height="1080" viewBox="0 0 1920 1080" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2F2A56"/>
+      <stop offset="0.30" stop-color="#6E4C7C"/>
+      <stop offset="0.55" stop-color="#B9778D"/>
+      <stop offset="0.76" stop-color="#E9A79F"/>
+      <stop offset="1" stop-color="#FFD8BA"/>
+    </linearGradient>
+    <radialGradient id="sunGlow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#FFF4DB" stop-opacity="0.95"/>
+      <stop offset="0.32" stop-color="#FFD9BA" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#FFD9BA" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="fuji" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#6A527B"/>
+      <stop offset="1" stop-color="#3C2F57"/>
+    </linearGradient>
+    <linearGradient id="water" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#E9A5A8"/>
+      <stop offset="0.30" stop-color="#B77B97"/>
+      <stop offset="0.70" stop-color="#755886"/>
+      <stop offset="1" stop-color="#41335F"/>
+    </linearGradient>
+    <linearGradient id="branch" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#4A3148"/>
+      <stop offset="1" stop-color="#281B2D"/>
+    </linearGradient>
+    <linearGradient id="mist" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFD9D0" stop-opacity="0"/>
+      <stop offset="0.5" stop-color="#FFD9D0" stop-opacity="0.34"/>
+      <stop offset="1" stop-color="#FFD9D0" stop-opacity="0"/>
+    </linearGradient>
+    <g id="fl1">
+      <g fill="#FFE2EA">
+        <path d="M0 0 C-8 -8 -8 -20 0 -24 C8 -20 8 -8 0 0Z"/>
+        <path d="M0 0 C-8 -8 -8 -20 0 -24 C8 -20 8 -8 0 0Z" transform="rotate(72)"/>
+        <path d="M0 0 C-8 -8 -8 -20 0 -24 C8 -20 8 -8 0 0Z" transform="rotate(144)"/>
+        <path d="M0 0 C-8 -8 -8 -20 0 -24 C8 -20 8 -8 0 0Z" transform="rotate(216)"/>
+        <path d="M0 0 C-8 -8 -8 -20 0 -24 C8 -20 8 -8 0 0Z" transform="rotate(288)"/>
+      </g>
+      <circle r="5" fill="#D76A8E"/>
+    </g>
+    <g id="fl2">
+      <g fill="#F8BCCF">
+        <path d="M0 0 C-8 -8 -8 -20 0 -24 C8 -20 8 -8 0 0Z"/>
+        <path d="M0 0 C-8 -8 -8 -20 0 -24 C8 -20 8 -8 0 0Z" transform="rotate(72)"/>
+        <path d="M0 0 C-8 -8 -8 -20 0 -24 C8 -20 8 -8 0 0Z" transform="rotate(144)"/>
+        <path d="M0 0 C-8 -8 -8 -20 0 -24 C8 -20 8 -8 0 0Z" transform="rotate(216)"/>
+        <path d="M0 0 C-8 -8 -8 -20 0 -24 C8 -20 8 -8 0 0Z" transform="rotate(288)"/>
+      </g>
+      <circle r="5" fill="#C2557C"/>
+    </g>
+    <g id="fl3">
+      <g fill="#E894B1">
+        <path d="M0 0 C-8 -8 -8 -20 0 -24 C8 -20 8 -8 0 0Z"/>
+        <path d="M0 0 C-8 -8 -8 -20 0 -24 C8 -20 8 -8 0 0Z" transform="rotate(72)"/>
+        <path d="M0 0 C-8 -8 -8 -20 0 -24 C8 -20 8 -8 0 0Z" transform="rotate(144)"/>
+        <path d="M0 0 C-8 -8 -8 -20 0 -24 C8 -20 8 -8 0 0Z" transform="rotate(216)"/>
+        <path d="M0 0 C-8 -8 -8 -20 0 -24 C8 -20 8 -8 0 0Z" transform="rotate(288)"/>
+      </g>
+      <circle r="5" fill="#A94168"/>
+    </g>
+  </defs>
+
+  <rect width="1920" height="1080" fill="url(#sky)"/>
+  <circle cx="1330" cy="500" r="310" fill="url(#sunGlow)"/>
+  <circle cx="1330" cy="500" r="62" fill="#FFF1D8" opacity="0.9"/>
+
+  <g fill="#F6C9C9" opacity="0.32">
+    <ellipse cx="320" cy="430" rx="280" ry="18"/>
+    <ellipse cx="520" cy="455" rx="170" ry="12"/>
+    <ellipse cx="1560" cy="390" rx="250" ry="16"/>
+    <ellipse cx="1420" cy="420" rx="140" ry="10"/>
+  </g>
+
+  <g fill="#FFE2D0" opacity="0.22">
+    <ellipse cx="280" cy="540" rx="340" ry="20"/>
+    <ellipse cx="1650" cy="500" rx="300" ry="18"/>
+  </g>
+
+  <!-- Дальние горы -->
+  <path d="M0 640 C130 600 230 610 340 570 C430 540 510 590 610 610 C720 630 800 700 800 700 L0 700 Z" fill="#7D618E" opacity="0.7"/>
+  <path d="M1160 690 C1270 630 1370 610 1480 580 C1580 555 1680 600 1780 620 C1850 635 1890 650 1920 660 L1920 720 L1160 720 Z" fill="#6B537F" opacity="0.62"/>
+
+  <!-- Фудзи -->
+  <path d="M560 720 C690 650 790 520 878 414 L918 400 L945 400 L962 424 L979 400 L1006 400 L1044 414 C1130 520 1236 650 1370 720 Z" fill="url(#fuji)"/>
+  <path d="M842 454 L878 414 L918 400 L945 400 L962 424 L979 400 L1006 400 L1044 414 L1082 460 L1044 474 L1012 448 L982 482 L952 448 L922 482 L892 448 Z" fill="#FBE8EC" opacity="0.94"/>
+  <path d="M952 448 L982 482 L1000 462 L1035 472 L1044 474 L1082 460 L1044 414 L1006 400 L979 400 L962 424 L979 432 Z" fill="#E3C7D9" opacity="0.6"/>
+
+  <!-- Дымка у подножия -->
+  <rect x="0" y="600" width="1920" height="140" fill="url(#mist)"/>
+
+  <!-- Озеро и отражение -->
+  <rect x="0" y="700" width="1920" height="380" fill="url(#water)"/>
+  <g opacity="0.18" transform="translate(0 1400) scale(1 -1)">
+    <path d="M560 720 C690 650 790 520 878 414 L918 400 L945 400 L962 424 L979 400 L1006 400 L1044 414 C1130 520 1236 650 1370 720 Z" fill="#3D2F5B"/>
+  </g>
+  <g fill="#FFE1C6">
+    <rect x="1284" y="712" width="92" height="5" rx="2.5" opacity="0.65"/>
+    <rect x="1264" y="730" width="132" height="5" rx="2.5" opacity="0.52"/>
+    <rect x="1240" y="752" width="180" height="6" rx="3" opacity="0.42"/>
+    <rect x="1216" y="780" width="228" height="6" rx="3" opacity="0.33"/>
+    <rect x="1244" y="812" width="172" height="6" rx="3" opacity="0.26"/>
+    <rect x="1278" y="844" width="106" height="6" rx="3" opacity="0.2"/>
+    <rect x="1298" y="876" width="66" height="5" rx="2.5" opacity="0.16"/>
+  </g>
+  <g stroke="#F6D7D8" stroke-linecap="round" opacity="0.24">
+    <path d="M80 746 H420" stroke-width="3"/>
+    <path d="M520 770 H900" stroke-width="3"/>
+    <path d="M1480 758 H1860" stroke-width="3"/>
+    <path d="M180 820 H700" stroke-width="3"/>
+    <path d="M980 900 H1500" stroke-width="3"/>
+    <path d="M360 960 H980" stroke-width="3"/>
+    <path d="M1420 1000 H1900" stroke-width="3"/>
+  </g>
+  <path d="M0 706 C300 696 620 712 900 704 C1240 694 1600 712 1920 700 L1920 718 C1600 726 1240 710 900 720 C620 728 300 712 0 722 Z" fill="#4A355F" opacity="0.55"/>
+
+  <!-- Ветви сакуры справа -->
+  <g fill="none" stroke="url(#branch)" stroke-linecap="round">
+    <path d="M1960 86 C1770 126 1650 196 1512 218 C1380 240 1300 286 1180 300" stroke-width="17"/>
+    <path d="M1650 180 C1580 128 1490 116 1406 92" stroke-width="10"/>
+    <path d="M1580 214 C1470 316 1420 356 1318 418" stroke-width="8"/>
+    <path d="M1750 144 C1710 230 1720 300 1680 376" stroke-width="8"/>
+    <path d="M1420 264 C1340 250 1280 210 1218 196" stroke-width="6"/>
+    <path d="M1520 330 C1470 380 1430 410 1368 458" stroke-width="5"/>
+  </g>
+  <path d="M1920 60 C1770 90 1650 150 1540 184 C1590 194 1660 186 1740 166 C1820 146 1880 130 1920 122 Z" fill="#241829" opacity="0.7"/>
+
+  <!-- Цветы -->
+  <g>
+    <use xlink:href="#fl1" transform="translate(1410 88) scale(1.05) rotate(10)"/>
+    <use xlink:href="#fl2" transform="translate(1476 116) scale(0.95) rotate(24)"/>
+    <use xlink:href="#fl3" transform="translate(1378 130) scale(0.82) rotate(-12)"/>
+    <use xlink:href="#fl1" transform="translate(1524 150) scale(1.1) rotate(8)"/>
+    <use xlink:href="#fl2" transform="translate(1588 176) scale(0.9) rotate(18)"/>
+    <use xlink:href="#fl1" transform="translate(1652 142) scale(0.85) rotate(-20)"/>
+    <use xlink:href="#fl3" transform="translate(1682 230) scale(1.0) rotate(14)"/>
+    <use xlink:href="#fl2" transform="translate(1620 262) scale(0.92) rotate(-10)"/>
+    <use xlink:href="#fl1" transform="translate(1548 224) scale(1.02) rotate(18)"/>
+    <use xlink:href="#fl3" transform="translate(1480 250) scale(0.8) rotate(-8)"/>
+    <use xlink:href="#fl2" transform="translate(1412 308) scale(1.08) rotate(12)"/>
+    <use xlink:href="#fl1" transform="translate(1350 288) scale(0.86) rotate(-16)"/>
+    <use xlink:href="#fl3" transform="translate(1320 352) scale(0.98) rotate(8)"/>
+    <use xlink:href="#fl2" transform="translate(1262 302) scale(0.8) rotate(20)"/>
+    <use xlink:href="#fl1" transform="translate(1220 268) scale(0.9) rotate(-14)"/>
+    <use xlink:href="#fl3" transform="translate(1304 420) scale(0.9) rotate(18)"/>
+    <use xlink:href="#fl1" transform="translate(1380 390) scale(0.78) rotate(-12)"/>
+    <use xlink:href="#fl2" transform="translate(1444 372) scale(0.88) rotate(22)"/>
+    <use xlink:href="#fl1" transform="translate(1692 330) scale(0.72) rotate(6)"/>
+    <use xlink:href="#fl3" transform="translate(1730 286) scale(0.66) rotate(-18)"/>
+    <use xlink:href="#fl2" transform="translate(1244 200) scale(0.7) rotate(12)"/>
+    <use xlink:href="#fl1" transform="translate(1330 212) scale(0.62) rotate(-22)"/>
+    <use xlink:href="#fl3" transform="translate(1130 318) scale(0.58) rotate(10)"/>
+  </g>
+  <g fill="#3C2A42" opacity="0.85">
+    <circle cx="1508" cy="112" r="4"/>
+    <circle cx="1640" cy="196" r="4"/>
+    <circle cx="1362" cy="256" r="3.5"/>
+    <circle cx="1426" cy="332" r="3.5"/>
+  </g>
+
+  <!-- Падающие лепестки -->
+  <g fill="#FFD3E0">
+    <ellipse cx="1140" cy="380" rx="7" ry="3.5" transform="rotate(-28 1140 380)" opacity="0.86"/>
+    <ellipse cx="1040" cy="480" rx="6" ry="3" transform="rotate(24 1040 480)" opacity="0.72"/>
+    <ellipse cx="1210" cy="520" rx="7" ry="3.5" transform="rotate(-36 1210 520)" opacity="0.8"/>
+    <ellipse cx="960" cy="610" rx="6" ry="3" transform="rotate(18 960 610)" opacity="0.62"/>
+    <ellipse cx="860" cy="420" rx="5" ry="2.5" transform="rotate(-20 860 420)" opacity="0.55"/>
+    <ellipse cx="1090" cy="730" rx="7" ry="3" transform="rotate(28 1090 730)" opacity="0.5"/>
+    <ellipse cx="1320" cy="640" rx="6" ry="3" transform="rotate(-24 1320 640)" opacity="0.7"/>
+    <ellipse cx="760" cy="540" rx="5" ry="2.5" transform="rotate(14 760 540)" opacity="0.45"/>
+    <ellipse cx="1520" cy="520" rx="7" ry="3.5" transform="rotate(-32 1520 520)" opacity="0.7"/>
+    <ellipse cx="1680" cy="610" rx="6" ry="3" transform="rotate(22 1680 610)" opacity="0.6"/>
+    <ellipse cx="1750" cy="460" rx="5" ry="2.5" transform="rotate(-18 1750 460)" opacity="0.55"/>
+    <ellipse cx="640" cy="330" rx="5" ry="2.5" transform="rotate(26 640 330)" opacity="0.4"/>
+  </g>
+  <g fill="#F5AEC4" opacity="0.75">
+    <ellipse cx="1178" cy="452" rx="6" ry="3" transform="rotate(32 1178 452)"/>
+    <ellipse cx="1000" cy="550" rx="5" ry="2.5" transform="rotate(-18 1000 550)"/>
+    <ellipse cx="1450" cy="590" rx="6" ry="3" transform="rotate(20 1450 590)"/>
+    <ellipse cx="1580" cy="420" rx="5" ry="2.5" transform="rotate(-28 1580 420)"/>
+    <ellipse cx="700" cy="700" rx="5" ry="2.5" transform="rotate(12 700 700)"/>
+  </g>
+
+  <!-- Птицы вдали -->
+  <g fill="none" stroke="#4B355F" stroke-width="3" stroke-linecap="round" opacity="0.6">
+    <path d="M520 390 q14 -12 28 0 q14 -12 28 0"/>
+    <path d="M590 360 q10 -9 20 0 q10 -9 20 0"/>
+    <path d="M470 425 q10 -8 20 0 q10 -8 20 0"/>
+  </g>
+</svg>

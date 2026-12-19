@@ -1,0 +1,42 @@
+param(
+    [string]$BuildDir = "build",
+    [string]$Version = "",
+    [string]$Configuration = "Release"
+)
+$ErrorActionPreference = "Stop"
+$Root = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
+if (-not $Version) {
+    $cm = Get-Content (Join-Path $Root "CMakeLists.txt") -Raw
+    if ($cm -match 'project\(DeepTizBrowser VERSION ([0-9.]+)') { $Version = $Matches[1] } else { $Version = "1.0.0" }
+}
+$BuildPath = Join-Path $Root $BuildDir
+$Dist = Join-Path $Root "dist"
+New-Item -ItemType Directory -Force -Path $Dist | Out-Null
+$Stage = Join-Path $Dist "DeepTiz-Browser-$Version-win64"
+if (Test-Path $Stage) { Remove-Item -Recurse -Force $Stage }
+New-Item -ItemType Directory -Force -Path $Stage | Out-Null
+
+$exe = @(
+    (Join-Path $BuildPath "$Configuration\deeptiz-browser.exe"),
+    (Join-Path $BuildPath "deeptiz-browser.exe")
+) | Where-Object { Test-Path $_ } | Select-Object -First 1
+if (-not $exe) { throw "deeptiz-browser.exe не найден в $BuildPath" }
+Copy-Item $exe (Join-Path $Stage "deeptiz-browser.exe")
+
+$QtRoot = $env:QT_ROOT_DIR
+if (-not $QtRoot) { $QtRoot = $env:Qt6_DIR }
+if (-not $QtRoot) { throw "Не задан QT_ROOT_DIR (путь к Qt 6 MSVC 2022 x64 с WebEngine)" }
+$windeployqt = Get-ChildItem -Path $QtRoot -Filter windeployqt.exe -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+if (-not $windeployqt) { throw "windeployqt.exe не найден в $QtRoot" }
+$target = Join-Path $Stage "deeptiz-browser.exe"
+& $windeployqt.FullName --release --no-translations --compiler-runtime --dir $Stage $target
+if ($LASTEXITCODE -ne 0) { throw "windeployqt завершился с ошибкой $LASTEXITCODE" }
+
+foreach ($doc in @("LICENSE", "README.md", "PRIVACY.md", "THIRD_PARTY_NOTICES.md", "CHANGELOG.md")) {
+    $src = Join-Path $Root $doc
+    if (Test-Path $src) { Copy-Item $src (Join-Path $Stage $doc) }
+}
+$zip = Join-Path $Dist "DeepTiz-Browser-$Version-win64.zip"
+if (Test-Path $zip) { Remove-Item -Force $zip }
+Compress-Archive -Path (Join-Path $Stage "*") -DestinationPath $zip -Force
+Write-Host "Windows package: $zip"

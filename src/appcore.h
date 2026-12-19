@@ -1,0 +1,116 @@
+#pragma once
+
+#include <QByteArray>
+#include <QCache>
+#include <QHash>
+#include <QIcon>
+#include <QList>
+#include <QObject>
+#include <QSet>
+#include <QStringList>
+#include <QUrl>
+#include <QVariantMap>
+
+class AdBlocker;
+class BookmarkStore;
+class BrowserContext;
+class BrowserWindow;
+class DownloadManager;
+class FilterUpdater;
+class HistoryStore;
+class Settings;
+class Theme;
+
+class AppCore : public QObject
+{
+    Q_OBJECT
+public:
+    explicit AppCore(QObject* parent = nullptr);
+    ~AppCore() override;
+
+    void start(const QStringList& args = {});
+    void shutdown();
+
+    Settings* settings() const { return m_settings; }
+    Theme* theme() const { return m_theme; }
+    HistoryStore* history() const { return m_history; }
+    BookmarkStore* bookmarks() const { return m_bookmarks; }
+    AdBlocker* adBlocker() const { return m_adBlocker; }
+    FilterUpdater* filterUpdater() const { return m_filterUpdater; }
+    DownloadManager* downloads() const { return m_downloads; }
+    BrowserContext* persistentContext() const { return m_context; }
+
+    QUrl urlFromInput(const QString& input) const;
+    QString searchUrl(const QString& query) const;
+    QString downloadsDir() const;
+    QVariantMap buildUiState();
+
+    BrowserWindow* openWindow(const QStringList& urls = {}, bool privateMode = false);
+    const QList<BrowserWindow*>& windows() const { return m_windows; }
+    void captureSession(BrowserWindow* window);
+    void restartBrowser();
+    bool isRestarting() const { return m_restarting; }
+
+    // Per-site switches (session-only)
+    bool isAdblockException(const QString& host) const;
+    void setAdblockException(const QString& host, bool except);
+    bool isJsDisabled(const QString& host) const;
+    void setJsDisabled(const QString& host, bool disabled);
+
+    // Data management
+    void clearBrowsingData(const QString& scope);
+
+    // Favicons (persisted per host in config/favicons)
+    void saveFavicon(const QUrl& pageUrl, const QIcon& icon);
+    QString faviconDataUrl(const QString& pageUrl) const;
+    QIcon faviconForUrl(const QString& pageUrl) const;
+
+    // One-time / manual transfer of Google & Yandex cookies from Firefox.
+    int importFirefoxSearchCookies();
+
+    void applyProxy();
+
+signals:
+    void faviconChanged(const QString& host);
+
+private slots:
+    void onSettingChanged(const QString& key, const QVariant& value);
+
+private:
+    void cleanupPendingOnStart();
+    bool profileHasGoogleAuthCookies() const;
+    bool cleanupStaleGoogleEnidCookie();
+    bool clearGoogleProfileCookies();
+    void seedGoogleSearchNid();
+    void applyThemeToApp();
+    void applyTypingSettingsLive();
+    void applyFontSettingsLive();
+    void applyLanguageSettingsLive();
+    bool isPrivacyKey(const QString& key) const;
+    void scheduleRuntimeRefresh();
+    void runRuntimeRefresh();
+    QString faviconHost(const QString& pageUrl) const;
+    QString faviconPath(const QString& host) const;
+    QByteArray faviconPng(const QString& host) const;
+
+    Settings* m_settings = nullptr;
+    Theme* m_theme = nullptr;
+    HistoryStore* m_history = nullptr;
+    BookmarkStore* m_bookmarks = nullptr;
+    AdBlocker* m_adBlocker = nullptr;
+    FilterUpdater* m_filterUpdater = nullptr;
+    DownloadManager* m_downloads = nullptr;
+    BrowserContext* m_context = nullptr;
+
+    QList<BrowserWindow*> m_windows;
+    QSet<QString> m_adblockExceptions;
+    QSet<QString> m_jsDisabledHosts;
+    QStringList m_restoreUrls;
+    bool m_restarting = false;
+    bool m_started = false;
+    bool m_runtimeRefreshQueued = false;
+    bool m_needContextRefresh = false;
+    bool m_needAdblockReload = false;
+    // PNG-кэш иконок по хосту с ограничением по памяти (8 МБ).
+    mutable QCache<QString, QByteArray> m_faviconCache;
+};

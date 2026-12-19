@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>deeptiz-browser.desktop</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <name>DeepTiz Browser</name>
+  <summary>Private Chromium-based web browser with a calm glass interface</summary>
+  <summary xml:lang="ru">Приватный браузер на Chromium со спокойным стеклянным интерфейсом</summary>
+  <description>
+    <p>DeepTiz Browser is a privacy-focused Qt6/Chromium browser with zero telemetry, built-in ad and tracker blocking, live wallpapers, widgets, 28 interface languages and a customizable glass UI.</p>
+  </description>
+  <launchable type="desktop-id">deeptiz-browser.desktop</launchable>
+  <url type="homepage">https://github.com/TIZZ13</url>
+  <provides>
+    <binary>deeptiz-browser</binary>
+    <id>deeptiz-browser.desktop</id>
+  </provides>
+  <categories>
+    <category>Network</category>
+    <category>WebBrowser</category>
+  </categories>
+</component>

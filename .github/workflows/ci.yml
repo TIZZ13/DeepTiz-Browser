@@ -1,0 +1,67 @@
+name: CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    name: Linux build & tests
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build g++ pkg-config dpkg-dev \
+            qt6-base-dev qt6-webengine-dev qt6-webchannel-dev qt6-svg-dev \
+            qt6-declarative-dev qt6-multimedia-dev libkf6windowsystem-dev \
+            libgl1-mesa-dev libxkbcommon-dev
+      - name: Configure
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DDEEPTIZ_BUILD_TESTS=ON
+      - name: Build
+        run: cmake --build build -j$(nproc)
+      - name: Tests
+        run: ctest --test-dir build --output-on-failure
+      - name: Package
+        run: |
+          chmod +x packaging/linux/package.sh
+          BUILD_DIR=build DIST_DIR=dist ./packaging/linux/package.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: deeptiz-linux
+          path: dist/DeepTiz-Browser-*
+
+  windows:
+    name: Windows build & tests
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Qt 6 with WebEngine
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.8.3'
+          arch: 'win64_msvc2022_64'
+          modules: 'qtwebengine'
+          cache: true
+      - name: Setup MSVC
+        uses: ilammy/msvc-dev-cmd@v1
+      - name: Configure
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DDEEPTIZ_BUILD_TESTS=ON -DCMAKE_PREFIX_PATH="$env:QT_ROOT_DIR"
+      - name: Build
+        run: cmake --build build --parallel
+      - name: Tests
+        run: ctest --test-dir build --output-on-failure
+      - name: Package
+        run: pwsh -NoProfile -File packaging/windows/package.ps1 -BuildDir build -Configuration Release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: deeptiz-windows
+          path: dist/DeepTiz-Browser-*-win64.zip

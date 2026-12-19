@@ -1,0 +1,744 @@
+<!doctype html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Новая вкладка</title>
+    <link rel="icon" href="/assets/logo-64.png">
+    <link rel="stylesheet" href="/assets/common.css">
+    <link rel="stylesheet" href="/assets/widgets.css">
+    <script>//__QWEBCHANNEL__</script>
+    <script src="/assets/common.js"></script>
+    <script src="/assets/livewall.js"></script>
+    <script src="/assets/widgets.js"></script>
+    <script>if (window.top !== window.self) { document.documentElement.innerHTML = ''; }</script>
+    <style>
+        :root { --wall-dim: 0; --wall-blur: 0px; }
+        body.newtab-body { overflow: hidden; background: #1B1A1D; }
+
+        .wall { position: fixed; inset: 0; z-index: 0; overflow: hidden; background: #1B1A1D; pointer-events: none; }
+        .wall-img {
+            position: absolute;
+            inset: -3%;
+            background-position: center;
+            background-size: cover;
+            background-repeat: no-repeat;
+            filter: blur(var(--wall-blur));
+        }
+        .wall-live {
+            position: absolute;
+            inset: -3%;
+            width: 106%;
+            height: 106%;
+            display: none;
+            filter: blur(var(--wall-blur));
+        }
+        .wall.live .wall-img { display: none; }
+        .wall.live .wall-live { display: block; }
+        .wall-overlay {
+            position: absolute;
+            inset: 0;
+            background: rgba(0, 0, 0, var(--wall-dim));
+        }
+        .wall.plain { background: linear-gradient(180deg, var(--bgBase), var(--bgDeep)); }
+        .wall.plain .wall-img, .wall.plain .wall-live, .wall.plain .wall-overlay { display: none; }
+
+        .private-badge {
+            position: fixed;
+            top: 18px;
+            right: 20px;
+            z-index: 3;
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+            padding: 6px 12px;
+            border-radius: 10px;
+            background: rgba(255, 255, 255, .08);
+            border: 1px solid rgba(255, 255, 255, .10);
+            color: rgba(242, 241, 243, .86);
+            font-size: 12px;
+            font-weight: 500;
+            animation: fadeIn .3s var(--ease) both;
+        }
+        .private-badge svg { width: 14px; height: 14px; }
+
+        .nt {
+            position: relative;
+            z-index: 2;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 48px 24px 72px;
+            transform: translateY(-4vh);
+        }
+        .nt-brand {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+            animation: fadeUp .32s var(--ease) both;
+            -webkit-user-select: none;
+            user-select: none;
+        }
+        .nt-brand img {
+            width: 52px;
+            height: 52px;
+            border-radius: 15px;
+            display: block;
+            -webkit-user-drag: none;
+        }
+        .nt-brand .wordmark {
+            font-size: 27px;
+            font-weight: 600;
+            letter-spacing: -.02em;
+            color: #F2F1F3;
+        }
+
+        .nt-search {
+            width: min(660px, 90vw);
+            margin-top: 42px;
+            height: 52px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 0 18px;
+            border-radius: 999px;
+            background: rgba(255, 255, 255, .085);
+            border: 1px solid rgba(255, 255, 255, .10);
+            transition: background .18s var(--ease), border-color .18s var(--ease);
+            animation: fadeUp .32s .03s var(--ease) both;
+        }
+        .nt-search:hover { background: rgba(255, 255, 255, .11); }
+        .nt-search:focus-within {
+            background: rgba(255, 255, 255, .12);
+            border-color: rgba(255, 255, 255, .24);
+        }
+        .nt { pointer-events: none; z-index: 8; }
+        .nt > * { pointer-events: auto; }
+        .engine-picker { position: relative; display: flex; align-items: center; flex-shrink: 0; }
+        .engine-btn {
+            height: 36px;
+            padding: 0 8px 0 7px;
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            border: 1px solid rgba(255, 255, 255, .10);
+            border-radius: 999px;
+            background: rgba(255, 255, 255, .075);
+            color: rgba(242, 241, 243, .82);
+            cursor: pointer;
+            transition: background .18s var(--ease), border-color .18s var(--ease), transform .16s var(--ease);
+        }
+        .engine-btn:hover { background: rgba(255, 255, 255, .13); border-color: rgba(255, 255, 255, .20); }
+        .engine-btn:active { transform: scale(.94); }
+        .engine-btn img { width: 20px; height: 20px; border-radius: 6px; display: block; pointer-events: none; }
+        .engine-chevron { width: 12px; height: 12px; opacity: .62; transition: transform .22s var(--ease); }
+        .engine-picker.open .engine-chevron { transform: rotate(180deg); }
+        .engine-menu {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 188px;
+            padding: 6px;
+            border-radius: 14px;
+            background: rgba(22, 24, 29, .90);
+            border: 1px solid rgba(235, 235, 240, .13);
+            backdrop-filter: blur(24px) saturate(150%);
+            box-shadow: 0 18px 46px rgba(0, 0, 0, .44);
+            z-index: 50;
+            opacity: 0;
+            visibility: hidden;
+            transform: translateY(-6px) scale(.96);
+            transform-origin: top left;
+            pointer-events: none;
+            transition: opacity .16s var(--ease), transform .19s var(--ease), visibility .16s;
+        }
+        .engine-menu.open { opacity: 1; visibility: visible; transform: none; pointer-events: auto; }
+        .engine-opt {
+            width: 100%;
+            display: flex;
+            align-items: center;
+            gap: 9px;
+            padding: 8px 9px;
+            border: none;
+            border-radius: 10px;
+            background: transparent;
+            color: #F2F1F3;
+            font-size: 13px;
+            font-weight: 500;
+            cursor: pointer;
+            text-align: left;
+            transition: background .14s var(--ease);
+        }
+        .engine-opt:hover { background: rgba(255, 255, 255, .09); }
+        .engine-opt img { width: 20px; height: 20px; border-radius: 6px; display: block; }
+        .engine-opt .engine-name { flex: 1; }
+        .engine-opt .engine-tick { width: 15px; height: 15px; color: #9DB1CC; opacity: 0; transform: scale(.7); transition: opacity .14s var(--ease), transform .18s var(--ease); }
+        .engine-opt.active .engine-tick { opacity: 1; transform: none; }
+        .search-submit {
+            width: 36px;
+            height: 36px;
+            margin-left: 2px;
+            border: 1px solid rgba(255, 255, 255, .10);
+            border-radius: 50%;
+            background: rgba(255, 255, 255, .08);
+            color: rgba(242, 241, 243, .86);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            flex-shrink: 0;
+            transition: background .18s var(--ease), border-color .18s var(--ease), transform .16s var(--ease);
+        }
+        .search-submit:hover { background: rgba(255, 255, 255, .15); border-color: rgba(255, 255, 255, .22); }
+        .search-submit:active { transform: scale(.92); }
+        .search-submit svg { width: 17px; height: 17px; }
+
+        .search-field {
+            position: relative;
+            flex: 1;
+            min-width: 0;
+            height: 100%;
+            display: flex;
+            align-items: center;
+            overflow: hidden;
+        }
+        .search-field input {
+            width: 100%;
+            height: 100%;
+            border: none;
+            background: transparent;
+            outline: none;
+            box-shadow: none;
+            border-radius: 0;
+            color: #F2F1F3;
+            font-size: 15px;
+            padding: 0;
+        }
+        .search-field input:focus { border: none; box-shadow: none; background: transparent; }
+        .search-field input::placeholder { color: rgba(235, 235, 240, .56); }
+        .search-mirror {
+            display: none;
+            position: absolute;
+            left: 0;
+            top: 0;
+            height: 100%;
+            align-items: center;
+            white-space: pre;
+            pointer-events: none;
+            font-size: 15px;
+            color: #F2F1F3;
+            will-change: transform;
+        }
+        .nt-search.typing-on input {
+            color: transparent;
+            caret-color: transparent;
+        }
+        .nt-search.typing-on input::placeholder { color: transparent; }
+        .nt-search.typing-on .search-mirror { display: flex; }
+        .nt-search.typing-on input::selection { background: rgba(255, 255, 255, .16); color: transparent; }
+        .search-mirror .tch { display: inline-block; white-space: pre; }
+        .search-mirror .tch.new { animation: charIn .17s cubic-bezier(.2, .8, .2, 1) both; display: inline-block; }
+        .nt-search[data-typing-style="wave"] .tch.new { animation: charWave .30s cubic-bezier(.25, .8, .3, 1) both; }
+        .nt-search[data-typing-style="pop"] .tch.new { animation: charPop .24s cubic-bezier(.2, 1.25, .4, 1) both; }
+        .nt-search[data-typing-style="typewriter"] .tch.new { animation: charType .20s steps(5, end) both; }
+        .nt-search[data-typing-style="glow"] .tch.new { animation: charGlow .34s ease-out both; }
+        @keyframes charWave {
+            0% { opacity: 0; transform: translateY(.48em) scale(.88); }
+            55% { opacity: 1; transform: translateY(-.20em) scale(1.06); }
+            100% { opacity: 1; transform: none; }
+        }
+        @keyframes charPop {
+            0% { opacity: 0; transform: scale(.35) translateY(.12em); }
+            62% { opacity: 1; transform: scale(1.24) translateY(-.05em); }
+            100% { opacity: 1; transform: scale(1); }
+        }
+        @keyframes charType {
+            from { opacity: 0; clip-path: inset(0 100% 0 0); }
+            to { opacity: 1; clip-path: inset(0 0 0 0); }
+        }
+        @keyframes charGlow {
+            0% { opacity: 0; filter: blur(4px); text-shadow: 0 0 .55em currentColor; }
+            55% { opacity: 1; filter: blur(0); text-shadow: 0 0 .35em currentColor; }
+            100% { opacity: 1; filter: blur(0); text-shadow: 0 0 0 transparent; }
+        }
+        .search-mirror .mirror-ph { color: rgba(235, 235, 240, .56); }
+        .search-mirror .tcaret {
+            display: inline-block;
+            width: 1.5px;
+            height: 21px;
+            margin: 0 -0.75px;
+            background: #E9E9EC;
+            border-radius: 1px;
+            animation: caretBlink 1.05s steps(1) infinite;
+        }
+        @keyframes charIn {
+            from { opacity: 0; transform: translateY(4px) scale(.94); }
+            to { opacity: 1; transform: none; }
+        }
+        @keyframes caretBlink { 0%, 55% { opacity: 1; } 56%, 100% { opacity: 0; } }
+
+        .nt-quick {
+            margin-top: 40px;
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 16px 12px;
+            max-width: 800px;
+        }
+        .quick {
+            width: 96px;
+            padding: 0;
+            border: none;
+            background: transparent;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 9px;
+            cursor: pointer;
+            color: inherit;
+            transition: transform .16s var(--ease);
+            animation: quickIn .3s var(--ease) both;
+            animation-delay: calc(.04s + var(--i, 0) * .022s);
+        }
+        .quick:hover { transform: translateY(-2px); }
+        .quick:active { transform: scale(.97); }
+        .quick:focus-visible { outline: none; }
+        .quick:focus-visible .qicon { box-shadow: 0 0 0 2px rgba(255, 255, 255, .34); }
+        .quick .qicon {
+            width: 58px;
+            height: 58px;
+            border-radius: 15px;
+            background: rgba(255, 255, 255, .095);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #E9E9EC;
+            font-size: 20px;
+            font-weight: 500;
+            transition: background .16s var(--ease);
+        }
+        .quick:hover .qicon { background: rgba(255, 255, 255, .15); }
+        .quick .qicon img {
+            width: 32px;
+            height: 32px;
+            object-fit: contain;
+            border-radius: 7px;
+            pointer-events: none;
+            -webkit-user-drag: none;
+        }
+        .quick .qtitle {
+            font-size: 12px;
+            color: rgba(242, 241, 243, .86);
+            max-width: 92px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            font-weight: 500;
+        }
+        @keyframes quickIn {
+            from { opacity: 0; transform: translateY(6px); }
+            to { opacity: 1; transform: none; }
+        }
+        @media (prefers-reduced-motion: reduce) {
+            .nt-brand, .nt-search, .quick, .private-badge { animation: none; }
+            .search-mirror .tch.new { animation: none; }
+        }
+    </style>
+</head>
+<body class="newtab-body">
+    <div class="wall" id="wall">
+        <div class="wall-img" id="wallImg" style="background-image:url('/assets/wallpapers/aurora.svg')"></div>
+        <canvas class="wall-live" id="wallLive" aria-hidden="true"></canvas>
+        <div class="wall-overlay" id="wallOverlay"></div>
+    </div>
+
+    <div class="private-badge" id="privateBadge" hidden>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
+        Приватное окно
+    </div>
+
+    <main class="nt">
+        <div class="nt-brand">
+            <img src="/assets/logo-64.png" alt="" width="52" height="52">
+            <span class="wordmark">DeepTiz Browser</span>
+        </div>
+        <form class="nt-search" id="searchForm" autocomplete="off">
+            <div class="engine-picker" id="enginePicker">
+                <button type="button" class="engine-btn" id="engineBtn" aria-haspopup="listbox" aria-expanded="false" title="Поисковая система">
+                    <img id="engineIcon" src="/assets/sites/google.png" alt="Google" draggable="false">
+                    <svg class="engine-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                </button>
+            </div>
+            <div class="search-field">
+                <input id="searchInput" type="text" placeholder="Поиск в Google или адрес" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Поиск или адрес">
+                <div class="search-mirror" id="searchMirror" aria-hidden="true"></div>
+            </div>
+            <button type="submit" class="search-submit" id="searchSubmit" title="Найти" aria-label="Найти">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4-4"/></svg>
+            </button>
+        </form>
+        <nav class="nt-quick" id="quickLinks" aria-label="Быстрые ссылки"></nav>
+    </main>
+    <div class="engine-menu" id="engineMenu" role="listbox" aria-hidden="true">
+            <button type="button" class="engine-opt" data-engine="google" role="option" aria-selected="true">
+                <img src="/assets/sites/google.png" alt="" draggable="false">
+                <span class="engine-name">Google</span>
+                <svg class="engine-tick" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 4.5 4.5L19 7"/></svg>
+            </button>
+            <button type="button" class="engine-opt" data-engine="yandex" role="option" aria-selected="false">
+                <img src="/assets/sites/yandex.png" alt="" draggable="false">
+                <span class="engine-name">Яндекс</span>
+                <svg class="engine-tick" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 4.5 4.5L19 7"/></svg>
+            </button>
+        </div>
+    <div class="widgets-layer" id="widgetsLayer" aria-label="Виджеты"></div>
+
+    <script>
+    (function () {
+        'use strict';
+        var $ = function (id) { return document.getElementById(id); };
+        var ENGINES = {
+            google: { label: 'Google', phrase: 'Поиск в Google или адрес' },
+            yandex: { label: 'Яндекс', phrase: 'Поиск в Яндексе или адрес' }
+        };
+        var WALLS = {
+            aurora: '/assets/wallpapers/aurora.svg',
+            mountains: '/assets/wallpapers/mountains.svg',
+            forest: '/assets/wallpapers/forest.svg',
+            ocean: '/assets/wallpapers/ocean.svg',
+            city: '/assets/wallpapers/city.svg',
+            sakura: '/assets/wallpapers/sakura.svg',
+            desert: '/assets/wallpapers/desert.svg',
+            meadow: '/assets/wallpapers/meadow.svg'
+        };
+        var SITE_ICONS = {
+            'google.com': '/assets/sites/google.png',
+            'yandex.ru': '/assets/sites/yandex.png',
+            'youtube.com': '/assets/sites/youtube.png',
+            'github.com': '/assets/sites/github.png',
+            'wikipedia.org': '/assets/sites/wikipedia.png',
+            'vk.com': '/assets/sites/vk.png'
+        };
+        var DEFAULT_LINKS = [
+            { title: 'Google', url: 'https://www.google.com/', icon: '/assets/sites/google.png' },
+            { title: 'Яндекс', url: 'https://yandex.ru/', icon: '/assets/sites/yandex.png' },
+            { title: 'YouTube', url: 'https://www.youtube.com/', icon: '/assets/sites/youtube.png' },
+            { title: 'GitHub', url: 'https://github.com/', icon: '/assets/sites/github.png' },
+            { title: 'Википедия', url: 'https://ru.wikipedia.org/', icon: '/assets/sites/wikipedia.png' },
+            { title: 'ВКонтакте', url: 'https://vk.com/', icon: '/assets/sites/vk.png' }
+        ];
+        var state = null;
+        var lastQuickKey = '';
+        var lastStateKey = '';
+        var customWall = { path: '', url: '' };
+        var liveMotionAllowed = true;
+        var typingOn = true;
+        var prevMirrorText = '';
+        var lastInputAt = 0;
+        var input = $('searchInput');
+        var mirror = $('searchMirror');
+        var form = $('searchForm');
+        var enginePicker = $('enginePicker');
+        var engineBtn = $('engineBtn');
+        var engineMenu = $('engineMenu');
+        var engineOptions = Array.prototype.slice.call(document.querySelectorAll('.engine-opt'));
+        var currentEngine = 'google';
+
+        function updateEngineUi(engineId) {
+            var id = ENGINES[engineId] ? engineId : 'google';
+            currentEngine = id;
+            var eng = ENGINES[id];
+            input.placeholder = (window.DT && DT.t) ? DT.t(eng.phrase) : eng.phrase;
+            var icon = $('engineIcon');
+            if (icon) {
+                icon.src = id === 'yandex' ? '/assets/sites/yandex.png' : '/assets/sites/google.png';
+                icon.alt = eng.label;
+            }
+            engineOptions.forEach(function (opt) {
+                var active = opt.dataset.engine === id;
+                opt.classList.toggle('active', active);
+                opt.setAttribute('aria-selected', active ? 'true' : 'false');
+            });
+        }
+
+        function positionEngineMenu() {
+            var r = engineBtn.getBoundingClientRect();
+            var mw = engineMenu.offsetWidth || 188;
+            var left = qBoundLeft(r.left - 2, mw);
+            engineMenu.style.left = Math.round(left) + 'px';
+            engineMenu.style.top = Math.round(r.bottom + 10) + 'px';
+        }
+        function qBoundLeft(x, mw) {
+            return Math.max(8, Math.min(x, (window.innerWidth || 1000) - mw - 8));
+        }
+        function setEngineMenu(open) {
+            if (open) positionEngineMenu();
+            enginePicker.classList.toggle('open', open);
+            engineMenu.classList.toggle('open', open);
+            engineBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+            engineMenu.setAttribute('aria-hidden', open ? 'false' : 'true');
+        }
+
+        engineBtn.addEventListener('click', function (e) {
+            e.preventDefault();
+            e.stopPropagation();
+            setEngineMenu(!enginePicker.classList.contains('open'));
+        });
+        engineMenu.addEventListener('click', function (e) {
+            var opt = e.target.closest ? e.target.closest('.engine-opt') : null;
+            if (!opt) return;
+            e.preventDefault();
+            e.stopPropagation();
+            var id = opt.dataset.engine;
+            updateEngineUi(id);
+            setEngineMenu(false);
+            if (window.deep) {
+                deep.setSetting('searchEngine', id).catch(function () {});
+            }
+            input.focus();
+        });
+        document.addEventListener('click', function (e) {
+            if (!enginePicker.contains(e.target) && !engineMenu.contains(e.target)) setEngineMenu(false);
+        });
+        window.addEventListener('resize', function () {
+            if (engineMenu.classList.contains('open')) positionEngineMenu();
+        });
+        document.addEventListener('keydown', function (e) {
+            if (e.key === 'Escape' && enginePicker.classList.contains('open')) {
+                e.preventDefault();
+                e.stopPropagation();
+                setEngineMenu(false);
+                input.focus();
+            }
+        });
+
+        function firstLetter(title, url) {
+            try {
+                var arr = Array.from(String(title || '').trim());
+                if (arr.length) return arr[0].toUpperCase();
+            } catch (e) {}
+            return DT.siteLetter(url);
+        }
+
+        function renderQuick(items, isDefault) {
+            var box = $('quickLinks');
+            var list = (items || []).slice(0, 8);
+            var key = JSON.stringify(list);
+            if (key === lastQuickKey) return;
+            lastQuickKey = key;
+            box.innerHTML = list.map(function (b, i) {
+                var title = (b.title && b.title.trim()) || DT.hostOf(b.url) || b.url || '';
+                var host = DT.hostOf(b.url).toLowerCase();
+                var icon = b.favicon || b.icon || SITE_ICONS[host] || '';
+                var inner = icon
+                    ? '<img src="' + DT.esc(icon) + '" alt="" draggable="false">'
+                    : DT.esc(firstLetter(title, b.url));
+                return '<button type="button" class="quick" style="--i:' + i + '"' + (isDefault ? '' : ' translate="no"') + ' data-url="' + DT.esc(b.url) + '" title="' + DT.esc(title) + ' · ' + DT.esc(b.url) + '">' +
+                    '<span class="qicon">' + inner + '</span>' +
+                    '<span class="qtitle">' + DT.esc(title) + '</span></button>';
+            }).join('');
+            box.querySelectorAll('.quick').forEach(function (el) {
+                el.addEventListener('click', function () {
+                    if (window.deep) deep.openUrlInNewTab(el.dataset.url, false);
+                });
+            });
+        }
+
+        function loadQuickLinks() {
+            if (!window.deep) { renderQuick(DEFAULT_LINKS, true); return; }
+            deep.getBookmarks().then(function (list) {
+                var items = (Array.isArray(list) ? list : []).filter(function (b) {
+                    return b && (b.type === undefined || b.type === 0) && b.url && !b.parentId;
+                });
+                renderQuick(items.length ? items : DEFAULT_LINKS, !items.length);
+            }).catch(function () { renderQuick(DEFAULT_LINKS, true); });
+        }
+
+        function applyWallpaper(s) {
+            var root = document.documentElement;
+            var dim = Math.max(0, Math.min(85, Number(s.newTabWallpaperDim)));
+            if (!isFinite(dim)) dim = 0;
+            var blur = Math.max(0, Math.min(24, Number(s.newTabWallpaperBlur)));
+            if (!isFinite(blur)) blur = 0;
+            root.style.setProperty('--wall-dim', (dim / 100).toFixed(2));
+            root.style.setProperty('--wall-blur', blur + 'px');
+
+            var w = s.newTabWallpaper || 'aurora';
+            var wallEl = $('wall');
+            var img = $('wallImg');
+            if (w === 'none') {
+                wallEl.classList.add('plain');
+                wallEl.classList.remove('live');
+                if (window.LiveWall) LiveWall.stop();
+                return;
+            }
+            wallEl.classList.remove('plain');
+            if (w.indexOf('live-') === 0 && window.LiveWall && LiveWall.names.indexOf(w.slice(5)) >= 0) {
+                wallEl.classList.add('live');
+                LiveWall.start(w.slice(5), liveMotionAllowed);
+                return;
+            }
+            wallEl.classList.remove('live');
+            if (window.LiveWall) LiveWall.stop();
+            if (w === 'custom') {
+                var path = s.customWallpaperPath || '';
+                if (path && window.deep) {
+                    if (customWall.path === path && customWall.url) {
+                        img.style.backgroundImage = 'url("' + customWall.url + '")';
+                        return;
+                    }
+                    deep.getWallpaperDataUrl().then(function (url) {
+                        if (!url) { img.style.backgroundImage = 'url("' + WALLS.aurora + '")'; return; }
+                        customWall = { path: path, url: url };
+                        img.style.backgroundImage = 'url("' + url + '")';
+                    }).catch(function () {
+                        img.style.backgroundImage = 'url("' + WALLS.aurora + '")';
+                    });
+                    return;
+                }
+                img.style.backgroundImage = 'url("' + WALLS.aurora + '")';
+                return;
+            }
+            img.style.backgroundImage = 'url("' + (WALLS[w] || WALLS.aurora) + '")';
+        }
+
+        /* ---------- Анимация набора букв в поиске ---------- */
+        function computeNewRange(oldS, newS) {
+            var p = 0;
+            var maxP = Math.min(oldS.length, newS.length);
+            while (p < maxP && oldS.charCodeAt(p) === newS.charCodeAt(p)) p++;
+            var s = 0;
+            while (s < oldS.length - p && s < newS.length - p
+                   && oldS.charCodeAt(oldS.length - 1 - s) === newS.charCodeAt(newS.length - 1 - s)) s++;
+            return { start: p, end: newS.length - s };
+        }
+
+        function syncMirror(animate) {
+            if (!typingOn) return;
+            var s = input.value;
+            var frag = document.createDocumentFragment();
+            if (!s) {
+                var ph = document.createElement('span');
+                ph.className = 'mirror-ph';
+                ph.textContent = input.placeholder;
+                frag.appendChild(ph);
+            } else {
+                var range = animate ? computeNewRange(prevMirrorText, s) : { start: -1, end: -1 };
+                for (var i = 0; i < s.length; i++) {
+                    var sp = document.createElement('span');
+                    sp.className = 'tch' + (i >= range.start && i < range.end ? ' new' : '');
+                    sp.textContent = s[i];
+                    frag.appendChild(sp);
+                }
+            }
+            if (s && document.activeElement === input && input.selectionStart === input.selectionEnd) {
+                var cp = input.selectionStart || 0;
+                var caret = document.createElement('span');
+                caret.className = 'tcaret';
+                var nodes = frag.childNodes;
+                if (cp < nodes.length) frag.insertBefore(caret, nodes[cp]);
+                else frag.appendChild(caret);
+            }
+            mirror.innerHTML = '';
+            mirror.appendChild(frag);
+            mirror.style.transform = 'translateX(' + (-(input.scrollLeft || 0)) + 'px)';
+            prevMirrorText = s;
+        }
+
+        function setTyping(on) {
+            typingOn = !!on;
+            form.classList.toggle('typing-on', typingOn);
+            if (typingOn) {
+                prevMirrorText = '';
+                syncMirror(false);
+            } else {
+                mirror.innerHTML = '';
+            }
+        }
+
+        input.addEventListener('input', function () {
+            lastInputAt = Date.now();
+            if (typingOn) syncMirror(true);
+        });
+        input.addEventListener('focus', function () { if (typingOn) syncMirror(false); });
+        input.addEventListener('blur', function () { if (typingOn) syncMirror(false); });
+        input.addEventListener('click', function () { if (typingOn) syncMirror(false); });
+        input.addEventListener('keyup', function (e) {
+            if (!typingOn) return;
+            if (e.key && (e.key.indexOf('Arrow') === 0 || e.key === 'Home' || e.key === 'End')) syncMirror(false);
+        });
+        document.addEventListener('selectionchange', function () {
+            if (!typingOn || document.activeElement !== input) return;
+            if (Date.now() - lastInputAt < 120) return;
+            syncMirror(false);
+        });
+
+        function applyState(st) {
+            if (!st || !st.settings || !st.ui) return;
+            state = st;
+            lastStateKey = JSON.stringify(st.settings) + '|' + JSON.stringify(st.ui);
+            var s = st.settings, ui = st.ui;
+            DT.applyTheme(ui.theme);
+            $('privateBadge').hidden = !ui.private;
+            liveMotionAllowed = !(ui.theme && ui.theme.animations === false) &&
+                !(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+            applyWallpaper(s);
+            if (window.LiveWall) LiveWall.setMotion(liveMotionAllowed);
+            if (window.DTWidgets) DTWidgets.configure(s, ui);
+
+            updateEngineUi(s.searchEngine);
+
+            setTyping(s.typingAnimation !== false && !(ui.theme && ui.theme.animations === false));
+            form.dataset.typingStyle = s.typingStyle || 'rise';
+        }
+
+        function refresh() {
+            if (!window.deep || document.hidden) return;
+            deep.getState().then(function (st) {
+                if (!st || !st.settings || !st.ui) return;
+                var key = JSON.stringify(st.settings) + '|' + JSON.stringify(st.ui);
+                if (key === lastStateKey) return;
+                applyState(st);
+                loadQuickLinks();
+            }).catch(function () {});
+        }
+
+        form.addEventListener('submit', function (e) {
+            e.preventDefault();
+            var v = input.value.trim();
+            if (!v || !window.deep) return;
+            deep.submitInput(v);
+        });
+
+        document.addEventListener('keydown', function (e) {
+            if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
+            if (e.key && e.key.length === 1) {
+                var active = document.activeElement;
+                if (active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA')) return;
+                input.focus();
+            }
+        });
+
+        document.addEventListener('visibilitychange', function () {
+            if (!document.hidden) refresh();
+        });
+
+        renderQuick(DEFAULT_LINKS, true);
+
+        DT.connect(function (deep) {
+            if (!deep) { renderQuick(DEFAULT_LINKS, true); return; }
+            deep.getState().then(function (st) {
+                applyState(st);
+                loadQuickLinks();
+                setTimeout(function () {
+                    if (document.activeElement !== input && !document.hidden) input.focus();
+                }, 60);
+            }).catch(console.error);
+            setInterval(refresh, 5000);
+        });
+    })();
+    </script>
+</body>
+</html>

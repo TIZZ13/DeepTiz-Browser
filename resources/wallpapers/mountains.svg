@@ -1,0 +1,153 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#122746"/>
+      <stop offset="0.34" stop-color="#2B5079"/>
+      <stop offset="0.62" stop-color="#6E92AF"/>
+      <stop offset="0.82" stop-color="#E0A58F"/>
+      <stop offset="1" stop-color="#F8CC9F"/>
+    </linearGradient>
+    <radialGradient id="sunGlow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#FFF1D2" stop-opacity="0.95"/>
+      <stop offset="0.3" stop-color="#FFD7A4" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#FFD7A4" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="farMt" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#8AA8C2"/>
+      <stop offset="1" stop-color="#5E7E9B"/>
+    </linearGradient>
+    <linearGradient id="mainMt" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#41678C"/>
+      <stop offset="1" stop-color="#1F3B5B"/>
+    </linearGradient>
+    <linearGradient id="litFace" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#E9B2A4"/>
+      <stop offset="0.55" stop-color="#7E9FBC"/>
+      <stop offset="1" stop-color="#3E6184"/>
+    </linearGradient>
+    <linearGradient id="snow" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#F4F9FD"/>
+      <stop offset="1" stop-color="#C3D9EA"/>
+    </linearGradient>
+    <linearGradient id="lake" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3A617F"/>
+      <stop offset="0.35" stop-color="#224660"/>
+      <stop offset="1" stop-color="#0B2234"/>
+    </linearGradient>
+    <linearGradient id="mist" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#F4D9CC" stop-opacity="0"/>
+      <stop offset="0.5" stop-color="#F4D9CC" stop-opacity="0.28"/>
+      <stop offset="1" stop-color="#F4D9CC" stop-opacity="0"/>
+    </linearGradient>
+    <g id="pine">
+      <rect x="-4" y="-10" width="8" height="46"/>
+      <path d="M0 -102 L-26 -48 L-14 -48 L-38 -6 L-22 -6 L-48 36 L48 36 L22 -6 L38 -6 L14 -48 L26 -48 Z"/>
+    </g>
+  </defs>
+
+  <rect width="1920" height="1080" fill="url(#sky)"/>
+  <g fill="#F4F7FF">
+    <circle cx="240" cy="120" r="2" opacity="0.55"/>
+    <circle cx="410" cy="70" r="1.6" opacity="0.4"/>
+    <circle cx="620" cy="150" r="1.8" opacity="0.45"/>
+    <circle cx="860" cy="80" r="2" opacity="0.4"/>
+    <circle cx="1120" cy="130" r="1.5" opacity="0.35"/>
+    <circle cx="1480" cy="90" r="2" opacity="0.35"/>
+    <circle cx="1700" cy="150" r="1.6" opacity="0.4"/>
+    <circle cx="1320" cy="54" r="1.4" opacity="0.3"/>
+  </g>
+
+  <circle cx="1390" cy="606" r="270" fill="url(#sunGlow)"/>
+  <circle cx="1390" cy="608" r="54" fill="#FFF0D3" opacity="0.85"/>
+
+  <g fill="#F6C8B4" opacity="0.3">
+    <ellipse cx="380" cy="430" rx="260" ry="15"/>
+    <ellipse cx="520" cy="452" rx="150" ry="10"/>
+    <ellipse cx="1530" cy="400" rx="280" ry="16"/>
+    <ellipse cx="1420" cy="426" rx="150" ry="9"/>
+  </g>
+
+  <!-- Дальний хребет -->
+  <path d="M0 650 L140 592 L270 628 L430 520 L590 612 L760 548 L940 628 L1130 512 L1310 618 L1490 546 L1670 630 L1810 588 L1920 632 L1920 820 L0 820 Z" fill="url(#farMt)" opacity="0.72"/>
+  <g fill="#EAF3FA" opacity="0.7">
+    <path d="M430 520 L478 556 L452 568 L424 550 L402 566 L392 552 Z"/>
+    <path d="M1130 512 L1178 548 L1150 562 L1126 542 L1098 560 L1088 544 Z"/>
+    <path d="M1490 546 L1528 574 L1502 590 L1480 568 L1458 584 L1450 568 Z"/>
+    <path d="M270 628 L300 602 L330 626 L312 620 L292 608 L276 618 Z"/>
+  </g>
+
+  <!-- Левая гора -->
+  <path d="M-60 820 L120 650 L292 428 L378 540 L462 512 L648 690 L790 820 Z" fill="#2D4D6C"/>
+  <path d="M292 428 L350 510 L322 556 L298 512 L272 548 L246 502 Z" fill="url(#snow)"/>
+  <path d="M350 510 L378 540 L462 512 L520 582 L430 562 L372 596 L330 548 Z" fill="#587E9F" opacity="0.75"/>
+  <path d="M292 428 L350 510 L372 596 L330 548 L306 590 L270 620 L238 650 L220 620 L246 502 Z" fill="#1B3553" opacity="0.62"/>
+
+  <!-- Главная вершина -->
+  <path d="M430 810 L700 505 L764 378 L842 232 L900 342 L978 330 L1080 478 L1320 700 L1450 810 Z" fill="url(#mainMt)"/>
+  <path d="M842 232 L900 342 L978 330 L1080 478 L1280 670 L1010 560 L918 430 L860 390 L816 330 Z" fill="url(#litFace)" opacity="0.86"/>
+  <path d="M842 232 L900 342 L978 330 L1080 478 L1020 450 L948 394 L896 384 L860 330 Z" fill="#EDB4A7" opacity="0.42"/>
+
+  <!-- Снежная шапка главной вершины -->
+  <path d="M782 316 L842 232 L884 306 L904 338 L878 398 L854 356 L822 398 L798 352 Z" fill="url(#snow)"/>
+  <path d="M842 232 L884 306 L904 338 L878 398 L862 372 L872 334 L846 286 L822 330 L808 300 Z" fill="#AFCDE2" opacity="0.75"/>
+  <path d="M782 316 L822 398 L800 426 L760 438 L740 408 L750 372 L770 366 Z" fill="#1C3856" opacity="0.65"/>
+  <path d="M904 338 L960 420 L1016 486 L958 474 L916 430 L896 396 L878 398 Z" fill="#9AB8D0" opacity="0.55"/>
+
+  <!-- Правая гора -->
+  <path d="M1080 820 L1300 560 L1450 424 L1588 606 L1786 508 L1960 650 L1960 820 Z" fill="#23425F"/>
+  <path d="M1450 424 L1502 500 L1474 542 L1448 504 L1420 544 L1402 500 Z" fill="url(#snow)"/>
+  <path d="M1450 424 L1588 606 L1786 508 L1830 552 L1700 646 L1600 588 L1500 540 Z" fill="url(#litFace)" opacity="0.72"/>
+  <path d="M1786 508 L1828 550 L1802 568 L1778 548 L1752 562 L1740 544 Z" fill="#EAF3FA" opacity="0.85"/>
+
+  <!-- Дымка в долине -->
+  <rect x="0" y="610" width="1920" height="220" fill="url(#mist)"/>
+
+  <!-- Лесной передний хребет -->
+  <path d="M0 790 C180 750 340 770 520 795 C720 822 900 780 1100 792 C1320 806 1540 770 1740 782 C1830 787 1890 798 1920 802 L1920 850 L0 850 Z" fill="#102C40"/>
+  <g fill="#0A2233">
+    <use href="#pine" transform="translate(60 800) scale(0.8)"/>
+    <use href="#pine" transform="translate(140 806) scale(0.55)"/>
+    <use href="#pine" transform="translate(216 800) scale(0.7)"/>
+    <use href="#pine" transform="translate(1780 798) scale(0.75)"/>
+    <use href="#pine" transform="translate(1850 802) scale(0.95)"/>
+    <use href="#pine" transform="translate(1710 800) scale(0.5)"/>
+  </g>
+
+  <!-- Озеро -->
+  <rect x="0" y="824" width="1920" height="256" fill="url(#lake)"/>
+  <g opacity="0.22" transform="translate(0 1648) scale(1 -1)">
+    <path d="M430 810 L700 505 L764 378 L842 232 L900 342 L978 330 L1080 478 L1320 700 L1450 810 Z" fill="#7CA0BE"/>
+    <path d="M-60 820 L120 650 L292 428 L378 540 L462 512 L648 690 L790 820 Z" fill="#527B9C"/>
+    <path d="M1080 820 L1300 560 L1450 424 L1588 606 L1786 508 L1960 650 L1960 820 Z" fill="#5C84A3"/>
+  </g>
+  <path d="M0 828 H1920" stroke="#F5D7C8" stroke-width="2" opacity="0.38"/>
+  <g fill="#FFE1C7" opacity="0.6">
+    <rect x="1356" y="858" width="68" height="5" rx="2.5" opacity="0.55"/>
+    <rect x="1332" y="884" width="116" height="5" rx="2.5" opacity="0.42"/>
+    <rect x="1306" y="920" width="168" height="6" rx="3" opacity="0.32"/>
+    <rect x="1340" y="966" width="100" height="6" rx="3" opacity="0.24"/>
+    <rect x="1364" y="1012" width="52" height="5" rx="2.5" opacity="0.18"/>
+  </g>
+  <g stroke="#B7D2E4" stroke-linecap="round" opacity="0.25">
+    <path d="M120 860 H640" stroke-width="3"/>
+    <path d="M760 900 H1280" stroke-width="3"/>
+    <path d="M150 950 H760" stroke-width="3"/>
+    <path d="M1020 1024 H1740" stroke-width="3"/>
+    <path d="M420 1000 H860" stroke-width="2.5"/>
+  </g>
+
+  <!-- Передние сосны -->
+  <g fill="#061927">
+    <use href="#pine" transform="translate(70 1090) scale(2.7)"/>
+    <use href="#pine" transform="translate(210 1120) scale(2.0)"/>
+    <use href="#pine" transform="translate(1840 1100) scale(2.8)"/>
+    <use href="#pine" transform="translate(1716 1130) scale(2.05)"/>
+    <use href="#pine" transform="translate(1906 1080) scale(1.6)"/>
+  </g>
+
+  <g fill="none" stroke="#17324A" stroke-width="3" stroke-linecap="round" opacity="0.75">
+    <path d="M930 330 q12 -10 24 0 q12 -10 24 0"/>
+    <path d="M1010 372 q10 -8 20 0 q10 -8 20 0"/>
+    <path d="M990 300 q8 -7 16 0 q8 -7 16 0"/>
+  </g>
+</svg>

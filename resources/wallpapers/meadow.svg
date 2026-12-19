@@ -1,0 +1,186 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3E88CF"/>
+      <stop offset="0.36" stop-color="#74B7E6"/>
+      <stop offset="0.68" stop-color="#B8DFF2"/>
+      <stop offset="1" stop-color="#EFF6E7"/>
+    </linearGradient>
+    <radialGradient id="sun" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#FFF9DD" stop-opacity="0.95"/>
+      <stop offset="0.4" stop-color="#FFF2B6" stop-opacity="0.4"/>
+      <stop offset="1" stop-color="#FFF2B6" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="farHills" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#8BB9BE"/>
+      <stop offset="1" stop-color="#6E9FA8"/>
+    </linearGradient>
+    <linearGradient id="hillFar" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#86C08E"/>
+      <stop offset="1" stop-color="#5C9E76"/>
+    </linearGradient>
+    <linearGradient id="hillMid" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#6EB072"/>
+      <stop offset="1" stop-color="#3F8A5D"/>
+    </linearGradient>
+    <linearGradient id="hillNear" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#4D9A5E"/>
+      <stop offset="1" stop-color="#236543"/>
+    </linearGradient>
+    <linearGradient id="path" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#E7D9A8" stop-opacity="0.75"/>
+      <stop offset="1" stop-color="#CBB77E" stop-opacity="0.85"/>
+    </linearGradient>
+    <linearGradient id="trunk" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#5B4534"/>
+      <stop offset="1" stop-color="#7A5D43"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="1920" height="1080" fill="url(#sky)"/>
+  <circle cx="430" cy="200" r="330" fill="url(#sun)"/>
+  <circle cx="430" cy="200" r="54" fill="#FFF4C4" opacity="0.92"/>
+
+  <!-- Облака -->
+  <g fill="#FFFFFF">
+    <g opacity="0.88" transform="translate(180 190)">
+      <ellipse cx="0" cy="34" rx="126" ry="34"/>
+      <ellipse cx="-46" cy="12" rx="62" ry="40"/>
+      <ellipse cx="22" cy="0" rx="76" ry="52"/>
+      <ellipse cx="88" cy="20" rx="56" ry="34"/>
+    </g>
+    <g opacity="0.8" transform="translate(760 132) scale(0.72)">
+      <ellipse cx="0" cy="34" rx="126" ry="34"/>
+      <ellipse cx="-46" cy="12" rx="62" ry="40"/>
+      <ellipse cx="22" cy="0" rx="76" ry="52"/>
+      <ellipse cx="88" cy="20" rx="56" ry="34"/>
+    </g>
+    <g opacity="0.85" transform="translate(1230 230) scale(0.95)">
+      <ellipse cx="0" cy="34" rx="126" ry="34"/>
+      <ellipse cx="-46" cy="12" rx="62" ry="40"/>
+      <ellipse cx="22" cy="0" rx="76" ry="52"/>
+      <ellipse cx="88" cy="20" rx="56" ry="34"/>
+    </g>
+    <g opacity="0.74" transform="translate(1640 154) scale(0.62)">
+      <ellipse cx="0" cy="34" rx="126" ry="34"/>
+      <ellipse cx="-46" cy="12" rx="62" ry="40"/>
+      <ellipse cx="22" cy="0" rx="76" ry="52"/>
+      <ellipse cx="88" cy="20" rx="56" ry="34"/>
+    </g>
+  </g>
+  <g fill="#CFE6F2" opacity="0.45">
+    <ellipse cx="185" cy="238" rx="96" ry="13"/>
+    <ellipse cx="765" cy="168" rx="70" ry="10"/>
+    <ellipse cx="1238" cy="272" rx="100" ry="13"/>
+  </g>
+
+  <!-- Птицы -->
+  <g fill="none" stroke="#30618B" stroke-width="3.4" stroke-linecap="round" opacity="0.62">
+    <path d="M980 236 q14 -12 28 0 q14 -12 28 0"/>
+    <path d="M1060 280 q10 -8 20 0 q10 -8 20 0"/>
+    <path d="M900 286 q9 -7 18 0 q9 -7 18 0"/>
+    <path d="M1480 330 q11 -9 22 0 q11 -9 22 0"/>
+  </g>
+
+  <!-- Дальние горы -->
+  <path d="M0 622 L150 566 L280 604 L450 512 L590 596 L740 540 L910 618 L1080 548 L1230 610 L1400 520 L1560 604 L1710 558 L1920 620 L1920 760 L0 760 Z" fill="url(#farHills)" opacity="0.58"/>
+  <g fill="#EAF4F7" opacity="0.7">
+    <path d="M450 512 L492 552 L466 566 L446 540 L420 562 L408 542 Z"/>
+    <path d="M1400 520 L1442 558 L1416 574 L1396 548 L1370 570 L1358 550 Z"/>
+    <path d="M740 540 L774 572 L750 586 L734 564 L712 580 L704 564 Z"/>
+  </g>
+
+  <!-- Холмы -->
+  <path d="M0 668 C220 612 430 624 650 660 C880 698 1120 630 1380 640 C1600 648 1780 684 1920 666 L1920 1080 L0 1080 Z" fill="url(#hillFar)"/>
+  <path d="M0 748 C240 690 480 716 720 746 C980 778 1220 706 1460 714 C1680 722 1820 754 1920 744 L1920 1080 L0 1080 Z" fill="url(#hillMid)"/>
+  <path d="M0 842 C260 784 560 810 840 842 C1120 874 1420 806 1680 818 C1800 824 1880 844 1920 840 L1920 1080 L0 1080 Z" fill="url(#hillNear)"/>
+
+  <!-- Тропинка -->
+  <path d="M900 792 C860 812 820 828 790 850 C720 900 620 984 470 1080 L760 1080 C790 1004 860 922 920 858 C958 818 950 802 930 790 Z" fill="url(#path)" opacity="0.7"/>
+
+  <!-- Дерево на холме -->
+  <g transform="translate(1392 682)">
+    <path d="M-12 78 C-8 38 -6 10 -4 -30 L14 -30 C16 8 18 40 22 78 Z" fill="url(#trunk)"/>
+    <path d="M2 0 C-24 -26 -50 -36 -72 -42" fill="none" stroke="#6A4F3B" stroke-width="7" stroke-linecap="round"/>
+    <path d="M8 -12 C30 -34 58 -40 78 -42" fill="none" stroke="#6A4F3B" stroke-width="6" stroke-linecap="round"/>
+    <circle cx="-42" cy="-88" r="54" fill="#3F8A5D"/>
+    <circle cx="26" cy="-94" r="62" fill="#469461"/>
+    <circle cx="-2" cy="-132" r="55" fill="#55A46D"/>
+    <circle cx="70" cy="-78" r="44" fill="#378258"/>
+    <circle cx="-86" cy="-64" r="40" fill="#378258"/>
+    <circle cx="14" cy="-74" r="42" fill="#4F9C67"/>
+    <path d="M-96 50 C-46 34 40 34 108 52 L124 78 L-116 78 Z" fill="#1E563B" opacity="0.28"/>
+  </g>
+
+  <!-- Кусты и дальние деревья -->
+  <g fill="#2F7650" opacity="0.85">
+    <circle cx="300" cy="770" r="34"/><circle cx="342" cy="782" r="26"/><circle cx="258" cy="786" r="24"/>
+    <circle cx="1640" cy="760" r="30"/><circle cx="1684" cy="774" r="24"/><circle cx="1604" cy="778" r="22"/>
+  </g>
+  <g fill="#245F43">
+    <circle cx="300" cy="778" r="24"/><circle cx="1640" cy="768" r="21"/>
+  </g>
+
+  <!-- Цветы на лугу -->
+  <g>
+    <g fill="#FFF8EE">
+      <circle cx="140" cy="880" r="7"/><circle cx="158" cy="890" r="5"/><circle cx="124" cy="896" r="5"/><circle cx="146" cy="906" r="4"/>
+      <circle cx="430" cy="920" r="7"/><circle cx="448" cy="934" r="5"/><circle cx="414" cy="938" r="4"/>
+      <circle cx="710" cy="892" r="6"/><circle cx="728" cy="900" r="4.5"/><circle cx="696" cy="904" r="4"/>
+      <circle cx="1010" cy="934" r="7"/><circle cx="1032" cy="946" r="5"/><circle cx="994" cy="950" r="4"/>
+      <circle cx="1290" cy="886" r="6"/><circle cx="1308" cy="896" r="4.5"/>
+      <circle cx="1570" cy="912" r="7"/><circle cx="1590" cy="926" r="5"/><circle cx="1554" cy="930" r="4"/>
+      <circle cx="1810" cy="878" r="6"/><circle cx="1828" cy="888" r="4.5"/>
+    </g>
+    <g fill="#FFD65E">
+      <circle cx="146" cy="886" r="3"/><circle cx="436" cy="926" r="3"/><circle cx="716" cy="898" r="2.6"/>
+      <circle cx="1016" cy="940" r="3"/><circle cx="1296" cy="892" r="2.6"/><circle cx="1576" cy="918" r="3"/><circle cx="1816" cy="884" r="2.6"/>
+    </g>
+    <g fill="#F5A6C4">
+      <circle cx="240" cy="982" r="6"/><circle cx="258" cy="992" r="4.5"/><circle cx="224" cy="996" r="4"/>
+      <circle cx="590" cy="952" r="6"/><circle cx="608" cy="966" r="4.5"/>
+      <circle cx="880" cy="988" r="6"/><circle cx="900" cy="996" r="4.5"/><circle cx="864" cy="1002" r="4"/>
+      <circle cx="1180" cy="968" r="6"/><circle cx="1198" cy="980" r="4.5"/>
+      <circle cx="1510" cy="1004" r="6"/><circle cx="1530" cy="1016" r="4.5"/>
+      <circle cx="1740" cy="960" r="6"/><circle cx="1758" cy="972" r="4.5"/>
+    </g>
+    <g fill="#C3A7F2">
+      <circle cx="330" cy="1044" r="6"/><circle cx="348" cy="1052" r="4.5"/>
+      <circle cx="760" cy="1026" r="6"/><circle cx="778" cy="1036" r="4.5"/>
+      <circle cx="1080" cy="1042" r="6"/><circle cx="1098" cy="1052" r="4.5"/>
+      <circle cx="1430" cy="1052" r="6"/><circle cx="1448" cy="1062" r="4.5"/>
+      <circle cx="1660" cy="1032" r="6"/><circle cx="1678" cy="1042" r="4.5"/>
+    </g>
+    <g fill="#FFFFFF">
+      <circle cx="520" cy="1028" r="5"/><circle cx="534" cy="1036" r="3.5"/>
+      <circle cx="990" cy="1004" r="5"/><circle cx="1006" cy="1012" r="3.5"/>
+      <circle cx="1360" cy="986" r="5"/><circle cx="1376" cy="996" r="3.5"/>
+      <circle cx="60" cy="1016" r="5"/><circle cx="76" cy="1024" r="3.5"/>
+      <circle cx="1866" cy="1010" r="5"/><circle cx="1882" cy="1020" r="3.5"/>
+    </g>
+    <g fill="#F6BE60">
+      <circle cx="590" cy="938" r="3"/><circle cx="880" cy="972" r="3"/><circle cx="1180" cy="952" r="3"/>
+      <circle cx="1510" cy="988" r="3"/><circle cx="1740" cy="946" r="3"/>
+    </g>
+  </g>
+
+  <!-- Трава на переднем плане -->
+  <g fill="none" stroke-linecap="round">
+    <g stroke="#2F7A4C" opacity="0.75">
+      <path d="M40 1080 C44 1034 54 1002 72 976" stroke-width="5"/>
+      <path d="M86 1080 C86 1046 96 1018 112 996" stroke-width="4"/>
+      <path d="M360 1080 C366 1042 380 1010 398 988" stroke-width="5"/>
+      <path d="M620 1080 C624 1048 634 1024 650 1006" stroke-width="4"/>
+      <path d="M1140 1080 C1146 1046 1158 1022 1174 1004" stroke-width="4"/>
+      <path d="M1480 1080 C1486 1042 1500 1012 1518 992" stroke-width="5"/>
+      <path d="M1840 1080 C1842 1048 1852 1022 1868 1000" stroke-width="4"/>
+    </g>
+    <g stroke="#59A565" opacity="0.7">
+      <path d="M64 1080 C62 1044 70 1014 84 992" stroke-width="4"/>
+      <path d="M420 1080 C424 1046 434 1022 448 1006" stroke-width="4"/>
+      <path d="M1260 1080 C1264 1048 1276 1024 1290 1008" stroke-width="4"/>
+      <path d="M1600 1080 C1602 1048 1614 1022 1628 1004" stroke-width="4"/>
+      <path d="M1900 1080 C1898 1044 1906 1020 1920 1000" stroke-width="4"/>
+    </g>
+  </g>
+</svg>

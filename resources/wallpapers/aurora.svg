@@ -1,0 +1,169 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1920" height="1080" viewBox="0 0 1920 1080" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#030713"/>
+      <stop offset="0.30" stop-color="#07182F"/>
+      <stop offset="0.58" stop-color="#0B2B42"/>
+      <stop offset="0.78" stop-color="#113A48"/>
+      <stop offset="1" stop-color="#0A1F30"/>
+    </linearGradient>
+    <radialGradient id="milky" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#B8CCFF" stop-opacity="0.20"/>
+      <stop offset="0.55" stop-color="#88A8E8" stop-opacity="0.09"/>
+      <stop offset="1" stop-color="#88A8E8" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="auroraGreen" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#78F0B4" stop-opacity="0.05"/>
+      <stop offset="0.25" stop-color="#63E6A8" stop-opacity="0.58"/>
+      <stop offset="0.65" stop-color="#2CC0A2" stop-opacity="0.34"/>
+      <stop offset="1" stop-color="#1B8E94" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="auroraTeal" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#59E0D0" stop-opacity="0.06"/>
+      <stop offset="0.35" stop-color="#3FD3C4" stop-opacity="0.46"/>
+      <stop offset="0.78" stop-color="#2B8FBE" stop-opacity="0.22"/>
+      <stop offset="1" stop-color="#244E9A" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="auroraViolet" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#C4A1FF" stop-opacity="0.04"/>
+      <stop offset="0.4" stop-color="#9B78EA" stop-opacity="0.4"/>
+      <stop offset="0.8" stop-color="#6C55C8" stop-opacity="0.16"/>
+      <stop offset="1" stop-color="#4A3A9E" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="mtDark" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0A1A2C"/>
+      <stop offset="1" stop-color="#040C17"/>
+    </linearGradient>
+    <linearGradient id="snowLit" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#D5E9F4"/>
+      <stop offset="1" stop-color="#7CB6B8"/>
+    </linearGradient>
+    <linearGradient id="lake" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#0B2338"/>
+      <stop offset="0.45" stop-color="#07182A"/>
+      <stop offset="1" stop-color="#030A14"/>
+    </linearGradient>
+    <linearGradient id="reflectG" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#4ED8AE" stop-opacity="0.34"/>
+      <stop offset="1" stop-color="#2C8C92" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="reflectV" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#8A6FE0" stop-opacity="0.22"/>
+      <stop offset="1" stop-color="#513EA0" stop-opacity="0"/>
+    </linearGradient>
+    <filter id="auroraSoft" x="-12%" y="-20%" width="124%" height="140%">
+      <feGaussianBlur stdDeviation="16"/>
+    </filter>
+    <filter id="auroraVeil" x="-20%" y="-15%" width="140%" height="130%">
+      <feGaussianBlur stdDeviation="7"/>
+    </filter>
+    <g id="pine">
+      <path d="M0 -110 L-27 -50 L-15 -50 L-40 -4 L-23 -4 L-50 38 L50 38 L23 -4 L40 -4 L15 -50 L27 -50 Z"/>
+    </g>
+  </defs>
+
+  <rect width="1920" height="1080" fill="url(#sky)"/>
+  <ellipse cx="860" cy="300" rx="820" ry="120" fill="url(#milky)" transform="rotate(-24 860 300)"/>
+
+  <!-- Звёзды -->
+  <g fill="#EEF4FF">
+    <circle cx="120" cy="86" r="1.8" opacity="0.8"/><circle cx="240" cy="154" r="1.2" opacity="0.55"/><circle cx="330" cy="62" r="2" opacity="0.75"/>
+    <circle cx="420" cy="190" r="1.4" opacity="0.5"/><circle cx="520" cy="110" r="1.2" opacity="0.6"/><circle cx="610" cy="48" r="1.6" opacity="0.7"/>
+    <circle cx="690" cy="142" r="1.1" opacity="0.45"/><circle cx="760" cy="88" r="1.8" opacity="0.78"/><circle cx="850" cy="188" r="1.3" opacity="0.52"/>
+    <circle cx="930" cy="64" r="1.5" opacity="0.68"/><circle cx="1020" cy="132" r="1.1" opacity="0.45"/><circle cx="1110" cy="52" r="1.7" opacity="0.72"/>
+    <circle cx="1190" cy="170" r="1.3" opacity="0.5"/><circle cx="1280" cy="96" r="1.2" opacity="0.55"/><circle cx="1370" cy="60" r="1.9" opacity="0.8"/>
+    <circle cx="1450" cy="146" r="1.2" opacity="0.5"/><circle cx="1530" cy="80" r="1.4" opacity="0.62"/><circle cx="1620" cy="190" r="1.1" opacity="0.4"/>
+    <circle cx="1710" cy="102" r="1.7" opacity="0.7"/><circle cx="1800" cy="42" r="1.3" opacity="0.55"/><circle cx="1870" cy="154" r="1.5" opacity="0.6"/>
+    <circle cx="88" cy="222" r="1.2" opacity="0.45"/><circle cx="290" cy="268" r="1.4" opacity="0.55"/><circle cx="478" cy="298" r="1" opacity="0.4"/>
+    <circle cx="668" cy="246" r="1.2" opacity="0.45"/><circle cx="884" cy="294" r="1" opacity="0.36"/><circle cx="1084" cy="250" r="1.1" opacity="0.4"/>
+    <circle cx="1310" cy="238" r="1.3" opacity="0.46"/><circle cx="1590" cy="282" r="1.1" opacity="0.4"/><circle cx="1782" cy="244" r="1.4" opacity="0.5"/>
+    <circle cx="552" cy="352" r="1" opacity="0.32"/><circle cx="1220" cy="318" r="1.2" opacity="0.38"/><circle cx="1430" cy="346" r="1" opacity="0.3"/>
+    <circle cx="1640" cy="330" r="1.1" opacity="0.32"/><circle cx="160" cy="340" r="1.1" opacity="0.35"/><circle cx="380" cy="392" r="1.2" opacity="0.34"/>
+  </g>
+  <g fill="#DCEBFF">
+    <circle cx="470" cy="96" r="3" opacity="0.85"/><circle cx="1140" cy="216" r="2.8" opacity="0.8"/>
+    <circle cx="1740" cy="210" r="2.6" opacity="0.75"/><circle cx="760" cy="230" r="2.4" opacity="0.7"/>
+    <circle cx="1340" cy="152" r="2.5" opacity="0.75"/><circle cx="210" cy="40" r="2.2" opacity="0.65"/>
+  </g>
+
+  <!-- Северное сияние: широкие полотна -->
+  <g filter="url(#auroraSoft)">
+    <path d="M-120 330 C160 200 370 280 590 190 C820 96 1040 250 1280 170 C1520 90 1730 190 2040 70 L2040 300 C1760 400 1540 300 1320 370 C1090 444 880 316 640 398 C400 480 190 386 -120 510 Z" fill="url(#auroraGreen)" opacity="0.62"/>
+    <path d="M-80 480 C160 380 360 450 580 396 C820 336 1020 464 1260 398 C1500 332 1740 430 2020 340 L2020 520 C1740 590 1520 500 1300 562 C1080 624 860 526 640 590 C420 654 200 574 -80 650 Z" fill="url(#auroraTeal)" opacity="0.44"/>
+    <path d="M380 120 C560 60 700 140 880 96 C1080 46 1250 140 1450 100 C1660 58 1830 130 2040 78 L2040 238 C1780 304 1590 222 1400 276 C1190 336 1020 250 840 306 C660 362 500 290 380 322 Z" fill="url(#auroraViolet)" opacity="0.44"/>
+  </g>
+
+  <!-- Световые столбы-занавеси -->
+  <g fill="url(#auroraGreen)" filter="url(#auroraVeil)">
+    <path d="M250 206 C236 300 280 388 258 486 L292 478 C310 380 268 292 286 198 Z" opacity="0.5"/>
+    <path d="M520 186 C504 290 548 372 524 464 L566 452 C588 356 544 276 560 176 Z" opacity="0.42"/>
+    <path d="M860 140 C844 246 902 342 872 448 L916 434 C944 332 884 236 902 132 Z" opacity="0.5"/>
+    <path d="M1160 178 C1142 282 1198 372 1168 478 L1212 464 C1238 358 1180 270 1198 168 Z" opacity="0.46"/>
+    <path d="M1470 140 C1452 246 1510 342 1480 446 L1526 432 C1554 330 1494 232 1512 132 Z" opacity="0.4"/>
+    <path d="M1740 140 C1722 250 1780 348 1750 454 L1796 440 C1824 336 1762 236 1780 134 Z" opacity="0.36"/>
+  </g>
+  <g fill="url(#auroraViolet)" filter="url(#auroraVeil)">
+    <path d="M660 120 C648 204 686 274 668 354 L700 344 C718 266 678 196 694 112 Z" opacity="0.42"/>
+    <path d="M1300 132 C1288 218 1326 292 1308 372 L1340 362 C1358 284 1318 210 1334 124 Z" opacity="0.36"/>
+    <path d="M1600 140 C1588 224 1626 298 1608 378 L1640 368 C1658 290 1618 216 1634 132 Z" opacity="0.32"/>
+  </g>
+  <g fill="url(#auroraTeal)" filter="url(#auroraVeil)">
+    <path d="M390 330 C378 412 414 482 396 560 L428 550 C446 474 406 402 422 322 Z" opacity="0.36"/>
+    <path d="M1010 332 C996 416 1036 488 1016 566 L1050 554 C1070 478 1028 404 1044 324 Z" opacity="0.38"/>
+    <path d="M1400 350 C1388 430 1424 498 1406 572 L1438 562 C1456 488 1418 420 1434 342 Z" opacity="0.3"/>
+  </g>
+
+  <!-- Горы -->
+  <path d="M0 760 L0 672 L170 624 L318 520 L402 594 L486 566 L640 678 L760 760 Z" fill="url(#mtDark)"/>
+  <path d="M318 520 L370 580 L344 616 L320 578 L298 606 L274 566 Z" fill="url(#snowLit)" opacity="0.9"/>
+  <path d="M318 520 L370 580 L344 616 L322 590 L318 552 Z" fill="#5FAEAE" opacity="0.5"/>
+
+  <path d="M520 760 L760 620 L930 442 L1010 540 L1086 512 L1230 628 L1400 760 Z" fill="url(#mtDark)"/>
+  <path d="M930 442 L986 512 L958 562 L932 518 L904 556 L878 508 Z" fill="url(#snowLit)"/>
+  <path d="M930 442 L986 512 L958 562 L940 532 L948 492 Z" fill="#69C3B2" opacity="0.55"/>
+  <path d="M986 512 L1086 512 L1230 628 L1080 596 L1000 548 Z" fill="#12324A" opacity="0.7"/>
+
+  <path d="M1180 760 L1400 600 L1560 462 L1660 566 L1750 536 L1920 668 L1920 760 Z" fill="url(#mtDark)"/>
+  <path d="M1560 462 L1618 534 L1588 576 L1560 534 L1532 570 L1506 522 Z" fill="url(#snowLit)" opacity="0.9"/>
+  <path d="M1560 462 L1618 534 L1588 576 L1570 548 L1574 500 Z" fill="#61B7B0" opacity="0.46"/>
+  <path d="M1750 536 L1798 578 L1772 604 L1750 578 L1724 594 L1712 570 Z" fill="url(#snowLit)" opacity="0.72"/>
+
+  <!-- Снежный берег и озеро -->
+  <path d="M0 760 C220 744 420 768 640 756 C860 744 1080 770 1320 756 C1540 744 1740 764 1920 750 L1920 812 L0 812 Z" fill="#08192B"/>
+  <path d="M0 760 C220 744 420 768 640 756 C860 744 1080 770 1320 756 C1540 744 1740 764 1920 750" fill="none" stroke="#A4D0D6" stroke-width="4" opacity="0.45"/>
+  <rect x="0" y="810" width="1920" height="270" fill="url(#lake)"/>
+
+  <!-- Отражения сияния в озере -->
+  <g opacity="0.7">
+    <path d="M120 838 C360 820 560 864 780 842 C980 822 1150 856 1370 836 C1550 820 1720 850 1880 838 L1880 920 C1680 950 1500 906 1300 938 C1080 972 880 922 660 950 C440 978 260 938 120 958 Z" fill="url(#reflectG)" opacity="0.5"/>
+    <path d="M-20 900 C240 880 460 926 700 908 C940 890 1180 928 1420 906 C1620 888 1790 912 1940 902 L1940 990 C1720 1014 1520 976 1300 1004 C1060 1034 840 992 620 1016 C400 1040 180 1006 -20 1028 Z" fill="url(#reflectV)" opacity="0.46"/>
+  </g>
+  <g stroke="#8FE3D2" stroke-linecap="round" opacity="0.2">
+    <path d="M260 868 H540" stroke-width="3"/>
+    <path d="M760 892 H1100" stroke-width="3"/>
+    <path d="M1320 876 H1600" stroke-width="3"/>
+    <path d="M420 936 H760" stroke-width="3"/>
+    <path d="M1100 958 H1500" stroke-width="3"/>
+    <path d="M220 992 H620" stroke-width="3"/>
+    <path d="M1380 1018 H1780" stroke-width="3"/>
+  </g>
+  <g fill="#D9F2FF">
+    <circle cx="360" cy="882" r="1.6" opacity="0.5"/><circle cx="720" cy="922" r="1.4" opacity="0.45"/>
+    <circle cx="1080" cy="872" r="1.6" opacity="0.45"/><circle cx="1480" cy="934" r="1.4" opacity="0.4"/>
+    <circle cx="1720" cy="972" r="1.5" opacity="0.4"/><circle cx="560" cy="1010" r="1.3" opacity="0.35"/>
+  </g>
+
+  <!-- Передние сосны -->
+  <g fill="#030D19">
+    <use xlink:href="#pine" transform="translate(70 1088) scale(2.7)"/>
+    <use xlink:href="#pine" transform="translate(205 1116) scale(1.95)"/>
+    <use xlink:href="#pine" transform="translate(335 1090) scale(1.5)"/>
+    <use xlink:href="#pine" transform="translate(1846 1092) scale(2.8)"/>
+    <use xlink:href="#pine" transform="translate(1712 1120) scale(2.0)"/>
+    <use xlink:href="#pine" transform="translate(1580 1096) scale(1.55)"/>
+  </g>
+  <g fill="#0A1D2A" opacity="0.8">
+    <use xlink:href="#pine" transform="translate(450 1096) scale(1.25)"/>
+    <use xlink:href="#pine" transform="translate(1460 1100) scale(1.35)"/>
+  </g>
+</svg>

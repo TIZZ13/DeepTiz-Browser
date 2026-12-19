@@ -1,0 +1,313 @@
+<!doctype html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Загрузки — DeepTiz</title>
+    <link rel="icon" href="/assets/logo-64.png">
+    <link rel="stylesheet" href="/assets/common.css">
+    <script>//__QWEBCHANNEL__</script>
+    <script src="/assets/common.js"></script>
+    <script>if (window.top !== window.self) { document.documentElement.innerHTML = ''; }</script>
+    <style>
+        .dl-toolbar { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; flex-wrap: wrap; }
+        .dl-dir { display: inline-flex; align-items: center; gap: 7px; font-size: 12px; color: var(--muted); min-width: 0; max-width: 100%; }
+        .dl-dir span.path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .dl-item { align-items: flex-start; padding: 13px 12px; }
+        .dl-item .fav svg { width: 18px; height: 18px; }
+        .dl-body { flex: 1; min-width: 0; }
+        .dl-top { display: flex; align-items: center; gap: 10px; }
+        .dl-name { flex: 1; min-width: 0; font-size: 13.5px; font-weight: 500; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .dl-state { flex-shrink: 0; font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+        .dl-meta { font-size: 12px; color: var(--muted); margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .dl-url { font-size: 11.5px; color: var(--faint); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .dl-progress { height: 5px; border-radius: 999px; background: rgba(255, 255, 255, .10); margin-top: 9px; overflow: hidden; }
+        .dl-progress > span { display: block; height: 100%; width: 0; border-radius: 999px; background: var(--accent); transition: width .3s var(--ease); }
+        .dl-item.completed .dl-progress > span { background: var(--success); }
+        .dl-item.failed .dl-progress > span { background: var(--danger); }
+        .dl-actions { display: flex; align-items: center; gap: 2px; flex-shrink: 0; padding-top: 1px; }
+        .dl-actions .btn.ghost:hover { background: rgba(255, 255, 255, .06); color: var(--text); }
+        .scan-badge { flex-shrink: 0; font-size: 11px; padding: 2px 7px; border-radius: 6px; background: rgba(255, 255, 255, .08); color: var(--muted); border: 1px solid var(--border); }
+        .scan-badge.good { color: var(--success); border-color: rgba(92, 135, 111, .35); }
+        .scan-badge.warn { color: var(--text); border-color: var(--borderStrong); }
+        .scan-badge.danger { color: var(--danger); border-color: rgba(166, 90, 90, .5); }
+        .dl-scan { font-size: 11.5px; color: var(--muted); margin-top: 3px; }
+        .dl-scan.danger { color: var(--danger); }
+        .dl-search { width: 240px; margin-left: auto; padding: 7px 11px; font-size: 12.5px; }
+        .dl-item .fav.file-badge { width: 36px; min-width: 36px; height: 36px; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 9px; font-weight: 700; letter-spacing: .03em; border: 1px solid transparent; }
+    </style>
+</head>
+<body>
+    <div class="page">
+        <header class="topbar">
+            <img src="/assets/logo-64.png" alt="" class="brand-logo" width="30" height="30">
+            <div class="brand-text">
+                <span class="brand-name">DeepTiz Browser</span>
+                <span class="brand-sub">Загрузки</span>
+            </div>
+            <div class="topbar-spacer"></div>
+            <button type="button" class="btn ghost small" id="newTabBtn">Новая вкладка</button>
+        </header>
+
+        <div class="page-head">
+            <div>
+                <h1>Загрузки</h1>
+                <p>Скачанные файлы и активные загрузки. Список загрузок хранится до закрытия браузера. Встроенная проверка файлов работает локально по эвристике: расширения, сигнатуры, макросы Office и активное содержимое PDF.</p>
+            </div>
+            <div class="page-actions">
+                <button type="button" class="btn" id="openFolderBtn">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+                    Открыть папку
+                </button>
+                <button type="button" class="btn ghost" id="clearFinishedBtn">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/></svg>
+                    Очистить завершённые
+                </button>
+            </div>
+        </div>
+
+        <div class="dl-toolbar">
+            <span class="pill" id="countPill">0 файлов</span>
+            <span class="pill" id="scanPill">Проверка файлов: вкл</span>
+            <div class="dl-dir" id="dirBox" hidden>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+                <span class="path" id="dirLabel"></span>
+            </div>
+            <input type="search" class="input dl-search" id="dlSearch" placeholder="Поиск по загрузкам…" spellcheck="false">
+        </div>
+
+        <div class="card card-pad" id="listCard">
+            <div class="list" id="list"></div>
+            <div class="empty" id="empty" hidden>
+                <div class="empty-icon">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M4 21h16"/></svg>
+                </div>
+                <strong>Загрузок пока нет</strong>
+                <span>Скачанные файлы появятся здесь. Прогресс, пауза и отмена доступны прямо на этой странице.</span>
+            </div>
+        </div>
+    </div>
+
+    <script>
+    (function () {
+        'use strict';
+        var $ = function (id) { return document.getElementById(id); };
+        var items = [];
+        var dir = '';
+        var query = '';
+        var lastKey = '__init__';
+        var pollTimer = null;
+
+        function plural(n, forms) {
+            var n10 = n % 10, n100 = n % 100;
+            if (n10 === 1 && n100 !== 11) return forms[0];
+            if (n10 >= 2 && n10 <= 4 && (n100 < 12 || n100 > 14)) return forms[1];
+            return forms[2];
+        }
+
+        function pretty(url) {
+            try {
+                var u = new URL(url);
+                var p = u.hostname.replace(/^www\./, '') + u.pathname + u.search;
+                if (p.length > 1 && p.charAt(p.length - 1) === '/') p = p.slice(0, -1);
+                return p;
+            } catch (e) { return url || ''; }
+        }
+
+        function badgeFor(name) {
+            var str = String(name || '');
+            var parts = str.split('.');
+            var ext = parts.length > 1 ? parts.pop().toLowerCase() : '';
+            if (ext.length > 6) ext = '';
+            if (ext === 'jpeg') ext = 'jpg';
+            var label = ext ? ext.slice(0, 4).toUpperCase() : 'FILE';
+            var groups = [
+                [['zip','rar','7z','tar','gz','bz2','xz','iso'], '#d8b47e', '190,150,90'],
+                [['png','jpg','webp','gif','svg','bmp','ico','avif'], '#8fc6a8', '95,165,125'],
+                [['mp4','mkv','mov','webm','avi','m4v','ts'], '#c7a4dc', '150,110,180'],
+                [['mp3','flac','wav','ogg','m4a','opus','aac'], '#9fb4e0', '110,135,190'],
+                [['pdf','doc','docx','xls','xlsx','ppt','pptx','txt','md','rtf','csv'], '#a9c1e8', '105,140,195'],
+                [['js','ts','py','rs','go','c','cpp','h','hpp','java','json','html','css','sh'], '#e0c08a', '190,155,95'],
+                [['exe','msi','bat','cmd','scr','ps1','vbs','msix','dll'], '#e0a0a0', '180,95,95']
+            ];
+            for (var i = 0; i < groups.length; i++) {
+                if (groups[i][0].indexOf(ext) >= 0) {
+                    var g = groups[i];
+                    return { label: label, fg: g[1], bg: 'rgba(' + g[2] + ',0.16)', border: 'rgba(' + g[2] + ',0.30)' };
+                }
+            }
+            return { label: label, fg: '#c9ced8', bg: 'rgba(160,170,185,0.14)', border: 'rgba(160,170,185,0.28)' };
+        }
+
+        function render() {
+            var list = $('list');
+            var empty = $('empty');
+            var allCount = items.length;
+            var active = items.filter(function (d) { return d.active; }).length;
+            var filtered = !query ? items : items.filter(function (d) {
+                return String(d.fileName || '').toLowerCase().indexOf(query) >= 0
+                    || String(d.url || '').toLowerCase().indexOf(query) >= 0
+                    || String(d.path || '').toLowerCase().indexOf(query) >= 0;
+            });
+            var n = filtered.length;
+            $('countPill').textContent = DT.t('{n} файлов').replace('{n}', DT.fmtNum(n)) +
+                (query && n !== allCount ? ' · ' + DT.t('{n} из {m}').replace('{n}', DT.fmtNum(n)).replace('{m}', DT.fmtNum(allCount)) : '') +
+                (active ? ' · ' + DT.t('{n} активны').replace('{n}', DT.fmtNum(active)) : '');
+            $('countPill').className = 'pill' + (active ? ' warn' : (allCount ? ' good' : ''));
+            $('clearFinishedBtn').disabled = !items.some(function (d) { return !d.active; });
+
+            if (dir) {
+                $('dirBox').hidden = false;
+                $('dirLabel').textContent = dir;
+                $('dirLabel').title = dir;
+            }
+
+            if (!n) {
+                if (allCount && query) {
+                    list.innerHTML = '<div class="empty"><strong>Ничего не найдено</strong><span>Попробуй изменить поисковый запрос.</span></div>';
+                    empty.hidden = true;
+                } else {
+                    list.innerHTML = '';
+                    empty.hidden = false;
+                }
+                return;
+            }
+            empty.hidden = true;
+
+            var ordered = filtered.slice().reverse();
+            list.innerHTML = ordered.map(function (d) {
+                var completed = d.state === 2 || d.stateText === 'Завершено';
+                var failed = d.state === 3 || d.state === 4;
+                var showProgress = d.active || completed || failed;
+                var cls = 'item dl-item' + (completed ? ' completed' : '') + (failed ? ' failed' : '');
+                var meta = DT.esc(d.stateText || '');
+                if (d.active && typeof d.percent === 'number') meta += ' · ' + d.percent + '%';
+                if (Number(d.total) > 0) {
+                    meta += ' · ' + DT.fmtBytes(d.received) + ' ' + DT.t('из') + ' ' + DT.fmtBytes(d.total);
+                } else if (Number(d.received) > 0) {
+                    meta += ' · ' + DT.fmtBytes(d.received);
+                }
+                if (d.reason) meta += ' · ' + DT.esc(d.reason);
+                var pct = completed ? 100 : (failed ? Number(d.percent || 0) : Number(d.percent || 0));
+
+                var actions = '';
+                if (d.canOpen) {
+                    actions += '<button type="button" class="btn icon small ghost" data-action="open" data-id="' + d.id + '" title="Открыть файл">' + DT.icon('external', 15) + '</button>';
+                }
+                if (d.canResume) {
+                    actions += '<button type="button" class="btn icon small ghost" data-action="resume" data-id="' + d.id + '" title="Продолжить загрузку">' + DT.icon('play', 15) + '</button>';
+                } else if (d.canPause && !d.paused) {
+                    actions += '<button type="button" class="btn icon small ghost" data-action="pause" data-id="' + d.id + '" title="Приостановить загрузку">' + DT.icon('pause', 15) + '</button>';
+                }
+                if (d.canCancel) {
+                    actions += '<button type="button" class="btn icon small ghost danger-hover" data-action="cancel" data-id="' + d.id + '" title="Отменить загрузку">' + DT.icon('x', 15) + '</button>';
+                }
+                if (!d.active) {
+                    actions += '<button type="button" class="btn icon small ghost danger-hover" data-action="remove" data-id="' + d.id + '" title="Убрать из списка">' + DT.icon('x', 15) + '</button>';
+                }
+
+                var scanBadge = '';
+                var scanDetail = '';
+                if (completed && d.scanLabel && d.scanState !== 'disabled') {
+                    var scanCls = d.scanState === 'dangerous' ? ' danger' : (d.scanState === 'clean' ? ' good' : (d.scanState === 'suspicious' ? ' warn' : ''));
+                    var scanTip = [d.scanLabel, d.scanSummary, d.scanDetails].filter(Boolean).join('\n');
+                    scanBadge = '<span class="scan-badge' + scanCls + '" title="' + DT.esc(scanTip) + '">' + DT.esc(d.scanLabel) + '</span>';
+                    if (d.scanSummary && d.scanState !== 'clean') {
+                        scanDetail = '<div class="dl-scan' + (d.scanState === 'dangerous' ? ' danger' : '') + '">' + DT.esc(d.scanSummary) + '</div>';
+                    }
+                }
+                return '<div class="' + cls + '">' +
+                    (function (b) {
+                        return '<div class="fav file-badge" style="color:' + b.fg + ';background:' + b.bg + ';border-color:' + b.border + '">' + DT.esc(b.label) + '</div>';
+                    })(badgeFor(d.fileName || '')) +
+                    '<div class="dl-body">' +
+                    '<div class="dl-top"><div class="dl-name" title="' + DT.esc(d.fileName) + '">' + DT.esc(d.fileName || 'Файл') + '</div>' +
+                    scanBadge +
+                    '<div class="dl-state">' + DT.esc(d.stateText || '') + '</div></div>' +
+                    '<div class="dl-meta">' + meta + '</div>' +
+                    scanDetail +
+                    '<div class="dl-url" title="' + DT.esc(d.url) + '">' + DT.esc(pretty(d.url)) + '</div>' +
+                    (showProgress ? '<div class="dl-progress"><span style="width:' + Math.max(0, Math.min(100, pct)) + '%"></span></div>' : '') +
+                    '</div>' +
+                    '<div class="dl-actions">' + actions + '</div>' +
+                    '</div>';
+            }).join('');
+        }
+
+        async function poll(force) {
+            if (!window.deep || document.hidden) return;
+            try {
+                var list = await deep.getDownloads();
+                items = Array.isArray(list) ? list : [];
+                var key = JSON.stringify(items);
+                if (force || key !== lastKey) {
+                    lastKey = key;
+                    render();
+                }
+            } catch (e) {}
+        }
+
+        async function loadMeta() {
+            if (!window.deep) return;
+            try {
+                var st = await deep.getState();
+                if (st && st.ui) {
+                    DT.applyTheme(st.ui.theme);
+                    dir = (st.ui.paths && st.ui.paths.downloads) || st.ui.downloadsDir || '';
+                    var scanOn = !!(st.settings && st.settings.safeBrowsing);
+                    $('scanPill').textContent = DT.t('Проверка файлов: ') + DT.t(scanOn ? 'вкл' : 'выкл');
+                    $('scanPill').className = 'pill' + (scanOn ? ' good' : '');
+                    lastKey = '__refresh__';
+                    render();
+                }
+            } catch (e) {}
+        }
+
+        $('list').addEventListener('click', async function (e) {
+            var btn = e.target.closest('[data-action]');
+            if (!btn || !window.deep) return;
+            var id = Number(btn.dataset.id);
+            var action = btn.dataset.action;
+            if (action === 'open') await deep.openDownload(id);
+            else if (action === 'pause') await deep.pauseDownload(id);
+            else if (action === 'resume') await deep.resumeDownload(id);
+            else if (action === 'cancel') await deep.cancelDownload(id);
+            else if (action === 'remove') await deep.removeDownload(id);
+            setTimeout(function () { poll(true); }, 250);
+        });
+
+        $('openFolderBtn').addEventListener('click', async function () {
+            if (window.deep) await deep.openDownloadsFolder();
+        });
+
+        $('clearFinishedBtn').addEventListener('click', async function () {
+            if (!window.deep) return;
+            await deep.clearFinishedDownloads();
+            DT.toast('Завершённые загрузки убраны из списка');
+            poll(true);
+        });
+
+        $('newTabBtn').addEventListener('click', function () {
+            if (window.deep) deep.openUrl('deeptiz://newtab');
+        });
+
+        $('dlSearch').addEventListener('input', function () {
+            query = this.value.trim().toLowerCase();
+            render();
+        });
+
+        document.addEventListener('visibilitychange', function () {
+            if (!document.hidden) { loadMeta(); poll(true); }
+        });
+
+        DT.connect(function (deep) {
+            if (!deep) return;
+            loadMeta();
+            poll(true);
+            if (!pollTimer) pollTimer = setInterval(function () { poll(false); }, 750);
+            setInterval(loadMeta, 6000);
+        });
+    })();
+    </script>
+</body>
+</html>
