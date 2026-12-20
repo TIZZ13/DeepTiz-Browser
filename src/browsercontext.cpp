@@ -212,7 +212,9 @@ void BrowserContext::applySettings()
     ws->setAttribute(QWebEngineSettings::Accelerated2dCanvasEnabled, true);
     ws->setAttribute(QWebEngineSettings::AllowRunningInsecureContent, false);
     ws->setAttribute(QWebEngineSettings::WebRTCPublicInterfacesOnly, true);
+#if QT_VERSION >= QT_VERSION_CHECK(6, 10, 0)
     ws->setAttribute(QWebEngineSettings::BackForwardCacheEnabled, false);
+#endif
     // Плавную прокрутку колесика делает BrowserView (покадровая подача дельты),
     // поэтому встроенный скролл-аниматор Chromium отключаем — иначе двойное
     // сглаживание ощущается как рывки на ~30 fps.

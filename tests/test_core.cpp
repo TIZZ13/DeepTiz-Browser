@@ -185,7 +185,9 @@ int main(int argc, char** argv)
     qputenv("HOME", home.path().toUtf8());
     qputenv("XDG_CONFIG_HOME", (home.path() + QStringLiteral("/.config")).toUtf8());
     qputenv("XDG_DATA_HOME", (home.path() + QStringLiteral("/.local/share")).toUtf8());
-    qputenv("QT_QPA_PLATFORM", qgetenv("QT_QPA_PLATFORM").isEmpty() ? "offscreen" : qgetenv("QT_QPA_PLATFORM"));
+    QByteArray platform = qgetenv("QT_QPA_PLATFORM");
+    if (platform.isEmpty()) platform = QByteArrayLiteral("offscreen");
+    qputenv("QT_QPA_PLATFORM", platform);
     QApplication app(argc, argv);
     QCoreApplication::setOrganizationName(QStringLiteral("DeepTizTests"));
     QCoreApplication::setApplicationName(QStringLiteral("DeepTizTests"));
