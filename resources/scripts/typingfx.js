@@ -34,9 +34,7 @@
             '.dt-type-mirror[data-style="pop"] .dt-tch.dt-new{display:inline-block!important;animation:dtPop .24s cubic-bezier(.2,1.25,.4,1) both!important;}',
             '.dt-type-mirror[data-style="typewriter"] .dt-tch.dt-new{display:inline-block!important;animation:dtType .20s steps(5,end) both!important;}',
             '.dt-type-mirror[data-style="glow"] .dt-tch.dt-new{display:inline-block!important;animation:dtGlow .34s ease-out both!important;}',
-            '.dt-ghost{position:fixed!important;pointer-events:none!important;z-index:2147483645!important;line-height:1!important;will-change:transform,opacity!important;animation:dtGhostFloat .34s cubic-bezier(.2,.75,.25,1) both!important;}',
-            '@keyframes dtGhostFloat{0%{opacity:0;transform:translateY(.42em) scale(.72)}35%{opacity:.95;transform:translateY(-.12em) scale(1.12)}100%{opacity:0;transform:translateY(-.95em) scale(.86)}}',
-            '@media (prefers-reduced-motion: reduce){.dt-type-mirror .dt-tch.dt-new,.dt-ghost{animation:none!important}}'
+            '@media (prefers-reduced-motion: reduce){.dt-type-mirror .dt-tch.dt-new{animation:none!important}}'
         ].join('');
         // Constructable Stylesheet не блокируется CSP style-src (Google, YouTube и др.),
         // в отличие от обычного <style>. Это важно для работы оверлея на сайтах.
@@ -518,46 +516,6 @@
     document.addEventListener('visibilitychange', function () {
         if (document.hidden) stopTrack();
         else if (activeEl) startTrack();
-    }, true);
-
-    /* --------------------- Contenteditable: floating glyph -------------------- */
-    var ghostTimer = null;
-    document.addEventListener('keydown', function (e) {
-        if (INTERNAL || !cfg.animate) return;
-        if (e.ctrlKey || e.metaKey || e.altKey) return;
-        var t = e.target;
-        if (!t || !t.isContentEditable) return;
-        var k = e.key;
-        if (!k || k.length !== 1) return;
-        if (e.keyCode === 229) return;
-        var style = cfg.style || 'rise';
-        setTimeout(function () {
-            try {
-                var sel = window.getSelection();
-                if (!sel || !sel.rangeCount) return;
-                var r = sel.getRangeAt(0).cloneRange();
-                r.collapse(false);
-                var rects = r.getClientRects();
-                var rect = rects.length ? rects[rects.length - 1] : r.getBoundingClientRect();
-                if (!rect || (!rect.width && !rect.height)) {
-                    var er = t.getBoundingClientRect();
-                    rect = { left: er.left + 12, top: er.top + 8, width: 0, height: 18 };
-                }
-                var cs = getComputedStyle(t);
-                var g = document.createElement('span');
-                g.className = 'dt-ghost';
-                g.textContent = k === ' ' ? '·' : k;
-                g.style.left = rect.left + 'px';
-                g.style.top = (rect.top - (parseFloat(cs.fontSize) || 14) * 0.15) + 'px';
-                g.style.fontFamily = cs.fontFamily;
-                g.style.fontSize = cs.fontSize;
-                g.style.fontWeight = cs.fontWeight;
-                g.style.color = cs.color;
-                g.style.opacity = '0.9';
-                (document.body || document.documentElement).appendChild(g);
-                setTimeout(function () { if (g.parentNode) g.parentNode.removeChild(g); }, 380);
-            } catch (err) {}
-        }, 0);
     }, true);
 
     window.__dtTypingSet = function (next) {
