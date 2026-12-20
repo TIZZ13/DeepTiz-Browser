@@ -5,6 +5,10 @@
 <h1 align="center">DeepTiz Browser</h1>
 
 <p align="center">
+  <a href="README.md"><b>English</b></a> · <a href="README.ru.md">Русский</a>
+</p>
+
+<p align="center">
   A calm, private, open-source web browser built on Chromium (Qt 6 WebEngine) —<br>
   matte liquid-glass interface, live wallpapers, desktop widgets, zero telemetry.
 </p>
