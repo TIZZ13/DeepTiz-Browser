@@ -282,16 +282,32 @@ void ExtensionsPanel::popupAt(QWidget* anchor)
 {
     m_anchor = anchor;
     refresh();
-    adjustSize();
-    const int h = qMin(sizeHint().height(), 520);
-    resize(width(), h);
+    QWidget* owner = anchor ? anchor->window() : nullptr;
     QPoint pos = anchor ? anchor->mapToGlobal(QPoint(anchor->width() / 2 - width() / 2, anchor->height() + 8))
                         : QCursor::pos();
-    if (QScreen* screen = QGuiApplication::screenAt(pos)) {
-        const QRect avail = screen->availableGeometry();
-        pos.setX(qBound(avail.left() + 6, pos.x(), avail.right() - width() - 6));
-        pos.setY(qBound(avail.top() + 6, pos.y(), avail.bottom() - height() - 6));
+    QScreen* screen = QGuiApplication::screenAt(pos);
+    if (!screen) screen = QGuiApplication::primaryScreen();
+    QRect avail = screen ? screen->availableGeometry() : QRect(0, 0, 1920, 1080);
+    if (owner && owner->isVisible()) {
+        const QRect ownerRect(owner->mapToGlobal(QPoint(0, 0)), owner->size());
+        const QRect allowed = ownerRect.adjusted(8, 8, -8, -8);
+        if (allowed.width() >= 240 && allowed.height() >= 140)
+            avail = avail.intersected(allowed);
     }
+    adjustSize();
+    const int maxHeight = qMax(160, qMin(520, avail.height()));
+    const int h = qMin(sizeHint().height(), maxHeight);
+    resize(width(), h);
+    if (anchor) {
+        const QPoint tl = anchor->mapToGlobal(QPoint(0, 0));
+        pos = QPoint(tl.x() + (anchor->width() - width()) / 2, tl.y() + anchor->height() + 8);
+        if (pos.y() + height() > avail.bottom() + 1)
+            pos.setY(tl.y() - height() - 8);
+    }
+    const int maxX = qMax(avail.left(), avail.right() - width() + 1);
+    const int maxY = qMax(avail.top(), avail.bottom() - height() + 1);
+    pos.setX(qBound(avail.left(), pos.x(), maxX));
+    pos.setY(qBound(avail.top(), pos.y(), maxY));
     move(pos);
     show();
     raise();
