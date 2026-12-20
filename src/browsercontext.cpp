@@ -18,6 +18,7 @@
 #include <QNetworkCookie>
 #include <QRandomGenerator>
 #include <QRegularExpression>
+#include <QHash>
 #include <QSet>
 #include <QTimer>
 #include <QSysInfo>
@@ -81,6 +82,52 @@ QString chromePlatformVersion()
     if (parts.size() >= 3) return parts.mid(0, 3).join(QLatin1Char('.'));
     return QStringLiteral("6.8.0");
 #endif
+}
+
+// QtWebEngine's built-in UA contains a generic reduced Chrome version such as
+// Chrome/140.0.0.0. Real Chrome reports the same reduced UA string, but its
+// high-entropy client hints (navigator.userAgentData / Sec-CH-UA-Full-Version)
+// contain a real non-zero build/patch version. Google sign-in rejects the
+// generic version with "This browser or app may not be secure".
+QString realisticChromeFullVersion(const QString& majorStr)
+{
+    bool ok = false;
+    const int major = majorStr.toInt(&ok);
+    if (!ok || major <= 0) return QStringLiteral("140.0.7339.264");
+    static const QHash<int, QString> known = {
+        { 120, QStringLiteral("120.0.6099.224") },
+        { 121, QStringLiteral("121.0.6167.185") },
+        { 122, QStringLiteral("122.0.6261.129") },
+        { 123, QStringLiteral("123.0.6312.122") },
+        { 124, QStringLiteral("124.0.6367.201") },
+        { 125, QStringLiteral("125.0.6422.142") },
+        { 126, QStringLiteral("126.0.6478.182") },
+        { 127, QStringLiteral("127.0.6533.120") },
+        { 128, QStringLiteral("128.0.6613.138") },
+        { 129, QStringLiteral("129.0.6668.100") },
+        { 130, QStringLiteral("130.0.6723.117") },
+        { 131, QStringLiteral("131.0.6778.205") },
+        { 132, QStringLiteral("132.0.6834.160") },
+        { 133, QStringLiteral("133.0.6943.142") },
+        { 134, QStringLiteral("134.0.6998.177") },
+        { 135, QStringLiteral("135.0.7049.115") },
+        { 136, QStringLiteral("136.0.7103.114") },
+        { 137, QStringLiteral("137.0.7151.120") },
+        { 138, QStringLiteral("138.0.7204.169") },
+        { 139, QStringLiteral("139.0.7258.155") },
+        { 140, QStringLiteral("140.0.7339.264") },
+        { 141, QStringLiteral("141.0.7390.123") },
+        { 142, QStringLiteral("142.0.7444.176") },
+        { 143, QStringLiteral("143.0.7499.170") },
+        { 144, QStringLiteral("144.0.7559.132") },
+        { 145, QStringLiteral("145.0.7632.116") },
+        { 146, QStringLiteral("146.0.7680.154") }
+    };
+    const auto it = known.constFind(major);
+    if (it != known.constEnd()) return it.value();
+    const int build = 6000 + (major % 100) * 11;
+    const int patch = 100 + (major % 70);
+    return QStringLiteral("%1.0.%2.%3").arg(major).arg(build).arg(patch);
 }
 
 QString cookieKey(const QNetworkCookie& c)
@@ -232,10 +279,17 @@ void BrowserContext::applyUserAgent()
     const QString major = !fullMatch.isEmpty() ? fullMatch.section(QLatin1Char('.'), 0, 0)
                                                : QStringLiteral("140");
     m_chromeMajor = major;
-    if (!fullMatch.isEmpty()) m_chromeFull = fullMatch;
-    else if (major == QLatin1String("140")) m_chromeFull = QStringLiteral("140.0.7339.264");
-    else if (major == QLatin1String("154") || major == QLatin1String("155")) m_chromeFull = major + QStringLiteral(".0.7934.0");
-    else m_chromeFull = major + QStringLiteral(".0.0.0");
+    bool hasNonZeroBuild = false;
+    if (!fullMatch.isEmpty()) {
+        const QStringList segs = fullMatch.split(QLatin1Char('.'));
+        for (int i = 1; i < segs.size(); ++i) {
+            if (segs.at(i).toInt() != 0) { hasNonZeroBuild = true; break; }
+        }
+    }
+    // QtWebEngine ships a reduced UA (Chrome/140.0.0.0). Keep the reduced UA
+    // string (real Chrome uses it too) but expose a realistic full version in
+    // high-entropy client hints so Google sign-in does not flag the browser.
+    m_chromeFull = hasNonZeroBuild ? fullMatch : realisticChromeFullVersion(major);
     if (m_interceptor) m_interceptor->setChromeInfo(m_chromeMajor.toLatin1(), m_chromeFull.toLatin1());
 }
 
