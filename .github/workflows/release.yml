@@ -45,7 +45,7 @@ jobs:
         run: |
           chmod +x packaging/linux/package.sh
           BUILD_DIR=build DIST_DIR=dist ./packaging/linux/package.sh
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: release-linux
           path: |
@@ -84,7 +84,7 @@ jobs:
         run: |
           chmod +x packaging/linux/appimage.sh
           BUILD_DIR=build DIST_DIR=dist ./packaging/linux/appimage.sh
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: release-appimage
           path: dist/DeepTiz-Browser-*.AppImage
@@ -111,7 +111,7 @@ jobs:
             flatpak-repo "dist/DeepTiz-Browser-${VERSION}-linux-x64.flatpak" \
             io.github.tizz13.DeepTizBrowser stable
           ls -lh dist
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: release-flatpak
           path: dist/DeepTiz-Browser-*.flatpak
@@ -184,7 +184,7 @@ jobs:
           $installers = @(Get-ChildItem dist -Filter '*setup.exe' | ForEach-Object { $_.FullName })
           & packaging/windows/sign.ps1 -Files $installers
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: release-windows
           path: |
