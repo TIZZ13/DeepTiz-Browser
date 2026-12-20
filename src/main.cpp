@@ -2,11 +2,17 @@
 #include "settings.h"
 #include "fonts.h"
 #include "localproxy.h"
+#include "util.h"
 
 #include <QApplication>
 #include <QFont>
 #include <QFontDatabase>
 #include <QIcon>
+#include <QDir>
+#include <QFile>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QWebEngineUrlScheme>
 #if !defined(Q_OS_WIN)
 #  include <sys/stat.h>
@@ -14,6 +20,34 @@
 #  include <qt_windows.h>
 #  include <shobjidl.h>
 #endif
+
+static bool hasInstalledProxyExtension()
+{
+    const QString root = dt::dataDir() + QStringLiteral("/extensions");
+    QFile stateFile(root + QStringLiteral("/state.json"));
+    if (!stateFile.open(QIODevice::ReadOnly)) return false;
+    QJsonParseError err{};
+    const QJsonDocument stateDoc = QJsonDocument::fromJson(stateFile.readAll(), &err);
+    if (err.error != QJsonParseError::NoError || !stateDoc.isObject()) return false;
+    const QJsonObject exts = stateDoc.object().value(QStringLiteral("extensions")).toObject();
+    for (auto it = exts.constBegin(); it != exts.constEnd(); ++it) {
+        const QString id = it.key();
+        if (id.isEmpty() || id.contains(QLatin1Char('/')) || id.contains(QLatin1String(".."))) continue;
+        QFile manifestFile(root + QLatin1Char('/') + id + QStringLiteral("/manifest.json"));
+        if (!manifestFile.open(QIODevice::ReadOnly)) continue;
+        QJsonParseError merr{};
+        const QJsonDocument mdoc = QJsonDocument::fromJson(manifestFile.readAll(), &merr);
+        if (merr.error != QJsonParseError::NoError || !mdoc.isObject()) continue;
+        const QJsonObject mobj = mdoc.object();
+        for (const QString& key : { QStringLiteral("permissions"), QStringLiteral("optional_permissions") }) {
+            const QJsonArray arr = mobj.value(key).toArray();
+            for (const QJsonValue& v : arr) {
+                if (v.toString() == QLatin1String("proxy")) return true;
+            }
+        }
+    }
+    return false;
+}
 
 static void prepareBootFlags()
 {
@@ -30,8 +64,16 @@ int main(int argc, char** argv)
 #if !defined(Q_OS_WIN)
     ::umask(0077);
 #endif
-    LocalProxy::reservePort();
-    Settings::setInternalProxyPort(LocalProxy::reservedPort());
+    // Only spin up the loopback proxy when an installed extension can actually
+    // use chrome.proxy. For normal browsing Chromium talks to the network
+    // directly — relaying every connection through a Qt-local proxy made page
+    // and tab loads noticeably slower (especially on Windows).
+    if (hasInstalledProxyExtension()) {
+        LocalProxy::reservePort();
+        Settings::setInternalProxyPort(LocalProxy::reservedPort());
+    } else {
+        Settings::setInternalProxyPort(0);
+    }
     prepareBootFlags();
 
     // Internal pages: deeptiz://newtab, deeptiz://settings, ...
@@ -48,7 +90,7 @@ int main(int argc, char** argv)
 #ifdef DEEPTIZ_VERSION
     QCoreApplication::setApplicationVersion(QStringLiteral(DEEPTIZ_VERSION));
 #else
-    QCoreApplication::setApplicationVersion(QStringLiteral("1.1.5"));
+    QCoreApplication::setApplicationVersion(QStringLiteral("1.1.6"));
 #endif
 #if defined(Q_OS_WIN)
     SetCurrentProcessExplicitAppUserModelID(L"DeepTiz.Browser.1");

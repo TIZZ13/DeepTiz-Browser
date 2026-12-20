@@ -89,6 +89,21 @@ QString chromePlatformVersion()
 // high-entropy client hints (navigator.userAgentData / Sec-CH-UA-Full-Version)
 // contain a real non-zero build/patch version. Google sign-in rejects the
 // generic version with "This browser or app may not be secure".
+QString normalizeModernChromeUa(const QString& ua)
+{
+    // Qt 6.8.3 WebEngine reports Chromium 122, which Google sign-in rejects as
+    // an outdated/unsupported browser ("This browser or app may not be secure").
+    // Keep the real platform string but present a modern reduced Chrome version.
+    static const QRegularExpression re(QStringLiteral("Chrome/([0-9]+(?:\\.[0-9]+)*)"));
+    const QRegularExpressionMatch m = re.match(ua);
+    if (!m.hasMatch()) return ua;
+    const int major = m.captured(1).section(QLatin1Char('.'), 0, 0).toInt();
+    if (major <= 0 || major >= 140) return ua;
+    QString out = ua;
+    out.replace(m.capturedStart(0), m.capturedLength(0), QStringLiteral("Chrome/140.0.0.0"));
+    return out;
+}
+
 QString realisticChromeFullVersion(const QString& majorStr)
 {
     bool ok = false;
@@ -188,7 +203,7 @@ BrowserContext::BrowserContext(AppCore* core, bool privateMode, QObject* parent)
 
     QString ua = m_profile->httpUserAgent();
     ua.remove(QRegularExpression(QStringLiteral("\\s*QtWebEngine/[^\\s]+")));
-    m_cleanDefaultUa = ua.simplified();
+    m_cleanDefaultUa = normalizeModernChromeUa(ua.simplified());
     if (m_cleanDefaultUa.isEmpty())
         m_cleanDefaultUa = dt::defaultChromeUa(QStringLiteral("140.0.0.0"));
     m_chromeMajor = QStringLiteral("140");
@@ -269,7 +284,7 @@ void BrowserContext::applyUserAgent()
 {
     if (!m_profile) return;
     QString custom = m_core ? m_core->settings()->str(QStringLiteral("customUserAgent")).trimmed() : QString();
-    const QString activeUa = custom.isEmpty() ? m_cleanDefaultUa : custom;
+    const QString activeUa = normalizeModernChromeUa(custom.isEmpty() ? m_cleanDefaultUa : custom);
     m_profile->setHttpUserAgent(activeUa);
 
     // Client hints and JS userAgentData follow the effective Chrome version.
@@ -591,7 +606,7 @@ void BrowserContext::refreshFromSettings()
     if (!m_profile) return;
     Settings* s = m_core->settings();
     const QString custom = s->str(QStringLiteral("customUserAgent")).trimmed();
-    const QString activeUa = custom.isEmpty() ? m_cleanDefaultUa : custom;
+    const QString activeUa = normalizeModernChromeUa(custom.isEmpty() ? m_cleanDefaultUa : custom);
     const bool uaChanged = activeUa != m_profile->httpUserAgent();
     if (uaChanged) applyUserAgent();
 

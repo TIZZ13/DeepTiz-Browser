@@ -23,6 +23,11 @@
     <category>WebBrowser</category>
   </categories>
   <releases>
+    <release version="1.1.6" date="2026-12-20">
+      <description>
+        <p>Windows 11 fixes: Chromium is no longer relayed through the local proxy unless an installed extension declares proxy permission, startup no longer blocks on cookie loading, and Google/YouTube sign-in on Qt 6.8.3 (Chromium 122) now presents a modern reduced Chrome 140 UA with realistic high-entropy full version so Google accepts sign-in.</p>
+      </description>
+    </release>
     <release version="1.1.5" date="2026-12-20">
       <description>
         <p>Consolidated update containing all 1.1.4 fixes (Windows updater accepting unsigned official installers after SHA256SUMS check, Google/YouTube sign-in client hints, Google AI Mode/Gemini typing input fixes), published as a newer version so users already on 1.1.4 receive it automatically via Check for updates.</p>

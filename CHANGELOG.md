@@ -2,6 +2,12 @@
 
 All notable changes to DeepTiz Browser are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.1.6] — 2026-12-20
+
+### Fixed
+- Windows 11 performance: the built-in local loopback proxy is now enabled only when an installed extension manifest declares the `proxy` permission (e.g. Browsec VPN); normal browsing uses Chromium's direct network stack without relaying every connection through the Qt-local proxy. Removed the blocking up-to-450 ms cookie-load wait before opening windows, speeding up browser launch.
+- Windows Google/YouTube sign-in: Qt 6.8.3 WebEngine uses Chromium 122, which Google rejects with "This browser or app may not be secure" even with realistic client hints. Effective Chrome versions below 140 are now normalized to a modern reduced `Chrome/140.0.0.0` UA with full version `140.0.7339.264` in high-entropy client hints/userAgentData; verified against the Google sign-in flow with a Windows/Chromium-122 UA.
+
 ## [1.1.5] — 2026-12-20
 
 ### Changed
@@ -91,6 +97,7 @@ First public release for Linux and Windows 10/11.
 - Extensions, cross-device sync, reader mode, and a password manager are planned for future releases.
 - Some locale translations beyond major terms may benefit from native-speaker review.
 
+[1.1.6]: https://github.com/TIZZ13/DeepTiz-Browser/releases/tag/v1.1.6
 [1.1.5]: https://github.com/TIZZ13/DeepTiz-Browser/releases/tag/v1.1.5
 [1.1.4]: https://github.com/TIZZ13/DeepTiz-Browser/releases/tag/v1.1.4
 [1.1.3]: https://github.com/TIZZ13/DeepTiz-Browser/releases/tag/v1.1.3

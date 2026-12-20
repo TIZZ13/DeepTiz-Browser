@@ -77,7 +77,7 @@ AppCore::AppCore(QObject* parent)
     m_downloads = new DownloadManager(m_settings, this);
     m_filterUpdater = new FilterUpdater(m_adBlocker, m_settings, this);
     m_restoreUrls = m_settings->list(QStringLiteral("sessionUrls"));
-    LocalProxy::instance().start();
+    if (LocalProxy::reservedPort() != 0) LocalProxy::instance().start();
     applyProxy();
     m_extensions = new ExtensionManager(this);
     m_context = new BrowserContext(this, false, this);
@@ -322,22 +322,9 @@ void AppCore::start(const QStringList& args)
     if (m_runtime) m_runtime->initialize();
     if (m_updates) m_updates->start();
 
-    // Загружаем существующие cookies в известный список до открытия окон,
-    // чтобы работала точечная чистка при CookieMismatch/капче.
-    if (m_context) {
-        m_context->loadKnownCookies();
-        QElapsedTimer waiter;
-        waiter.start();
-        int lastCount = -1;
-        int stable = 0;
-        while (waiter.elapsed() < 450 && stable < 8) {
-            QCoreApplication::processEvents(QEventLoop::AllEvents, 15);
-            QThread::msleep(5);
-            const int n = m_context->knownCookieCount();
-            if (n == lastCount) ++stable;
-            else { lastCount = n; stable = 0; }
-        }
-    }
+    // Load existing cookies asynchronously; cookieAdded fills knownCookies while
+    // the window opens, so startup does not block for up to 450 ms.
+    if (m_context) m_context->loadKnownCookies();
 
     // Cookies NEVER ship with the browser and are never shared between users.
     // A fresh profile starts completely clean; Google/Yandex issue their own
