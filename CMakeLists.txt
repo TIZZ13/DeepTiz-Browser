@@ -57,6 +57,8 @@ set(SOURCES
     src/util.cpp
     src/widgets.cpp
     src/extensionmanager.cpp
+    src/extensionspanel.cpp
+    src/extensionpopup.cpp
     src/updatemanager.cpp
     src/third_party/miniz/miniz.c
     src/third_party/miniz/miniz_tdef.c
@@ -92,6 +94,8 @@ set(HEADERS
     src/util.h
     src/widgets.h
     src/extensionmanager.h
+    src/extensionspanel.h
+    src/extensionpopup.h
     src/updatemanager.h
 )
 

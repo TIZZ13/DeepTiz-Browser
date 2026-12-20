@@ -1,4 +1,6 @@
 #pragma once
+#include <QPair>
+#include <QIcon>
 
 #include "stores.h"
 #include "theme.h"
@@ -95,6 +97,8 @@ public:
     void setAddressSuggestions(const QStringList& items) { if (m_address) m_address->setSuggestions(items); }
     AddressBar* addressBar() const { return m_address; }
     QWidget* downloadsButton() const { return m_downloads; }
+    QWidget* extensionsButton() const { return m_extensions; }
+    void setPinnedExtensions(const QList<QPair<QString, QIcon>>& pinned);
     void setDownloadsProgress(int activeCount, qreal progress);
 
 signals:
@@ -107,6 +111,8 @@ signals:
     void bookmarkClicked();
     void siteClicked();
     void downloadsRequested();
+    void extensionsRequested();
+    void extensionActionRequested(const QString& id);
 
 protected:
     void paintEvent(QPaintEvent* event) override;
@@ -121,6 +127,10 @@ private:
     IconButton* m_reload = nullptr;
     IconButton* m_home = nullptr;
     IconButton* m_downloads = nullptr;
+    IconButton* m_extensions = nullptr;
+    QWidget* m_pinnedBox = nullptr;
+    QHBoxLayout* m_pinnedLayout = nullptr;
+    QList<IconButton*> m_pinnedButtons;
     bool m_loading = false;
     int m_progress = 0;
     bool m_compact = false;

@@ -61,8 +61,15 @@ IconButton::IconButton(const QString& iconName, const QColor& normal, const QCol
 
 void IconButton::setIconName(const QString& name)
 {
-    if (m_icon == name) return;
     m_icon = name;
+    m_hasCustomPixmap = false;
+    update();
+}
+
+void IconButton::setIconPixmap(const QPixmap& pm)
+{
+    m_customPixmap = pm;
+    m_hasCustomPixmap = !pm.isNull();
     update();
 }
 
@@ -149,7 +156,15 @@ void IconButton::paintEvent(QPaintEvent* event)
     } else {
         iconColor = m_normal;
     }
-    const QPixmap pm = Icons::pixmap(m_icon, m_iconSize, iconColor);
+    QPixmap pm = m_hasCustomPixmap ? m_customPixmap : Icons::pixmap(m_icon, m_iconSize, iconColor);
+    if (m_hasCustomPixmap && !pm.isNull()) {
+        QSize sz = pm.size() / pm.devicePixelRatio();
+        if (sz.width() > m_iconSize || sz.height() > m_iconSize)
+            sz.scale(m_iconSize, m_iconSize, Qt::KeepAspectRatio);
+        QPixmap scaled = pm.scaled(sz * pm.devicePixelRatio(), Qt::KeepAspectRatio, Qt::SmoothTransformation);
+        scaled.setDevicePixelRatio(pm.devicePixelRatio());
+        pm = scaled;
+    }
     const QPointF center = QRectF(rect()).center();
     const QSize logical = pm.size() / pm.devicePixelRatio();
     const QRectF target(center.x() - logical.width() / 2.0, center.y() - logical.height() / 2.0,

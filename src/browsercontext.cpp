@@ -111,7 +111,7 @@ BrowserContext::BrowserContext(AppCore* core, bool privateMode, QObject* parent)
     m_chromeFull = QStringLiteral("140.0.0.0");
     m_fpSeed = QRandomGenerator::global()->generate();
 
-    m_handler = new InternalSchemeHandler(this);
+    m_handler = new InternalSchemeHandler(m_core->extensions(), this);
     m_profile->installUrlSchemeHandler(QByteArrayLiteral("deeptiz"), m_handler);
 
     m_interceptor = new RequestInterceptor(m_core, this);

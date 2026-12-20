@@ -1,4 +1,7 @@
 #include "browserwindow.h"
+#include "extensionpopup.h"
+#include "extensionspanel.h"
+#include "extensionmanager.h"
 #include "browsertab.h"
 #include "adblocker.h"
 #include "appcore.h"
@@ -271,6 +274,8 @@ void BrowserWindow::discardIdleTabs()
 
 BrowserWindow::~BrowserWindow()
 {
+    delete m_extensionsPanel;
+    m_extensionsPanel = nullptr;
     delete m_settingsPanel;
     m_settingsPanel = nullptr;
     // Destroy tabs (pages/views) before the private profile they belong to.
@@ -499,6 +504,10 @@ void BrowserWindow::buildBody()
     connect(m_toolbar, &Toolbar::bookmarkClicked, this, &BrowserWindow::toggleBookmarkForCurrent);
     connect(m_toolbar, &Toolbar::siteClicked, this, &BrowserWindow::showSiteMenu);
     connect(m_toolbar, &Toolbar::downloadsRequested, this, &BrowserWindow::showDownloadsPanel);
+    connect(m_toolbar, &Toolbar::extensionsRequested, this, &BrowserWindow::showExtensionsPanel);
+    connect(m_toolbar, &Toolbar::extensionActionRequested, this, &BrowserWindow::runExtensionAction);
+    connect(m_core->extensions(), &ExtensionManager::changed, this, &BrowserWindow::updatePinnedExtensions);
+    updatePinnedExtensions();
 
     connect(m_bookmarksBar, &BookmarksBar::openRequested, this, [this](const QString& url, bool newTab) {
         const QUrl u = m_core->urlFromInput(url);
@@ -1396,6 +1405,116 @@ void BrowserWindow::showSettingsPanel(const QString& section)
     m_settingsPanel->open();
 }
 
+
+void BrowserWindow::updatePinnedExtensions()
+{
+    if (!m_toolbar || !m_core || !m_core->extensions()) return;
+    QList<QPair<QString, QIcon>> pinned;
+    const QVariantList list = m_core->extensions()->list();
+    for (const QVariant& v : list) {
+        const QVariantMap e = v.toMap();
+        if (!e.value(QStringLiteral("pinned")).toBool() || !e.value(QStringLiteral("enabled")).toBool()) continue;
+        QIcon icon;
+        const QString dataUrl = e.value(QStringLiteral("iconDataUrl")).toString();
+        const int comma = dataUrl.indexOf(QLatin1Char(','));
+        if (comma > 0) {
+            const QByteArray bytes = QByteArray::fromBase64(dataUrl.mid(comma + 1).toLatin1());
+            QPixmap pm;
+            if (pm.loadFromData(bytes)) {
+                QPixmap scaled = pm.scaled(36, 36, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+                scaled.setDevicePixelRatio(2.0);
+                icon.addPixmap(scaled);
+            }
+        }
+        if (icon.isNull()) {
+            const ThemeColors c = m_core->theme()->colors();
+            icon.addPixmap(Icons::pixmap(QStringLiteral("puzzle"), 18, c.muted));
+        }
+        pinned.append(qMakePair(e.value(QStringLiteral("id")).toString(), icon));
+    }
+    m_toolbar->setPinnedExtensions(pinned);
+    if (m_extensionsPanel) m_extensionsPanel->refresh();
+}
+
+void BrowserWindow::runExtensionAction(const QString& id)
+{
+    if (!m_core || !m_core->extensions()) return;
+    QVariantMap info;
+    const QVariantList list = m_core->extensions()->list();
+    for (const QVariant& v : list) {
+        QVariantMap m = v.toMap();
+        if (m.value(QStringLiteral("id")).toString() == id) { info = m; break; }
+    }
+    if (info.isEmpty()) return;
+    if (!info.value(QStringLiteral("enabled")).toBool()) { showSettingsPanel(QStringLiteral("extensions")); return; }
+    QString title = info.value(QStringLiteral("actionTitle")).toString();
+    if (title.isEmpty()) title = info.value(QStringLiteral("name")).toString();
+    const QString popup = info.value(QStringLiteral("popupPath")).toString();
+    const QString options = info.value(QStringLiteral("optionsPath")).toString();
+    QWidget* anchor = m_toolbar ? m_toolbar->extensionsButton() : nullptr;
+    if (!popup.isEmpty()) { openExtensionPage(id, popup, title, false, anchor); return; }
+    if (!options.isEmpty()) { openExtensionPage(id, options, title, true, anchor); return; }
+    showSettingsPanel(QStringLiteral("extensions"));
+}
+
+void BrowserWindow::openExtensionPage(const QString& id, const QString& page, const QString& title, bool options, QWidget* anchor)
+{
+    if (!m_core || !m_core->extensions() || id.isEmpty() || page.isEmpty()) return;
+    if (m_extensionsPanel) m_extensionsPanel->hide();
+    if (m_extensionPopup) {
+        m_extensionPopup->close();
+        m_extensionPopup->deleteLater();
+        m_extensionPopup = nullptr;
+    }
+    ExtensionPopup* popup = new ExtensionPopup(m_core, this);
+    m_extensionPopup = popup;
+    connect(popup, &QObject::destroyed, this, [this, popup]() { if (m_extensionPopup == popup) m_extensionPopup = nullptr; });
+    popup->openPage(id, page, title, anchor ? anchor : (m_toolbar ? m_toolbar->extensionsButton() : nullptr), options);
+}
+
+void BrowserWindow::showExtensionsPanel()
+{
+    if (!m_toolbar || !m_core || !m_core->extensions()) return;
+    if (!m_extensionsPanel) {
+        m_extensionsPanel = new ExtensionsPanel(m_core, this);
+        connect(m_extensionsPanel, &ExtensionsPanel::extensionActionRequested, this,
+                [this](const QString& id, const QString& page, const QString& title, bool options) {
+                    openExtensionPage(id, page, title, options, m_toolbar ? m_toolbar->extensionsButton() : nullptr);
+                });
+        connect(m_extensionsPanel, &ExtensionsPanel::manageRequested, this, [this]() {
+            showSettingsPanel(QStringLiteral("extensions"));
+        });
+        connect(m_extensionsPanel, &ExtensionsPanel::installFileRequested, this, &BrowserWindow::installExtensionFromFileDialog);
+    }
+    if (m_extensionsPanel->isVisible()) { m_extensionsPanel->hide(); return; }
+    m_extensionsPanel->popupAt(m_toolbar->extensionsButton());
+}
+
+void BrowserWindow::installExtensionFromFileDialog()
+{
+    if (!m_core || !m_core->extensions()) return;
+    const QString path = QFileDialog::getOpenFileName(this, I18n::t(QStringLiteral("Установить расширение")),
+                                                      QDir::homePath(),
+                                                      QStringLiteral("Extensions (*.crx *.zip);;All files (*)"));
+    if (path.isEmpty()) return;
+    const QVariantMap res = m_core->extensions()->installFromFile(path);
+    if (!res.value(QStringLiteral("ok")).toBool()) {
+        QMessageBox::warning(this, I18n::t(QStringLiteral("Установить расширение")),
+                             res.value(QStringLiteral("error")).toString());
+        return;
+    }
+    QString msg = I18n::t(QStringLiteral("Расширение установлено")) + QStringLiteral(": ")
+                  + res.value(QStringLiteral("name")).toString();
+    const QStringList unsupported = res.value(QStringLiteral("unsupported")).toStringList();
+    if (!unsupported.isEmpty()) {
+        msg += QStringLiteral("\n\n") + I18n::t(QStringLiteral("Не поддерживается"))
+               + QStringLiteral(": ") + unsupported.join(QStringLiteral(", "));
+    }
+    QMessageBox::information(this, I18n::t(QStringLiteral("Установить расширение")), msg);
+    updatePinnedExtensions();
+    if (m_extensionsPanel) m_extensionsPanel->refresh();
+}
+
 void BrowserWindow::closeSettingsPanel()
 {
     if (m_settingsPanel && m_settingsPanel->isVisible()) m_settingsPanel->closeAnimated();
@@ -2014,6 +2133,8 @@ void BrowserWindow::handleEscape()
         m_splash->skip();
         return;
     }
+    if (m_extensionPopup && m_extensionPopup->isVisible()) { m_extensionPopup->close(); return; }
+    if (m_extensionsPanel && m_extensionsPanel->isVisible()) { m_extensionsPanel->hide(); return; }
     if (m_downloadsPanel && m_downloadsPanel->isVisible()) {
         m_downloadsPanel->closeAnimated();
         return;

@@ -34,6 +34,12 @@ struct ExtensionInfo {
     QJsonObject manifest;
     QList<ExtensionScriptSpec> scripts;
     QJsonObject storage;
+    bool pinned = false;
+    QString actionTitle;
+    QString popupPath;
+    QString optionsPath;
+    QString iconPath;
+    QString iconDataUrl;
 };
 
 struct ExtensionInjectScript {
@@ -57,12 +63,15 @@ public:
     QJsonObject storageFor(const QString& id) const;
     bool isEnabled(const QString& id) const;
     QString directoryFor(const QString& id) const;
+    QString pageShimScript(const QString& id) const;
 
     QVariantMap installFromFile(const QString& path, const QString& sourceUrl = QString());
     QVariantMap installFromStore(const QString& input);
     QVariantMap setEnabled(const QString& id, bool enabled);
+    QVariantMap setPinned(const QString& id, bool pinned);
     QVariantMap removeExtension(const QString& id);
     void updateStorage(const QString& id, const QJsonObject& storage);
+    QString resolveResourcePath(const QString& id, const QString& rel, bool* ok = nullptr) const;
 
     static bool extractCrxOrZip(const QByteArray& input, QHash<QString, QByteArray>& files, QString* error);
     static bool extractCrxOrZipToDir(const QByteArray& input, const QString& dir, const QString& forcedId, ExtensionInfo* info, QString* error);

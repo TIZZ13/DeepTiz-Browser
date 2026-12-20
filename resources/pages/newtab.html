@@ -213,7 +213,10 @@
             box-shadow: none;
             border-radius: 0;
             color: #F2F1F3;
+            font-family: inherit;
             font-size: 15px;
+            letter-spacing: inherit;
+            line-height: normal;
             padding: 0;
         }
         .search-field input:focus { border: none; box-shadow: none; background: transparent; }
@@ -224,10 +227,16 @@
             left: 0;
             top: 0;
             height: 100%;
+            width: max-content;
+            max-width: none;
+            flex-wrap: nowrap;
             align-items: center;
             white-space: pre;
             pointer-events: none;
+            font-family: inherit;
             font-size: 15px;
+            letter-spacing: inherit;
+            line-height: normal;
             color: #F2F1F3;
             will-change: transform;
         }
@@ -238,7 +247,7 @@
         .nt-search.typing-on input::placeholder { color: transparent; }
         .nt-search.typing-on .search-mirror { display: flex; }
         .nt-search.typing-on input::selection { background: rgba(255, 255, 255, .16); color: transparent; }
-        .search-mirror .tch { display: inline-block; white-space: pre; }
+        .search-mirror .tch { display: inline-block; white-space: pre; flex: 0 0 auto; }
         .search-mirror .tch.new { animation: charIn .17s cubic-bezier(.2, .8, .2, 1) both; display: inline-block; }
         .nt-search[data-typing-style="wave"] .tch.new { animation: charWave .30s cubic-bezier(.25, .8, .3, 1) both; }
         .nt-search[data-typing-style="pop"] .tch.new { animation: charPop .24s cubic-bezier(.2, 1.25, .4, 1) both; }
@@ -615,6 +624,10 @@
             return { start: p, end: newS.length - s };
         }
 
+        function syncMirrorScroll() {
+            if (!typingOn) return;
+            mirror.style.transform = 'translateX(' + (-(input.scrollLeft || 0)) + 'px)';
+        }
         function syncMirror(animate) {
             if (!typingOn) return;
             var s = input.value;
@@ -643,7 +656,8 @@
             }
             mirror.innerHTML = '';
             mirror.appendChild(frag);
-            mirror.style.transform = 'translateX(' + (-(input.scrollLeft || 0)) + 'px)';
+            syncMirrorScroll();
+            requestAnimationFrame(syncMirrorScroll);
             prevMirrorText = s;
         }
 
@@ -662,6 +676,7 @@
             lastInputAt = Date.now();
             if (typingOn) syncMirror(true);
         });
+        input.addEventListener('scroll', function () { if (typingOn) syncMirrorScroll(); });
         input.addEventListener('focus', function () { if (typingOn) syncMirror(false); });
         input.addEventListener('blur', function () { if (typingOn) syncMirror(false); });
         input.addEventListener('click', function () { if (typingOn) syncMirror(false); });

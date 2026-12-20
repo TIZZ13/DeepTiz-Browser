@@ -1,7 +1,9 @@
 #include "internalpages.h"
 #include "i18n.h"
+#include "extensionmanager.h"
 
 #include <QBuffer>
+#include <QMimeDatabase>
 #include <QFile>
 #include <QFileInfo>
 #include <QRegularExpression>
@@ -22,8 +24,8 @@ const QStringList& pageHosts()
 
 } // namespace
 
-InternalSchemeHandler::InternalSchemeHandler(QObject* parent)
-    : QWebEngineUrlSchemeHandler(parent)
+InternalSchemeHandler::InternalSchemeHandler(ExtensionManager* extensions, QObject* parent)
+    : QWebEngineUrlSchemeHandler(parent), m_extensions(extensions)
 {
     QFile qwc(QStringLiteral(":/scripts/qwebchannel.js"));
     if (qwc.open(QIODevice::ReadOnly)) {
@@ -137,6 +139,38 @@ void InternalSchemeHandler::requestStarted(QWebEngineUrlRequestJob* job)
     const QString host = url.host().toLower();
     const QString path = url.path();
 
+    if (host == QLatin1String("ext") && m_extensions) {
+        const QString p = path.startsWith(QLatin1Char('/')) ? path.mid(1) : path;
+        QStringList parts = p.split(QLatin1Char('/'), Qt::KeepEmptyParts);
+        if (parts.size() < 2) {
+            job->fail(QWebEngineUrlRequestJob::UrlNotFound);
+            return;
+        }
+        const QString extId = parts.takeFirst();
+        const QString rel = parts.join(QLatin1Char('/'));
+        bool ok = false;
+        const QString file = m_extensions->resolveResourcePath(extId, rel, &ok);
+        if (!ok || file.isEmpty()) {
+            job->fail(QWebEngineUrlRequestJob::UrlNotFound);
+            return;
+        }
+        QFile f(file);
+        if (!f.open(QIODevice::ReadOnly)) {
+            job->fail(QWebEngineUrlRequestJob::UrlNotFound);
+            return;
+        }
+        const QByteArray extData = f.read(20LL * 1024 * 1024 + 1);
+        if (extData.size() > 20LL * 1024 * 1024) {
+            job->fail(QWebEngineUrlRequestJob::UrlNotFound);
+            return;
+        }
+        const QString mime = QMimeDatabase().mimeTypeForFileNameAndData(file, extData).name();
+        auto* buf = new QBuffer(job);
+        buf->setData(extData);
+        buf->open(QIODevice::ReadOnly);
+        job->reply(mime.toUtf8(), buf);
+        return;
+    }
     if (!pageHosts().contains(host)) {
         job->fail(QWebEngineUrlRequestJob::UrlNotFound);
         return;

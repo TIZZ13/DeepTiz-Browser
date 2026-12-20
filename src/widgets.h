@@ -20,6 +20,7 @@ public:
                const QString& tip = QString(), int iconSize = 18, QWidget* parent = nullptr);
 
     void setIconName(const QString& name);
+    void setIconPixmap(const QPixmap& pm);
     void setColors(const QColor& normal, const QColor& active);
     void setIconSize(int size);
     void setButtonSize(int w, int h);
@@ -41,6 +42,8 @@ private:
     void animateHover(qreal target);
 
     QString m_icon;
+    bool m_hasCustomPixmap = false;
+    QPixmap m_customPixmap;
     QColor m_normal;
     QColor m_active;
     int m_iconSize = 18;

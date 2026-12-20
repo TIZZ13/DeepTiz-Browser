@@ -316,6 +316,12 @@ Toolbar::Toolbar(Theme* theme, QWidget* parent)
                               I18n::t(QStringLiteral("Обновить (F5)")), 18, this);
     m_home = new IconButton(QStringLiteral("home"), c.muted, c.text,
                             I18n::t(QStringLiteral("Домашняя страница")), 18, this);
+    m_pinnedBox = new QWidget(this);
+    m_pinnedLayout = new QHBoxLayout(m_pinnedBox);
+    m_pinnedLayout->setContentsMargins(0, 0, 0, 0);
+    m_pinnedLayout->setSpacing(2);
+    m_pinnedBox->hide();
+    m_extensions = new IconButton(QStringLiteral("puzzle"), c.muted, c.text, I18n::t(QStringLiteral("Расширения")), 18, this);
     m_downloads = new IconButton(QStringLiteral("download"), c.muted, c.text,
                                  I18n::t(QStringLiteral("Загрузки (Ctrl+J)")), 18, this);
     m_address = new AddressBar(theme, this);
@@ -328,6 +334,8 @@ Toolbar::Toolbar(Theme* theme, QWidget* parent)
     lay->addWidget(m_reload);
     lay->addWidget(m_home);
     lay->addWidget(m_address, 1);
+    lay->addWidget(m_pinnedBox);
+    lay->addWidget(m_extensions);
     lay->addWidget(m_downloads);
 
     connect(m_back, &QAbstractButton::clicked, this, &Toolbar::backRequested);
@@ -338,6 +346,7 @@ Toolbar::Toolbar(Theme* theme, QWidget* parent)
     });
     connect(m_home, &QAbstractButton::clicked, this, &Toolbar::homeRequested);
     connect(m_downloads, &QAbstractButton::clicked, this, &Toolbar::downloadsRequested);
+    connect(m_extensions, &QAbstractButton::clicked, this, &Toolbar::extensionsRequested);
     connect(m_address, &AddressBar::navigateRequested, this, &Toolbar::navigateRequested);
     connect(m_address, &AddressBar::bookmarkClicked, this, &Toolbar::bookmarkClicked);
     connect(m_address, &AddressBar::siteClicked, this, &Toolbar::siteClicked);
@@ -352,7 +361,11 @@ void Toolbar::applySizes()
 {
     setFixedHeight(m_compact ? 42 : 48);
     const int btn = m_compact ? 30 : 32;
-    for (IconButton* b : { m_back, m_forward, m_reload, m_home, m_downloads }) {
+    for (IconButton* b : { m_back, m_forward, m_reload, m_home, m_extensions, m_downloads }) {
+        b->setButtonSize(btn, btn);
+        b->setIconSize(m_compact ? 17 : 18);
+    }
+    for (IconButton* b : m_pinnedButtons) {
         b->setButtonSize(btn, btn);
         b->setIconSize(m_compact ? 17 : 18);
     }
@@ -454,6 +467,7 @@ void Toolbar::setDownloadsProgress(int activeCount, qreal progress)
     } else {
         m_downloads->setProgress(-1.0);
         m_downloads->setToolTip(I18n::t(QStringLiteral("Загрузки")));
+        if (m_extensions) m_extensions->setToolTip(I18n::t(QStringLiteral("Расширения")));
     }
 }
 
@@ -481,7 +495,7 @@ void Toolbar::refreshTheme()
 {
     if (!theme()) return;
     const ThemeColors& c = theme()->colors();
-    for (IconButton* b : { m_back, m_forward, m_reload, m_home, m_downloads }) {
+    for (IconButton* b : { m_back, m_forward, m_reload, m_home, m_extensions, m_downloads }) {
         b->setColors(c.muted, c.text);
     }
     m_address->refreshTheme();
@@ -1311,4 +1325,32 @@ void DownloadBar::refreshTheme()
         "QToolButton#linkButton:hover { color: %2; background: rgba(255, 255, 255, 0.07); }")
                              .arg(hexColor(c.accent), hexColor(c.accentHover)));
     update();
+}
+
+
+void Toolbar::setPinnedExtensions(const QList<QPair<QString, QIcon>>& pinned)
+{
+    for (IconButton* b : m_pinnedButtons) {
+        if (b) b->deleteLater();
+    }
+    m_pinnedButtons.clear();
+    if (m_pinnedBox && m_pinnedLayout) {
+        while (QLayoutItem* item = m_pinnedLayout->takeAt(0)) {
+            if (item->widget()) item->widget()->hide();
+            delete item;
+        }
+        const int btn = m_compact ? 30 : 32;
+        for (const auto& entry : pinned) {
+            IconButton* b = new IconButton(QStringLiteral("puzzle"), QColor(170, 170, 178), QColor(255, 255, 255),
+                                           entry.first, 18, m_pinnedBox);
+            if (!entry.second.isNull()) b->setIconPixmap(entry.second.pixmap(18, 18));
+            b->setButtonSize(btn, btn);
+            b->setIconSize(m_compact ? 17 : 18);
+            connect(b, &QAbstractButton::clicked, this, [this, id = entry.first]() { emit extensionActionRequested(id); });
+            m_pinnedLayout->addWidget(b);
+            m_pinnedButtons.append(b);
+            b->show();
+        }
+        m_pinnedBox->setVisible(!m_pinnedButtons.isEmpty());
+    }
 }

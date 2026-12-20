@@ -169,6 +169,20 @@ QString jsQuote(const QString& s)
     return QString::fromUtf8(json.mid(1, json.size() - 2));
 }
 
+
+QString safeFileInDir(const QString& dir, const QString& rel)
+{
+    if (!validRelativePath(rel)) return {};
+    const QString root = QFileInfo(dir).canonicalFilePath();
+    if (root.isEmpty()) return {};
+    const QString candidate = QDir(root).filePath(rel);
+    const QFileInfo fi(candidate);
+    if (!fi.exists() || fi.isSymLink() || !fi.isFile()) return {};
+    const QString canonical = fi.canonicalFilePath();
+    if (!canonical.startsWith(root + QLatin1Char('/'))) return {};
+    return canonical;
+}
+
 } // namespace
 
 ExtensionManager::ExtensionManager(AppCore* core, QObject* parent)
@@ -297,6 +311,12 @@ QVariantList ExtensionManager::list() const
         m[QStringLiteral("hasContentScripts")] = !info.scripts.isEmpty();
         m[QStringLiteral("scriptCount")] = info.scripts.size();
         m[QStringLiteral("directory")] = info.directory;
+        m[QStringLiteral("pinned")] = info.pinned;
+        m[QStringLiteral("actionTitle")] = info.actionTitle;
+        m[QStringLiteral("popupPath")] = info.popupPath;
+        m[QStringLiteral("optionsPath")] = info.optionsPath;
+        m[QStringLiteral("iconPath")] = info.iconPath;
+        m[QStringLiteral("iconDataUrl")] = info.iconDataUrl;
         out.append(m);
     }
     return out;
@@ -306,10 +326,6 @@ QStringList ExtensionManager::unsupportedFeatures(const QJsonObject& manifest)
 {
     QStringList out;
     if (manifest.contains(QStringLiteral("background"))) out << QStringLiteral("background service worker");
-    if (manifest.contains(QStringLiteral("action")) || manifest.contains(QStringLiteral("browser_action"))
-        || manifest.contains(QStringLiteral("page_action"))) out << QStringLiteral("toolbar popup");
-    if (manifest.contains(QStringLiteral("options_page")) || manifest.contains(QStringLiteral("options_ui")))
-        out << QStringLiteral("options page");
     if (manifest.contains(QStringLiteral("chrome_url_overrides"))) out << QStringLiteral("URL overrides");
     if (manifest.contains(QStringLiteral("web_accessible_resources")))
         out << QStringLiteral("web accessible resources");
@@ -392,6 +408,59 @@ ExtensionInfo ExtensionManager::loadExtension(const QString& id, const QJsonObje
     info.storage = meta.value(QStringLiteral("storage")).toObject();
     info.scripts = parseScripts(manifest);
     info.unsupported = unsupportedFeatures(manifest);
+    info.pinned = meta.value(QStringLiteral("pinned")).toBool(false);
+    QJsonObject actionObj;
+    for (const QString& key : { QStringLiteral("action"), QStringLiteral("browser_action"), QStringLiteral("page_action") }) {
+        if (manifest.value(key).isObject()) { actionObj = manifest.value(key).toObject(); break; }
+    }
+    info.actionTitle = actionObj.value(QStringLiteral("default_title")).toString().trimmed();
+    if (info.actionTitle.isEmpty()) info.actionTitle = info.name;
+    const QString popupRel = actionObj.value(QStringLiteral("default_popup")).toString().trimmed();
+    if (!popupRel.isEmpty()) {
+        const QString p = safeFileInDir(info.directory, popupRel);
+        if (!p.isEmpty()) info.popupPath = QDir(info.directory).relativeFilePath(p);
+    }
+    QString optionsRel;
+    if (manifest.value(QStringLiteral("options_ui")).isObject())
+        optionsRel = manifest.value(QStringLiteral("options_ui")).toObject().value(QStringLiteral("page")).toString().trimmed();
+    if (optionsRel.isEmpty())
+        optionsRel = manifest.value(QStringLiteral("options_page")).toString().trimmed();
+    if (!optionsRel.isEmpty()) {
+        const QString p = safeFileInDir(info.directory, optionsRel);
+        if (!p.isEmpty()) info.optionsPath = QDir(info.directory).relativeFilePath(p);
+    }
+    QString iconRel;
+    const QJsonObject icons = manifest.value(QStringLiteral("icons")).toObject();
+    const QStringList preferred = { QStringLiteral("48"), QStringLiteral("32"), QStringLiteral("16"), QStringLiteral("128") };
+    for (const QString& k : preferred) {
+        const QString rel = icons.value(k).toString().trimmed();
+        if (rel.isEmpty()) continue;
+        const QString p = safeFileInDir(info.directory, rel);
+        if (!p.isEmpty()) { iconRel = QDir(info.directory).relativeFilePath(p); break; }
+    }
+    if (iconRel.isEmpty()) {
+        for (auto it = icons.constBegin(); it != icons.constEnd(); ++it) {
+            const QString p = safeFileInDir(info.directory, it.value().toString().trimmed());
+            if (!p.isEmpty()) { iconRel = QDir(info.directory).relativeFilePath(p); break; }
+        }
+    }
+    if (iconRel.isEmpty() && actionObj.value(QStringLiteral("default_icon")).isString()) {
+        const QString p = safeFileInDir(info.directory, actionObj.value(QStringLiteral("default_icon")).toString().trimmed());
+        if (!p.isEmpty()) iconRel = QDir(info.directory).relativeFilePath(p);
+    }
+    info.iconPath = iconRel;
+    if (!iconRel.isEmpty()) {
+        QFile iconFile(QDir(info.directory).filePath(iconRel));
+        if (iconFile.size() <= 512 * 1024 && iconFile.open(QIODevice::ReadOnly)) {
+            const QByteArray bytes = iconFile.readAll();
+            const QString suffix = QFileInfo(iconRel).suffix().toLower();
+            const QString mime = suffix == QLatin1String("svg") ? QStringLiteral("image/svg+xml")
+                : suffix == QLatin1String("ico") ? QStringLiteral("image/x-icon")
+                : (suffix == QLatin1String("jpg") || suffix == QLatin1String("jpeg")) ? QStringLiteral("image/jpeg")
+                : suffix == QLatin1String("webp") ? QStringLiteral("image/webp") : QStringLiteral("image/png");
+            info.iconDataUrl = QStringLiteral("data:") + mime + QStringLiteral(";base64,") + QString::fromLatin1(bytes.toBase64());
+        }
+    }
     return info;
 }
 
@@ -563,7 +632,10 @@ bool ExtensionManager::installData(const QByteArray& data, const QString& forced
 
     m_extensions.insert(id, info);
     m_storage.insert(id, info.storage);
+    meta[QStringLiteral("pinned")] = false;
     m_meta.insert(id, meta);
+    const ExtensionInfo loaded = loadExtension(id, meta);
+    if (!loaded.id.isEmpty()) m_extensions.insert(id, loaded);
     saveState();
     if (outId) *outId = id;
     if (outName) *outName = name;
@@ -699,6 +771,37 @@ void ExtensionManager::updateStorage(const QString& id, const QJsonObject& stora
     saveState();
 }
 
+QVariantMap ExtensionManager::setPinned(const QString& id, bool pinned)
+{
+    QVariantMap out;
+    if (!m_extensions.contains(id)) { out[QStringLiteral("ok")] = false; return out; }
+    m_extensions[id].pinned = pinned;
+    QJsonObject meta = m_meta.value(id);
+    meta[QStringLiteral("pinned")] = pinned;
+    m_meta.insert(id, meta);
+    saveState();
+    out[QStringLiteral("ok")] = true;
+    emit changed();
+    return out;
+}
+
+QString ExtensionManager::resolveResourcePath(const QString& id, const QString& rel, bool* ok) const
+{
+    if (ok) *ok = false;
+    if (!validId(id) || !m_extensions.contains(id) || !m_extensions.value(id).enabled) return {};
+    if (!validRelativePath(rel)) return {};
+    const QString root = QFileInfo(extensionDir(id)).canonicalFilePath();
+    if (root.isEmpty()) return {};
+    const QString candidate = QDir(root).filePath(rel);
+    const QFileInfo fi(candidate);
+    if (!fi.exists() || fi.isSymLink() || !fi.isFile()) return {};
+    const QString canonical = fi.canonicalFilePath();
+    if (!canonical.startsWith(root + QLatin1Char('/'))) return {};
+    if (fi.size() > 20LL * 1024 * 1024) return {};
+    if (ok) *ok = true;
+    return canonical;
+}
+
 QString ExtensionManager::buildInjectionScript(const ExtensionInfo& info, const ExtensionScriptSpec& spec) const
 {
     const QString rootDir = QFileInfo(info.directory).canonicalFilePath();
@@ -821,4 +924,35 @@ QList<ExtensionInjectScript> ExtensionManager::injectionScripts() const
         }
     }
     return out;
+}
+
+
+QString ExtensionManager::pageShimScript(const QString& id) const
+{
+    if (!m_extensions.contains(id)) return {};
+    const ExtensionInfo& info = m_extensions.value(id);
+    const QByteArray manifestJson = QJsonDocument(info.manifest).toJson(QJsonDocument::Compact);
+    const QByteArray storageJson = QJsonDocument(info.storage).toJson(QJsonDocument::Compact);
+    QString script = QStringLiteral(
+        "(function(){\n"
+        "'use strict';\n"
+        "var DEEP={id:%1,name:%2,manifest:%3};\n"
+        "var STORE=%4; var TOKEN=%5;\n"
+        "function _clone(v){ try{return JSON.parse(JSON.stringify(v));}catch(e){return v;} }\n"
+        "function _has(o,k){ return Object.prototype.hasOwnProperty.call(o,k); }\n"
+        "var _listeners=[];\n"
+        "function _mkEvent(){ return {addListener:function(fn){ if(typeof fn==='function' && _listeners.indexOf(fn)<0) _listeners.push(fn); }, removeListener:function(fn){ var i=_listeners.indexOf(fn); if(i>=0) _listeners.splice(i,1); }}; }\n"
+        "function _saveStore(){ try{ if(typeof console!=='undefined') console.debug('__DT_EXT_STORAGE__'+TOKEN+JSON.stringify({id:DEEP.id,data:STORE})); }catch(e){} }\n"
+        "function get(keys, cb){ var res={}; if(keys==null) res=_clone(STORE); else if(typeof keys==='string'){ if(_has(STORE,keys)) res[keys]=_clone(STORE[keys]); } else if(Array.isArray(keys)){ for(var i=0;i<keys.length;i++){ if(_has(STORE,keys[i])) res[keys[i]]=_clone(STORE[keys[i]]); } } else if(typeof keys==='object'){ Object.keys(keys).forEach(function(k){ res[k]=_has(STORE,k)?_clone(STORE[k]):_clone(keys[k]); }); } if(typeof cb==='function'){ setTimeout(function(){try{cb(res);}catch(e){}},0); return; } return Promise.resolve(res); }\n"
+        "function set(items, cb){ if(items && typeof items==='object'){ Object.keys(items).forEach(function(k){ STORE[k]=_clone(items[k]); }); _saveStore(); } if(typeof cb==='function'){ setTimeout(function(){try{cb();}catch(e){}},0); return; } return Promise.resolve(); }\n"
+        "function remove(keys, cb){ var arr=Array.isArray(keys)?keys:[keys]; arr.forEach(function(k){ delete STORE[k]; }); _saveStore(); if(typeof cb==='function'){ setTimeout(function(){try{cb();}catch(e){}},0); return; } return Promise.resolve(); }\n"
+        "function clear(cb){ STORE={}; _saveStore(); if(typeof cb==='function'){ setTimeout(function(){try{cb();}catch(e){}},0); return; } return Promise.resolve(); }\n"
+        "var _local={get:get,set:set,remove:remove,clear:clear};\n"
+        "var chrome={runtime:{id:DEEP.id,lastError:undefined,getManifest:function(){return _clone(DEEP.manifest);},getURL:function(p){return 'deeptiz://ext/'+DEEP.id+'/'+String(p||'').replace(/^\\//,'');},getPlatformInfo:function(cb){var inf={os:'linux',arch:'x86-64',nacl_arch:'x86-64'};if(cb){setTimeout(function(){cb(inf);},0);return;}return Promise.resolve(inf);},sendMessage:function(msg,cb){if(typeof cb==='function')setTimeout(function(){cb();},0);},onMessage:_mkEvent(),onInstalled:_mkEvent(),onStartup:_mkEvent(),connect:function(){return {postMessage:function(){},disconnect:function(){},onMessage:_mkEvent(),onDisconnect:_mkEvent()};}},storage:{local:_local,sync:_local,onChanged:_mkEvent()},i18n:{getMessage:function(k){return '';},getUILanguage:function(){return 'en-US';}}};\n"
+        "try{ if(!window.chrome) window.chrome=chrome; else { if(!window.chrome.runtime) window.chrome.runtime=chrome.runtime; if(!window.chrome.storage) window.chrome.storage=chrome.storage; if(!window.chrome.i18n) window.chrome.i18n=chrome.i18n; } }catch(e){ window.chrome=chrome; }\n"
+        "window.browser = window.browser || window.chrome;\n"
+        "})();\n")
+        .arg(jsQuote(id), jsQuote(info.name), QString::fromUtf8(manifestJson),
+             QString::fromUtf8(storageJson), jsQuote(m_storageToken));
+    return script;
 }
