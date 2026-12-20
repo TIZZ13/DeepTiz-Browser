@@ -1,0 +1,658 @@
+#include "updatemanager.h"
+#include "appcore.h"
+#include "i18n.h"
+#include "settings.h"
+#include "util.h"
+
+#include <QCoreApplication>
+#include <QCryptographicHash>
+#include <QDateTime>
+#include <QDir>
+#include <QDirIterator>
+#include <QFile>
+#include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QMessageBox>
+#include <QNetworkAccessManager>
+#include <QNetworkReply>
+#include <QNetworkRequest>
+#include <QRegularExpression>
+#include <QProcess>
+#include <QSaveFile>
+#include <QStandardPaths>
+#include <QTimer>
+#include <QUrl>
+#include <QVersionNumber>
+
+#if defined(Q_OS_WIN)
+#  ifndef NOMINMAX
+#    define NOMINMAX
+#  endif
+#  ifndef WIN32_LEAN_AND_MEAN
+#    define WIN32_LEAN_AND_MEAN
+#  endif
+#  include <windows.h>
+#  include <softpub.h>
+#  include <wintrust.h>
+#endif
+
+namespace {
+
+constexpr qint64 kMaxUpdateBytes = 350LL * 1024 * 1024;
+
+QString phaseName(UpdateManager::Phase phase)
+{
+    switch (phase) {
+    case UpdateManager::Phase::Idle: return QStringLiteral("idle");
+    case UpdateManager::Phase::Checking: return QStringLiteral("checking");
+    case UpdateManager::Phase::UpToDate: return QStringLiteral("up_to_date");
+    case UpdateManager::Phase::Available: return QStringLiteral("available");
+    case UpdateManager::Phase::Downloading: return QStringLiteral("downloading");
+    case UpdateManager::Phase::Ready: return QStringLiteral("ready");
+    case UpdateManager::Phase::Error: return QStringLiteral("error");
+    case UpdateManager::Phase::Disabled: return QStringLiteral("disabled");
+    }
+    return QStringLiteral("idle");
+}
+
+QString shellQuote(const QString& s)
+{
+    QString out = s;
+    out.replace(QLatin1Char('\''), QStringLiteral("'\\''"));
+    return QLatin1Char('\'') + out + QLatin1Char('\'');
+}
+
+#if defined(Q_OS_WIN)
+bool verifyAuthenticode(const QString& path)
+{
+    const QString nativePath = QDir::toNativeSeparators(path);
+    const std::wstring wide = nativePath.toStdWString();
+    WINTRUST_FILE_INFO fileInfo{};
+    fileInfo.cbStruct = sizeof(fileInfo);
+    fileInfo.pcwszFilePath = wide.c_str();
+    WINTRUST_DATA data{};
+    data.cbStruct = sizeof(data);
+    data.dwUIChoice = WTD_UI_NONE;
+    data.fdwRevocationChecks = WTD_REVOKE_NONE;
+    data.dwUnionChoice = WTD_CHOICE_FILE;
+    data.pFile = &fileInfo;
+    data.dwStateAction = WTD_STATEACTION_VERIFY;
+    data.dwProvFlags = WTD_SAFER_FLAG;
+    GUID action = WINTRUST_ACTION_GENERIC_VERIFY_V2;
+    const LONG result = WinVerifyTrust(nullptr, &action, &data);
+    data.dwStateAction = WTD_STATEACTION_CLOSE;
+    WinVerifyTrust(nullptr, &action, &data);
+    return result == ERROR_SUCCESS;
+}
+#else
+bool verifyAuthenticode(const QString&)
+{
+    return true;
+}
+#endif
+
+#if !defined(Q_OS_WIN)
+bool applyPortableLinuxUpdate(const QString& archivePath, QString* error)
+{
+    const QString exePath = QFileInfo(QCoreApplication::applicationFilePath()).canonicalFilePath();
+    if (exePath.isEmpty() || !QFileInfo::exists(exePath)) {
+        if (error) *error = I18n::t(QStringLiteral("Не найден исполняемый файл браузера."));
+        return false;
+    }
+    if (!QFileInfo(exePath).isWritable()) {
+        if (error) *error = I18n::t(QStringLiteral("Нет прав на запись файла браузера."));
+        return false;
+    }
+    const QString extractDir = QDir::tempPath() + QStringLiteral("/deeptiz-update-extract");
+    QDir(extractDir).removeRecursively();
+    QDir().mkpath(extractDir);
+    QProcess tar;
+    tar.setProcessChannelMode(QProcess::MergedChannels);
+    tar.start(QStringLiteral("tar"), { QStringLiteral("-xzf"), archivePath, QStringLiteral("-C"), extractDir });
+    if (!tar.waitForStarted(5000) || !tar.waitForFinished(60000)
+        || tar.exitStatus() != QProcess::NormalExit || tar.exitCode() != 0) {
+        if (error) *error = I18n::t(QStringLiteral("Не удалось распаковать архив обновления."));
+        tar.kill();
+        QDir(extractDir).removeRecursively();
+        return false;
+    }
+    QString candidate;
+    const QString direct = extractDir + QStringLiteral("/usr/bin/deeptiz-browser");
+    if (QFileInfo::exists(direct)) candidate = direct;
+    else {
+        QDirIterator it(extractDir, { QStringLiteral("deeptiz-browser") }, QDir::Files, QDirIterator::Subdirectories);
+        while (it.hasNext()) {
+            const QString p = it.next();
+            if (p.endsWith(QStringLiteral("/usr/bin/deeptiz-browser"))) { candidate = p; break; }
+            if (candidate.isEmpty()) candidate = p;
+        }
+    }
+    if (candidate.isEmpty() || QFileInfo(candidate).size() < 1024 * 1024) {
+        if (error) *error = I18n::t(QStringLiteral("В архиве обновления нет бинарника браузера."));
+        QDir(extractDir).removeRecursively();
+        return false;
+    }
+    const QString newPath = exePath + QStringLiteral(".new");
+    const QString oldPath = exePath + QStringLiteral(".old");
+    QFile::remove(newPath);
+    QFile::remove(oldPath);
+    if (!QFile::copy(candidate, newPath)) {
+        if (error) *error = I18n::t(QStringLiteral("Не удалось подготовить новый бинарник."));
+        QDir(extractDir).removeRecursively();
+        return false;
+    }
+    QFile::setPermissions(newPath, QFile::permissions(exePath) | QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner
+                          | QFileDevice::ReadUser | QFileDevice::ExeUser);
+    if (!QFile::rename(exePath, oldPath)) {
+        QFile::remove(newPath);
+        if (error) *error = I18n::t(QStringLiteral("Не удалось заменить файл браузера."));
+        QDir(extractDir).removeRecursively();
+        return false;
+    }
+    if (!QFile::rename(newPath, exePath)) {
+        QFile::rename(oldPath, exePath);
+        QFile::remove(newPath);
+        if (error) *error = I18n::t(QStringLiteral("Не удалось заменить файл браузера."));
+        QDir(extractDir).removeRecursively();
+        return false;
+    }
+    QFile::remove(oldPath);
+    QDir(extractDir).removeRecursively();
+    return true;
+}
+#endif
+
+} // namespace
+
+UpdateManager::UpdateManager(AppCore* core, QObject* parent)
+    : QObject(parent), m_core(core)
+{
+    m_nam = new QNetworkAccessManager(this);
+    m_timer = new QTimer(this);
+    int intervalSecs = 6 * 3600;
+    bool ok = false;
+    const int envSecs = qEnvironmentVariableIntValue("DEEPTIZ_UPDATE_INTERVAL_SECS", &ok);
+    if (ok && envSecs > 0) intervalSecs = envSecs;
+    m_timer->setInterval(intervalSecs * 1000);
+    connect(m_timer, &QTimer::timeout, this, [this]() { checkForUpdates(false); });
+}
+
+UpdateManager::~UpdateManager()
+{
+    shutdown();
+}
+
+void UpdateManager::shutdown()
+{
+    if (m_timer) m_timer->stop();
+    if (m_reply) {
+        m_reply->disconnect(this);
+        m_reply->abort();
+        m_reply->deleteLater();
+        m_reply = nullptr;
+    }
+    if (m_downloadFile) {
+        m_downloadFile->close();
+        delete m_downloadFile;
+        m_downloadFile = nullptr;
+    }
+    m_downloading = false;
+}
+
+void UpdateManager::start()
+{
+    const bool enabled = !m_core || !m_core->settings() || m_core->settings()->flag(QStringLiteral("autoUpdate"));
+    if (!enabled) {
+        setState(Phase::Disabled, I18n::t(QStringLiteral("Автоматические обновления отключены.")));
+        return;
+    }
+    int delayMs = 8000;
+    bool ok = false;
+    const int envDelay = qEnvironmentVariableIntValue("DEEPTIZ_UPDATE_INITIAL_DELAY_MS", &ok);
+    if (ok && envDelay >= 0) delayMs = envDelay;
+    QTimer::singleShot(delayMs, this, [this]() {
+        if (m_core && m_core->settings() && !m_core->settings()->flag(QStringLiteral("autoUpdate"))) {
+            setState(Phase::Disabled, I18n::t(QStringLiteral("Автоматические обновления отключены.")));
+            return;
+        }
+        checkForUpdates(false);
+    });
+    if (m_timer) m_timer->start();
+}
+
+quint32 UpdateManager::versionCode(const QString& version)
+{
+    const QVersionNumber v = QVersionNumber::fromString(QString(version).trimmed().remove(QRegularExpression(QStringLiteral("^[vV]"))));
+    if (v.isNull()) return 0;
+    const int major = qMax(0, v.majorVersion());
+    const int minor = qMax(0, v.minorVersion());
+    const int patch = v.segmentCount() > 2 ? qMax(0, v.segmentAt(2)) : 0;
+    if (major > 4000 || minor > 999 || patch > 999) return 0;
+    return static_cast<quint32>(major) * 1000000u + static_cast<quint32>(minor) * 1000u + static_cast<quint32>(patch);
+}
+
+QVariantMap UpdateManager::state() const
+{
+    QVariantMap s;
+    s[QStringLiteral("phase")] = phaseName(m_phase);
+    s[QStringLiteral("status")] = m_status;
+    s[QStringLiteral("error")] = m_error;
+    s[QStringLiteral("version")] = QCoreApplication::applicationVersion();
+    s[QStringLiteral("latestVersion")] = m_latestVersion;
+    s[QStringLiteral("releaseUrl")] = m_releaseUrl;
+    s[QStringLiteral("assetName")] = m_assetName;
+    s[QStringLiteral("received")] = m_received;
+    s[QStringLiteral("total")] = m_total;
+    s[QStringLiteral("progress")] = (m_total > 0) ? int((m_received * 100) / m_total) : 0;
+    s[QStringLiteral("canInstall")] = (m_phase == Phase::Ready);
+    s[QStringLiteral("systemInstall")] = isSystemInstall();
+    s[QStringLiteral("autoUpdate")] = m_core && m_core->settings() ? m_core->settings()->flag(QStringLiteral("autoUpdate")) : true;
+    return s;
+}
+
+void UpdateManager::setState(Phase phase, const QString& status, const QString& error)
+{
+    m_phase = phase;
+    m_status = status;
+    m_error = error;
+    emit statusChanged(state());
+}
+
+void UpdateManager::checkForUpdates(bool userInitiated)
+{
+    if (m_phase == Phase::Checking || m_downloading) return;
+    if (m_phase == Phase::Ready && !userInitiated) return;
+    if (!userInitiated && m_core && m_core->settings()
+        && !m_core->settings()->flag(QStringLiteral("autoUpdate"))) {
+        setState(Phase::Disabled, I18n::t(QStringLiteral("Автоматические обновления отключены.")));
+        return;
+    }
+    m_userInitiated = userInitiated;
+    if (m_reply) {
+        m_reply->disconnect(this);
+        m_reply->abort();
+        m_reply->deleteLater();
+        m_reply = nullptr;
+    }
+    QString url = qEnvironmentVariable("DEEPTIZ_UPDATE_URL").trimmed();
+    if (url.isEmpty())
+        url = QStringLiteral("https://api.github.com/repos/TIZZ13/DeepTiz-Browser/releases/latest");
+    QNetworkRequest req{ QUrl(url) };
+    req.setRawHeader("Accept", "application/vnd.github+json");
+    req.setHeader(QNetworkRequest::UserAgentHeader,
+                  QStringLiteral("DeepTiz-Browser/%1").arg(QCoreApplication::applicationVersion()));
+    req.setTransferTimeout(30000);
+    req.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
+    setState(Phase::Checking, I18n::t(QStringLiteral("Проверка обновлений…")));
+    QNetworkReply* reply = m_nam->get(req);
+    m_reply = reply;
+    connect(reply, &QNetworkReply::finished, this, [this, reply]() { onReleaseReply(reply); });
+}
+
+void UpdateManager::onReleaseReply(QNetworkReply* reply)
+{
+    if (!reply) return;
+    const QNetworkReply::NetworkError netError = reply->error();
+    const QString netErrorText = reply->errorString();
+    const int httpStatus = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+    const QByteArray data = reply->readAll();
+    if (m_reply == reply) m_reply = nullptr;
+    reply->deleteLater();
+    if (netError != QNetworkReply::NoError) {
+        setState(Phase::Error, QString(),
+                 I18n::t(QStringLiteral("Не удалось проверить обновления: %1")).arg(netErrorText));
+        return;
+    }
+    if (httpStatus != 0 && (httpStatus < 200 || httpStatus >= 300)) {
+        setState(Phase::Error, QString(),
+                 I18n::t(QStringLiteral("Не удалось проверить обновления: HTTP %1")).arg(httpStatus));
+        return;
+    }
+    QJsonParseError jerr{};
+    const QJsonDocument doc = QJsonDocument::fromJson(data, &jerr);
+    if (jerr.error != QJsonParseError::NoError || !doc.isObject()) {
+        setState(Phase::Error, QString(), I18n::t(QStringLiteral("Некорректный ответ сервера обновлений.")));
+        return;
+    }
+    const QJsonObject release = doc.object();
+    const QString tag = release.value(QStringLiteral("tag_name")).toString().trimmed();
+    if (tag.isEmpty()) {
+        setState(Phase::Error, QString(), I18n::t(QStringLiteral("В ответе сервера нет версии релиза.")));
+        return;
+    }
+    m_latestTag = tag;
+    m_latestVersion = tag;
+    if (m_latestVersion.startsWith(QLatin1Char('v'), Qt::CaseInsensitive)) m_latestVersion.remove(0, 1);
+    m_release = release;
+    m_releaseUrl = release.value(QStringLiteral("html_url")).toString();
+    const quint32 currentCode = versionCode(QCoreApplication::applicationVersion());
+    const quint32 latestCode = versionCode(m_latestVersion);
+    if (latestCode == 0 || latestCode <= currentCode) {
+        m_latestVersion.clear();
+        setState(Phase::UpToDate, I18n::t(QStringLiteral("У вас последняя версия (%1)")).arg(QCoreApplication::applicationVersion()));
+        return;
+    }
+    const QJsonArray assets = release.value(QStringLiteral("assets")).toArray();
+    m_checksumsUrl.clear();
+    for (const QJsonValue& v : assets) {
+        const QJsonObject a = v.toObject();
+        if (a.value(QStringLiteral("name")).toString() == QLatin1String("SHA256SUMS")) {
+            m_checksumsUrl = a.value(QStringLiteral("browser_download_url")).toString();
+            break;
+        }
+    }
+    QString assetName, assetUrl, err;
+    if (!selectAsset(release, &assetName, &assetUrl, &err) || assetUrl.isEmpty()) {
+        setState(Phase::Error, QString(), err.isEmpty() ? I18n::t(QStringLiteral("В релизе нет подходящего файла обновления.")) : err);
+        return;
+    }
+    m_assetName = assetName;
+    m_assetUrl = assetUrl;
+    if (m_checksumsUrl.isEmpty()) {
+        setState(Phase::Error, QString(), I18n::t(QStringLiteral("В релизе нет контрольных сумм (SHA256SUMS) — обновление отклонено.")));
+        return;
+    }
+    beginDownload();
+}
+
+bool UpdateManager::selectAsset(const QJsonObject& release, QString* name, QString* url, QString* error) const
+{
+    if (!name || !url) return false;
+    name->clear();
+    url->clear();
+    const QJsonArray assets = release.value(QStringLiteral("assets")).toArray();
+    for (const QJsonValue& v : assets) {
+        const QJsonObject a = v.toObject();
+        const QString n = a.value(QStringLiteral("name")).toString();
+        const QString u = a.value(QStringLiteral("browser_download_url")).toString();
+        if (n.isEmpty() || u.isEmpty()) continue;
+        const QString lower = n.toLower();
+        bool pick = false;
+#if defined(Q_OS_WIN)
+        pick = lower.contains(QLatin1String("win64")) && lower.endsWith(QLatin1String("setup.exe"));
+#else
+        if (isSystemInstall())
+            pick = lower.contains(QLatin1String("linux")) && lower.endsWith(QLatin1String(".deb"));
+        else
+            pick = lower.contains(QLatin1String("linux")) && lower.endsWith(QLatin1String(".tar.gz"));
+#endif
+        if (pick) {
+            *name = n;
+            *url = u;
+            return true;
+        }
+    }
+    if (error) *error = I18n::t(QStringLiteral("В релизе нет подходящего файла обновления."));
+    return false;
+}
+
+QString UpdateManager::platformAssetSuffix() const
+{
+#if defined(Q_OS_WIN)
+    return QStringLiteral("setup.exe");
+#else
+    return isSystemInstall() ? QStringLiteral(".deb") : QStringLiteral(".tar.gz");
+#endif
+}
+
+bool UpdateManager::isSystemInstall() const
+{
+#if defined(Q_OS_WIN)
+    return true;
+#else
+    const QString exe = QFileInfo(QCoreApplication::applicationFilePath()).canonicalFilePath();
+    return exe.startsWith(QLatin1String("/usr/")) || exe.startsWith(QLatin1String("/opt/"));
+#endif
+}
+
+void UpdateManager::beginDownload()
+{
+    if (m_checksumsUrl.isEmpty()) {
+        setState(Phase::Error, QString(), I18n::t(QStringLiteral("В релизе нет контрольных сумм (SHA256SUMS) — обновление отклонено.")));
+        return;
+    }
+    QNetworkRequest req{ QUrl(m_checksumsUrl) };
+    req.setHeader(QNetworkRequest::UserAgentHeader,
+                  QStringLiteral("DeepTiz-Browser/%1").arg(QCoreApplication::applicationVersion()));
+    req.setTransferTimeout(30000);
+    req.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
+    setState(Phase::Downloading, I18n::t(QStringLiteral("Обновление %1 скачивается…")).arg(m_latestVersion));
+    QNetworkReply* reply = m_nam->get(req);
+    m_reply = reply;
+    connect(reply, &QNetworkReply::finished, this, [this, reply]() { onChecksumsReply(reply); });
+}
+
+void UpdateManager::onChecksumsReply(QNetworkReply* reply)
+{
+    if (!reply) return;
+    const QNetworkReply::NetworkError netError = reply->error();
+    const QString netErrorText = reply->errorString();
+    const int httpStatus = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+    const QByteArray data = reply->readAll();
+    if (m_reply == reply) m_reply = nullptr;
+    reply->deleteLater();
+    if (netError != QNetworkReply::NoError) {
+        setState(Phase::Error, QString(),
+                 I18n::t(QStringLiteral("Не удалось скачать контрольные суммы: %1")).arg(netErrorText));
+        return;
+    }
+    if (httpStatus != 0 && (httpStatus < 200 || httpStatus >= 300)) {
+        setState(Phase::Error, QString(),
+                 I18n::t(QStringLiteral("Не удалось скачать контрольные суммы: HTTP %1")).arg(httpStatus));
+        return;
+    }
+    m_expectedSha.clear();
+    const QList<QByteArray> lines = data.split('\n');
+    for (const QByteArray& raw : lines) {
+        const QString line = QString::fromLatin1(raw).trimmed();
+        if (line.isEmpty()) continue;
+        const QStringList parts = line.split(QRegularExpression(QStringLiteral("\\s+")), Qt::SkipEmptyParts);
+        if (parts.size() < 2) continue;
+        const QString hash = parts.at(0).toLower();
+        QString fname = parts.at(1);
+        if (fname.startsWith(QLatin1Char('*'))) fname.remove(0, 1);
+        if (fname == m_assetName || QFileInfo(fname).fileName() == QFileInfo(m_assetName).fileName()) {
+            if (hash.size() == 64 && hash.contains(QRegularExpression(QStringLiteral("^[0-9a-f]{64}$")))) {
+                m_expectedSha = hash;
+                break;
+            }
+        }
+    }
+    if (m_expectedSha.isEmpty()) {
+        setState(Phase::Error, QString(), I18n::t(QStringLiteral("В SHA256SUMS нет суммы для файла обновления.")));
+        return;
+    }
+    resetDownload();
+    const QString safeName = QFileInfo(m_assetName).fileName();
+    m_downloadPath = QDir(QDir::tempPath()).filePath(QStringLiteral("deeptiz-update-") + safeName);
+    QFile::remove(m_downloadPath);
+    m_downloadFile = new QFile(m_downloadPath, this);
+    if (!m_downloadFile->open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+        const QString err = I18n::t(QStringLiteral("Не удалось создать временный файл обновления."));
+        delete m_downloadFile;
+        m_downloadFile = nullptr;
+        setState(Phase::Error, QString(), err);
+        return;
+    }
+    m_downloadData.clear();
+    m_received = 0;
+    m_total = 0;
+    m_downloading = true;
+    QNetworkRequest req{ QUrl(m_assetUrl) };
+    req.setHeader(QNetworkRequest::UserAgentHeader,
+                  QStringLiteral("DeepTiz-Browser/%1").arg(QCoreApplication::applicationVersion()));
+    req.setTransferTimeout(120000);
+    req.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
+    QNetworkReply* download = m_nam->get(req);
+    m_reply = download;
+    connect(download, &QNetworkReply::readyRead, this, [this, download]() {
+        if (!m_downloadFile) return;
+        const QByteArray chunk = download->readAll();
+        if (m_downloadFile->size() + chunk.size() > kMaxUpdateBytes) {
+            download->abort();
+            return;
+        }
+        m_downloadFile->write(chunk);
+    });
+    connect(download, &QNetworkReply::downloadProgress, this, &UpdateManager::onAssetProgress);
+    connect(download, &QNetworkReply::finished, this, [this, download]() { onAssetReply(download); });
+}
+
+void UpdateManager::onAssetProgress(qint64 received, qint64 total)
+{
+    m_received = received;
+    m_total = total;
+    if (m_phase == Phase::Downloading) emit statusChanged(state());
+}
+
+void UpdateManager::onAssetReply(QNetworkReply* reply)
+{
+    if (!reply) return;
+    if (m_downloadFile) {
+        while (reply->bytesAvailable() > 0) {
+            const QByteArray chunk = reply->readAll();
+            if (m_downloadFile->size() + chunk.size() <= kMaxUpdateBytes) m_downloadFile->write(chunk);
+        }
+        m_downloadFile->flush();
+        m_downloadFile->close();
+        delete m_downloadFile;
+        m_downloadFile = nullptr;
+    }
+    const QNetworkReply::NetworkError netError = reply->error();
+    const QString netErrorText = reply->errorString();
+    const int httpStatus = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+    if (m_reply == reply) m_reply = nullptr;
+    reply->deleteLater();
+    m_downloading = false;
+    if (netError != QNetworkReply::NoError) {
+        if (m_downloadPath.size() && QFileInfo(m_downloadPath).size() > kMaxUpdateBytes)
+            QFile::remove(m_downloadPath);
+        setState(Phase::Error, QString(),
+                 I18n::t(QStringLiteral("Не удалось скачать обновление: %1")).arg(netErrorText));
+        return;
+    }
+    if (httpStatus != 0 && (httpStatus < 200 || httpStatus >= 300)) {
+        QFile::remove(m_downloadPath);
+        setState(Phase::Error, QString(),
+                 I18n::t(QStringLiteral("Не удалось скачать обновление: HTTP %1")).arg(httpStatus));
+        return;
+    }
+    finishDownload();
+}
+
+void UpdateManager::finishDownload()
+{
+    QFile f(m_downloadPath);
+    if (!f.exists() || !f.open(QIODevice::ReadOnly)) {
+        setState(Phase::Error, QString(), I18n::t(QStringLiteral("Файл обновления не сохранился.")));
+        return;
+    }
+    if (f.size() <= 0 || f.size() > kMaxUpdateBytes) {
+        f.close();
+        QFile::remove(m_downloadPath);
+        setState(Phase::Error, QString(), I18n::t(QStringLiteral("Файл обновления повреждён.")));
+        return;
+    }
+    QCryptographicHash hash(QCryptographicHash::Sha256);
+    if (!hash.addData(&f)) {
+        f.close();
+        QFile::remove(m_downloadPath);
+        setState(Phase::Error, QString(), I18n::t(QStringLiteral("Не удалось проверить обновление.")));
+        return;
+    }
+    f.close();
+    const QString actual = QString::fromLatin1(hash.result().toHex());
+    if (actual.compare(m_expectedSha, Qt::CaseInsensitive) != 0) {
+        QFile::remove(m_downloadPath);
+        setState(Phase::Error, QString(), I18n::t(QStringLiteral("Контрольная сумма обновления не совпадает.")));
+        return;
+    }
+#if defined(Q_OS_WIN)
+    const bool allowUnsigned = qEnvironmentVariableIntValue("DEEPTIZ_ALLOW_UNSIGNED_UPDATE") != 0;
+    if (!verifyAuthenticode(m_downloadPath) && !allowUnsigned) {
+        QFile::remove(m_downloadPath);
+        setState(Phase::Error, QString(),
+                 I18n::t(QStringLiteral("Цифровая подпись установщика недействительна — установка отменена.")));
+        return;
+    }
+#endif
+    m_received = f.size();
+    m_total = m_total > 0 ? m_total : m_received;
+    setState(Phase::Ready, I18n::t(QStringLiteral("Обновление %1 загружено")).arg(m_latestVersion));
+    maybePromptInstall();
+}
+
+void UpdateManager::maybePromptInstall()
+{
+    if (m_readyPrompted) return;
+    m_readyPrompted = true;
+    if (qEnvironmentVariableIsSet("DEEPTIZ_NO_UPDATE_PROMPT")) return;
+    if (!QCoreApplication::instance()) return;
+    if (QMessageBox::question(nullptr, I18n::t(QStringLiteral("Обновление DeepTiz")),
+                              I18n::t(QStringLiteral("Доступно обновление DeepTiz %1. Установить сейчас?"))
+                                  .arg(m_latestVersion),
+                              QMessageBox::Yes | QMessageBox::No, QMessageBox::Yes) == QMessageBox::Yes) {
+        installUpdate();
+    }
+}
+
+QVariantMap UpdateManager::installUpdate()
+{
+    QVariantMap out;
+    if (m_phase != Phase::Ready || m_downloadPath.isEmpty() || !QFileInfo::exists(m_downloadPath)) {
+        out[QStringLiteral("ok")] = false;
+        out[QStringLiteral("error")] = I18n::t(QStringLiteral("Обновление ещё не готово к установке."));
+        return out;
+    }
+    const QString exePath = QCoreApplication::applicationFilePath();
+    const QStringList runArgs = QCoreApplication::arguments().mid(1);
+    bool started = false;
+    QString error;
+#if defined(Q_OS_WIN)
+    started = QProcess::startDetached(m_downloadPath,
+                                      { QStringLiteral("/VERYSILENT"), QStringLiteral("/SUPPRESSMSGBOXES"),
+                                        QStringLiteral("/NORESTART"), QStringLiteral("/CLOSEAPPLICATIONS") });
+    if (!started) error = I18n::t(QStringLiteral("Не удалось запустить установщик обновления."));
+#else
+    if (isSystemInstall() && m_assetName.toLower().endsWith(QLatin1String(".deb"))) {
+        const QString script = QStringLiteral("pkexec dpkg -i %1; nohup %2 >/dev/null 2>&1 &")
+                                   .arg(shellQuote(m_downloadPath), shellQuote(exePath));
+        started = QProcess::startDetached(QStringLiteral("/bin/sh"), { QStringLiteral("-c"), script });
+        if (!started) error = I18n::t(QStringLiteral("Не удалось запустить установку пакета обновления."));
+    } else if (m_assetName.toLower().endsWith(QLatin1String(".tar.gz"))) {
+        started = applyPortableLinuxUpdate(m_downloadPath, &error);
+        if (started) {
+            QStringList args = runArgs;
+            QProcess::startDetached(exePath, args);
+        }
+    } else {
+        error = I18n::t(QStringLiteral("Этот тип обновления нельзя установить автоматически."));
+    }
+#endif
+    if (!started) {
+        setState(Phase::Error, QString(), error.isEmpty() ? I18n::t(QStringLiteral("Не удалось установить обновление.")) : error);
+        out[QStringLiteral("ok")] = false;
+        out[QStringLiteral("error")] = m_error;
+        return out;
+    }
+    out[QStringLiteral("ok")] = true;
+    out[QStringLiteral("restarting")] = true;
+    m_phase = Phase::Idle;
+    QTimer::singleShot(120, qApp, &QCoreApplication::quit);
+    return out;
+}
+
+void UpdateManager::resetDownload()
+{
+    if (m_downloadFile) {
+        m_downloadFile->close();
+        delete m_downloadFile;
+        m_downloadFile = nullptr;
+    }
+    m_downloadData.clear();
+    m_received = 0;
+    m_total = 0;
+    m_readyPrompted = false;
+}

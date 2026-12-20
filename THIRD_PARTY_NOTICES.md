@@ -12,3 +12,7 @@ DeepTiz Browser is distributed under the GNU General Public License v3.0 or late
 
 ## Icons
 - Original SVG icons in `resources/icons/` and the DeepTiz logo (`assets/logo*.png`, `resources/images/`).
+
+## Additional components
+
+- **miniz** (3.x, `src/third_party/miniz`) — MIT / Unlicense dual license, Copyright RAD Game Tools, Valve, Rich Geldreich, Tenacious Software. Used for ZIP/CRX archive extraction in the extensions manager.

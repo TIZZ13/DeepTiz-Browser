@@ -25,3 +25,8 @@ Clear cache, cookies, history, and site data in **Settings → Data & downloads*
 
 ## Open source
 The full source is available under GPL-3.0-or-later at https://github.com/TIZZ13/DeepTiz-Browser — you can audit every network path yourself.
+
+## Update checks and extensions
+
+- **Automatic updates.** When "Automatically check for and download updates in the background" is enabled (Settings → About, default on), DeepTiz requests the latest release metadata from the GitHub Releases API (`api.github.com/repos/TIZZ13/DeepTiz-Browser/releases/latest`), downloads `SHA256SUMS` and the platform update file from GitHub release assets, verifies the SHA-256 checksum and (on Windows) the Authenticode signature before offering installation. This contacts GitHub and reveals your IP address to GitHub like any HTTPS request. Disable the switch to prevent automatic checks; manual checks happen only when you press "Check for updates".
+- **Extensions.** Installing an extension from Chrome Web Store downloads the CRX package from Google (`clients2.google.com`). Extension files and local extension storage are kept under the browser data directory (`extensions/`). Enabled extension content scripts run in an isolated JavaScript world and may perform network requests on pages they match, just like page content. Review extensions before installing. DeepTiz supports a compatible subset of Web Extensions (content scripts, CSS, basic runtime/storage APIs); background service workers, popups and native messaging are not supported by Qt WebEngine.

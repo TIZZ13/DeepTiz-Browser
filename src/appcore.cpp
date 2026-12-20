@@ -8,6 +8,8 @@
 #include "i18n.h"
 #include "firefoximport.h"
 #include "fonts.h"
+#include "extensionmanager.h"
+#include "updatemanager.h"
 #include "settings.h"
 #include "stores.h"
 #include "theme.h"
@@ -63,7 +65,9 @@ AppCore::AppCore(QObject* parent)
     m_filterUpdater = new FilterUpdater(m_adBlocker, m_settings, this);
     m_restoreUrls = m_settings->list(QStringLiteral("sessionUrls"));
     applyProxy();
+    m_extensions = new ExtensionManager(this);
     m_context = new BrowserContext(this, false, this);
+    m_updates = new UpdateManager(this);
 
     connect(m_settings, &Settings::changed, this, &AppCore::onSettingChanged);
     connect(m_settings, &Settings::bulkChanged, this, [this]() {
@@ -282,6 +286,7 @@ void AppCore::start(const QStringList& args)
 {
     if (m_started) return;
     m_started = true;
+    if (m_updates) m_updates->start();
 
     // Загружаем существующие cookies в известный список до открытия окон,
     // чтобы работала точечная чистка при CookieMismatch/капче.
@@ -313,6 +318,7 @@ void AppCore::start(const QStringList& args)
     }
 
     QStringList urls;
+    QStringList extensionPaths;
     bool privateFlag = false;
     for (int i = 0; i < args.size(); ++i) {
         const QString a = args.at(i);
@@ -322,8 +328,19 @@ void AppCore::start(const QStringList& args)
             continue;
         }
         if (a.startsWith(QLatin1String("--url="))) { urls << a.mid(6); continue; }
+        if (a == QLatin1String("--install-extension")) {
+            if (i + 1 < args.size()) extensionPaths << args.at(++i);
+            continue;
+        }
+        if (a.startsWith(QLatin1String("--install-extension="))) {
+            extensionPaths << a.mid(20);
+            continue;
+        }
         if (a.startsWith(QLatin1Char('-'))) continue;
         urls << a;
+    }
+    for (const QString& path : extensionPaths) {
+        if (m_extensions) m_extensions->installFromFile(path);
     }
 
     if (m_settings->flag(QStringLiteral("adblock"))) {
@@ -393,6 +410,7 @@ void AppCore::shutdown()
                          static_cast<int>(qMin<quint64>(m_adBlocker->totalBlocked(), 2000000000ULL)));
     if (m_history) m_history->save();
     if (m_bookmarks) m_bookmarks->save();
+    if (m_updates) m_updates->shutdown();
     m_settings->saveNow();
 }
 

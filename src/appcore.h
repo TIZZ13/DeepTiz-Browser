@@ -16,9 +16,11 @@ class BookmarkStore;
 class BrowserContext;
 class BrowserWindow;
 class DownloadManager;
+class ExtensionManager;
 class FilterUpdater;
 class HistoryStore;
 class Settings;
+class UpdateManager;
 class Theme;
 
 class AppCore : public QObject
@@ -39,6 +41,8 @@ public:
     FilterUpdater* filterUpdater() const { return m_filterUpdater; }
     DownloadManager* downloads() const { return m_downloads; }
     BrowserContext* persistentContext() const { return m_context; }
+    ExtensionManager* extensions() const { return m_extensions; }
+    UpdateManager* updateManager() const { return m_updates; }
 
     QUrl urlFromInput(const QString& input) const;
     QString searchUrl(const QString& query) const;
@@ -96,6 +100,8 @@ private:
     AdBlocker* m_adBlocker = nullptr;
     FilterUpdater* m_filterUpdater = nullptr;
     DownloadManager* m_downloads = nullptr;
+    ExtensionManager* m_extensions = nullptr;
+    UpdateManager* m_updates = nullptr;
     BrowserContext* m_context = nullptr;
 
     QList<BrowserWindow*> m_windows;

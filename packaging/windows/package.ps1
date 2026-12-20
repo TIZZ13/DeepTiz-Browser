@@ -27,10 +27,18 @@ $QtRoot = $env:QT_ROOT_DIR
 if (-not $QtRoot) { $QtRoot = $env:Qt6_DIR }
 if (-not $QtRoot) { throw "QT_ROOT_DIR is not set (path to Qt 6 MSVC 2022 x64 with WebEngine)" }
 $windeployqt = Get-ChildItem -Path $QtRoot -Filter windeployqt.exe -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+
 if (-not $windeployqt) { throw "windeployqt.exe not found in $QtRoot" }
 $target = Join-Path $Stage "deeptiz-browser.exe"
 & $windeployqt.FullName --release --no-translations --compiler-runtime --dir $Stage $target
 if ($LASTEXITCODE -ne 0) { throw "windeployqt exited with code $LASTEXITCODE" }
+$signScript = Join-Path $PSScriptRoot "sign.ps1"
+if (Test-Path $signScript) {
+    $signFiles = @($target)
+    $engine = Join-Path $Stage "QtWebEngineProcess.exe"
+    if (Test-Path $engine) { $signFiles += $engine }
+    & $signScript -Files $signFiles
+}
 
 foreach ($doc in @("LICENSE", "README.md", "PRIVACY.md", "THIRD_PARTY_NOTICES.md", "CHANGELOG.md")) {
     $src = Join-Path $Root $doc

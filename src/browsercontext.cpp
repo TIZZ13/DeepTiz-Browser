@@ -1,5 +1,6 @@
 #include "browsercontext.h"
 #include "fonts.h"
+#include "extensionmanager.h"
 #include "adblocker.h"
 #include "appcore.h"
 #include "downloadmanager.h"
@@ -166,6 +167,9 @@ BrowserContext::BrowserContext(AppCore* core, bool privateMode, QObject* parent)
     applyUserAgent();
     applySettings();
     applyScripts();
+    if (m_core && m_core->extensions()) {
+        connect(m_core->extensions(), &ExtensionManager::changed, this, &BrowserContext::refreshExtensions);
+    }
 }
 
 BrowserContext::~BrowserContext()
@@ -383,6 +387,38 @@ void BrowserContext::applyScripts()
     installAntiFingerprintScript();
     installTypingScript();
     installFontScript();
+    installExtensionScripts();
+}
+
+void BrowserContext::refreshExtensions()
+{
+    if (!m_profile) return;
+    installExtensionScripts();
+}
+
+void BrowserContext::installExtensionScripts()
+{
+    if (!m_profile) return;
+    auto* scripts = m_profile->scripts();
+    for (const QString& name : std::as_const(m_extensionScriptNames)) {
+        const QList<QWebEngineScript> found = scripts->find(name);
+        for (const QWebEngineScript& old : found) scripts->remove(old);
+    }
+    m_extensionScriptNames.clear();
+    if (!m_core || !m_core->extensions()) return;
+    for (const ExtensionInjectScript& inject : m_core->extensions()->injectionScripts()) {
+        QWebEngineScript script;
+        script.setName(inject.name);
+        script.setSourceCode(inject.source);
+        QWebEngineScript::InjectionPoint point = QWebEngineScript::DocumentReady;
+        if (inject.runAt == QLatin1String("document_start")) point = QWebEngineScript::DocumentCreation;
+        else if (inject.runAt == QLatin1String("document_idle")) point = QWebEngineScript::Deferred;
+        script.setInjectionPoint(point);
+        script.setWorldId(QWebEngineScript::ApplicationWorld);
+        script.setRunsOnSubFrames(inject.allFrames);
+        scripts->insert(script);
+        m_extensionScriptNames.append(inject.name);
+    }
 }
 
 void BrowserContext::loadKnownCookies()

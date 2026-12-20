@@ -164,6 +164,7 @@ QVariantMap Settings::defaults()
     m[QStringLiteral("firefoxCookieImportDone")] = false;
     m[QStringLiteral("googleCaptchaCookiesRestored")] = false;
     m[QStringLiteral("googleEnidCleanupDone")] = false;
+    m[QStringLiteral("autoUpdate")] = true;
     return m;
 }
 

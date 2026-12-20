@@ -231,6 +231,13 @@ More details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 - **Linux**: `~/.config/deeptiz-browser/` (settings, bookmarks, history, favicons, filters) and `~/.local/share/deeptiz-browser/` (profile, cache).
 - **Windows**: `%APPDATA%\DeepTiz Browser\` and `%LOCALAPPDATA%\DeepTiz Browser\`.
 
+## Extensions, updates and security
+
+- **Extensions (Web Store-compatible subset).** In **Settings → Extensions** you can install `.crx`/`.zip` packages or paste a Chrome Web Store link/ID. Content scripts, CSS and basic `chrome.runtime`/`chrome.storage` APIs run in an isolated world. Qt WebEngine does not support full Chrome extension APIs (background service workers, popups, native messaging), so some extensions are partially compatible — the UI reports unsupported parts.
+- **Automatic updates.** Background update checks use GitHub Releases and can be disabled in **Settings → About**. Downloads are verified with SHA-256 from the release's `SHA256SUMS`; Windows installers are checked with Authenticode when signed. The release pipeline generates checksums and, when secrets are configured, GPG signatures for Linux assets and Authenticode signatures for Windows binaries — see [docs/CODE_SIGNING.md](docs/CODE_SIGNING.md).
+- **Chromium/Qt security updates.** `.github/qt-version` pins the Qt 6.8 LTS WebEngine/Chromium build. A weekly workflow (`.github/workflows/upstream-security.yml`) checks for newer Qt 6.8 patch releases and opens a PR after CI runs on Linux and Windows — see [docs/UPSTREAM_UPDATES.md](docs/UPSTREAM_UPDATES.md).
+- **Farble anti-fingerprinting.** Canvas, WebGL and AudioContext get deterministic per-session, per-site micro-noise instead of being blocked, so pages keep working while fingerprints cannot be linked across sites or sessions.
+
 ## Known Limitations
 - Bundled third-party fonts (e.g. Terraria/Minecraft) should be reviewed for redistribution terms before broad public distribution; see `THIRD_PARTY_NOTICES.md`.
 - DRM-protected streaming (Widevine) is not bundled by Qt WebEngine.

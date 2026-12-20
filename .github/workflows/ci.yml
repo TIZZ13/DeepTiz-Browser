@@ -23,10 +23,15 @@ jobs:
             libxdamage1 libxrandr2 libxtst6 libasound2t64 libxcb-cursor0 libxcb-icccm4 \
             libxcb-image0 libxcb-keysyms1 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 \
             libegl1 libopengl0 libfontconfig1 libfreetype6
+      - name: Read Qt version
+        id: qtver
+        shell: bash
+        run: echo "version=$(cat .github/qt-version)" >> "$GITHUB_OUTPUT"
+
       - name: Install Qt 6 with WebEngine
         uses: jurplel/install-qt-action@v4
         with:
-          version: '6.8.3'
+          version: ${{ steps.qtver.outputs.version }}
           arch: 'linux_gcc_64'
           modules: 'qtwebengine qtwebchannel qtpositioning'
           cache: true
@@ -55,10 +60,15 @@ jobs:
         shell: pwsh
     steps:
       - uses: actions/checkout@v4
+      - name: Read Qt version
+        id: qtver
+        shell: bash
+        run: echo "version=$(cat .github/qt-version)" >> "$GITHUB_OUTPUT"
+
       - name: Install Qt 6 with WebEngine
         uses: jurplel/install-qt-action@v4
         with:
-          version: '6.8.3'
+          version: ${{ steps.qtver.outputs.version }}
           arch: 'win64_msvc2022_64'
           modules: 'qtwebengine qtwebchannel qtpositioning'
           cache: true

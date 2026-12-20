@@ -23,10 +23,15 @@ jobs:
             libxdamage1 libxrandr2 libxtst6 libasound2t64 libxcb-cursor0 libxcb-icccm4 \
             libxcb-image0 libxcb-keysyms1 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 \
             libegl1 libopengl0 libfontconfig1 libfreetype6
+      - name: Read Qt version
+        id: qtver
+        shell: bash
+        run: echo "version=$(cat .github/qt-version)" >> "$GITHUB_OUTPUT"
+
       - name: Install Qt 6 with WebEngine
         uses: jurplel/install-qt-action@v4
         with:
-          version: '6.8.3'
+          version: ${{ steps.qtver.outputs.version }}
           arch: 'linux_gcc_64'
           modules: 'qtwebengine qtwebchannel qtpositioning'
           cache: true
@@ -55,10 +60,15 @@ jobs:
         shell: pwsh
     steps:
       - uses: actions/checkout@v4
+      - name: Read Qt version
+        id: qtver
+        shell: bash
+        run: echo "version=$(cat .github/qt-version)" >> "$GITHUB_OUTPUT"
+
       - name: Install Qt 6 with WebEngine
         uses: jurplel/install-qt-action@v4
         with:
-          version: '6.8.3'
+          version: ${{ steps.qtver.outputs.version }}
           arch: 'win64_msvc2022_64'
           modules: 'qtwebengine qtwebchannel qtpositioning'
           cache: true
@@ -81,6 +91,10 @@ jobs:
           ctest --test-dir build --output-on-failure
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Package zip
+        env:
+          WINDOWS_PFX_BASE64: ${{ secrets.WINDOWS_PFX_BASE64 }}
+          WINDOWS_PFX_PASSWORD: ${{ secrets.WINDOWS_PFX_PASSWORD }}
+          WINDOWS_CERT_THUMBPRINT: ${{ secrets.WINDOWS_CERT_THUMBPRINT }}
         run: |
           $ErrorActionPreference = 'Stop'
           pwsh -NoProfile -File packaging/windows/package.ps1 -BuildDir build -Configuration Release
@@ -95,6 +109,16 @@ jobs:
           $stage = (Resolve-Path ("dist\DeepTiz-Browser-$ver-win64")).Path
           $out = (Resolve-Path dist).Path
           & $iscc.FullName "/DMyAppVersion=$ver" "/DSourceDir=$stage" "/DOutputDir=$out" "packaging\windows\deeptiz.iss"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Sign Windows installer
+        env:
+          WINDOWS_PFX_BASE64: ${{ secrets.WINDOWS_PFX_BASE64 }}
+          WINDOWS_PFX_PASSWORD: ${{ secrets.WINDOWS_PFX_PASSWORD }}
+          WINDOWS_CERT_THUMBPRINT: ${{ secrets.WINDOWS_CERT_THUMBPRINT }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $installers = @(Get-ChildItem dist -Filter '*setup.exe' | ForEach-Object { $_.FullName })
+          & packaging/windows/sign.ps1 -Files $installers
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - uses: actions/upload-artifact@v4
         with:
@@ -116,6 +140,11 @@ jobs:
           mkdir -p release-assets
           find artifacts -type f \( -name '*.deb' -o -name '*.tar.gz' -o -name '*.zip' -o -name '*setup.exe' \) -exec cp -v {} release-assets/ \;
           ls -lh release-assets
+      - name: Generate checksums and sign Linux assets
+        env:
+          GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
+          GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
+        run: bash packaging/linux/sign.sh release-assets
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.ref_type == 'tag' && github.ref_name || 'v1.0.0' }}

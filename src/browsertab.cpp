@@ -1,4 +1,5 @@
 #include "browsertab.h"
+#include "extensionmanager.h"
 #include "appcore.h"
 #include "bridge.h"
 #include "browsercontext.h"
@@ -25,6 +26,8 @@
 #include <QPointer>
 #include <QStackedWidget>
 #include <QTimer>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QWebChannel>
 #include <QWebEngineCertificateError>
 #include <QWebEngineFindTextResult>
@@ -78,6 +81,31 @@ QString permissionText(QWebEnginePermission::PermissionType type)
 BrowserPage::BrowserPage(BrowserTab* tab, QWebEngineProfile* profile)
     : QWebEnginePage(profile, tab), m_tab(tab)
 {
+}
+
+void BrowserPage::javaScriptConsoleMessage(QWebEnginePage::JavaScriptConsoleMessageLevel level,
+                                          const QString& message, int lineNumber, const QString& sourceID)
+{
+    static const QString prefix = QStringLiteral("__DT_EXT_STORAGE__");
+    if (message.startsWith(prefix) && m_tab && m_tab->core() && m_tab->core()->extensions()) {
+        const QString rest = message.mid(prefix.size());
+        const QString token = m_tab->core()->extensions()->storageToken();
+        if (!token.isEmpty() && rest.startsWith(token)) {
+            QJsonParseError err{};
+            const QJsonDocument doc = QJsonDocument::fromJson(rest.mid(token.size()).toUtf8(), &err);
+            if (err.error == QJsonParseError::NoError && doc.isObject()) {
+                const QJsonObject o = doc.object();
+                const QString id = o.value(QStringLiteral("id")).toString();
+                const QJsonObject data = o.value(QStringLiteral("data")).toObject();
+                if (!id.isEmpty()) m_tab->core()->extensions()->updateStorage(id, data);
+                return;
+            }
+        }
+    }
+    if (qEnvironmentVariableIsSet("DEEPTIZ_DEBUG")) {
+        std::fprintf(stderr, "[DeepTiz] console(%d) %s (%s:%d)\n", int(level),
+                     qPrintable(message), qPrintable(sourceID), lineNumber);
+    }
 }
 
 bool BrowserPage::acceptNavigationRequest(const QUrl& url, NavigationType type, bool isMainFrame)

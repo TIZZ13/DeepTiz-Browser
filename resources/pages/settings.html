@@ -600,7 +600,15 @@
             .about-hero { align-items: flex-start; }
             .about-hero img { width: 52px; height: 52px; border-radius: 14px; }
         }
-    </style>
+            .ext-item { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--border); }
+        .ext-item:last-child { border-bottom: none; }
+        .ext-meta { min-width: 0; }
+        .ext-name { font-weight: 600; color: var(--text); }
+        .ext-sub { font-size: 11.5px; color: var(--muted); margin-top: 3px; word-break: break-word; }
+        .ext-warn { font-size: 11px; color: #e7b16a; margin-top: 5px; }
+        .ext-actions { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+        .ext-empty { color: var(--muted); font-size: 12.5px; }
+</style>
 </head>
 <body>
 <div class="layout">
@@ -634,7 +642,11 @@
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6"/><path d="M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/></svg>
                 Данные
             </a>
-            <div class="nav-group">Информация</div>
+            <a href="#extensions" data-panel="extensions">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="8" height="8" rx="1.5"/><rect x="13" y="3" width="8" height="8" rx="1.5"/><rect x="3" y="13" width="8" height="8" rx="1.5"/><rect x="13" y="13" width="8" height="8" rx="1.5"/></svg>
+        Расширения
+    </a>
+    <div class="nav-group">Информация</div>
             <a href="#about" data-panel="about">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7h.01"/></svg>
                 О браузере
@@ -1477,7 +1489,30 @@
             </div>
         </section>
 
-        <!-- ================================ ABOUT ================================= -->
+                <section class="panel" id="panel-extensions">
+            <div class="panel-head">
+                <h1>Расширения</h1>
+                <p>Установка расширений из Chrome Web Store и файлов .crx/.zip. Поддерживаются content-скрипты, CSS и базовые chrome.runtime/storage; фоновые service worker, popup и native messaging Qt WebEngine не поддерживает.</p>
+            </div>
+
+            <div class="card card-pad">
+                <div class="card-title">Установить расширение</div>
+                <p class="card-desc">Вставь ссылку или ID из Chrome Web Store либо выбери файл .crx/.zip.</p>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
+                    <input type="text" id="extStoreInput" class="input w-lg" placeholder="https://chromewebstore.google.com/detail/.../id или ID (32 символа)" spellcheck="false">
+                    <button type="button" class="btn small primary" id="extInstallStoreBtn">Установить из Web Store</button>
+                    <button type="button" class="btn small" id="extInstallFileBtn">Установить из файла…</button>
+                </div>
+                <div id="extNotice" class="card-desc" style="margin-top:10px"></div>
+            </div>
+
+            <div class="card card-pad">
+                <div class="card-title">Установленные расширения</div>
+                <div id="extList"><div class="ext-empty">Загрузка…</div></div>
+            </div>
+        </section>
+
+<!-- ================================ ABOUT ================================= -->
         <section class="panel" id="panel-about">
             <div class="panel-head">
                 <h1>О браузере</h1>
@@ -1509,6 +1544,20 @@
                     <div class="info-row"><div class="k">Данные и кэш</div><div class="v"><span class="path" id="pathData">—</span></div></div>
                     <div class="info-row"><div class="k">Фильтры</div><div class="v"><span class="path" id="pathFilters">—</span></div></div>
                     <div class="info-row"><div class="k">Загрузки</div><div class="v"><span class="path" id="pathDownloads">—</span></div></div>
+                </div>
+            </div>
+
+            <div class="card card-pad">
+                <div class="card-title">Обновления</div>
+                <p class="card-desc">Фоновое обновление проверяет новые версии на GitHub Releases и загружает обновление с проверкой контрольной суммы. В установщике Windows дополнительно проверяется цифровая подпись.</p>
+                <div class="row" style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:12px;cursor:pointer">
+                    <span>Автоматически проверять и скачивать обновления в фоне</span>
+                    <label class="switch"><input type="checkbox" data-key="autoUpdate"><span class="slider"></label>
+                </div>
+                <div id="updateStatus" class="card-desc" style="margin-top:10px">—</div>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
+                    <button type="button" class="btn small" id="checkUpdateBtn">Проверить обновления</button>
+                    <button type="button" class="btn small primary" id="installUpdateBtn" hidden>Установить и перезапустить</button>
                 </div>
             </div>
 
@@ -2074,7 +2123,132 @@
         $('customFilters').addEventListener('input', updateCustomFiltersMeta);
     }
 
+    function renderExtensions(list) {
+        var box = $('extList');
+        if (!box) return;
+        if (!list || !list.length) {
+            box.innerHTML = '<div class="ext-empty">Расширения не установлены.</div>';
+            return;
+        }
+        box.innerHTML = '';
+        list.forEach(function (e) {
+            var row = document.createElement('div');
+            row.className = 'ext-item';
+            var meta = document.createElement('div');
+            meta.className = 'ext-meta';
+            var name = document.createElement('div');
+            name.className = 'ext-name';
+            name.textContent = (e.name || e.id) + ' ' + (e.version ? ('· ' + e.version) : '');
+            var sub = document.createElement('div');
+            sub.className = 'ext-sub';
+            sub.textContent = (e.builtIn ? DT.t('Встроенное') + ' · ' : '') + (e.source === 'chrome-web-store' ? 'Chrome Web Store' : (e.source === 'file' ? DT.t('Файл') : (e.source || ''))) + (e.sourceUrl ? (' · ' + e.sourceUrl) : '');
+            meta.appendChild(name); meta.appendChild(sub);
+            if (e.description) { var desc = document.createElement('div'); desc.className = 'ext-sub'; desc.textContent = e.description; meta.appendChild(desc); }
+            if (e.unsupported && e.unsupported.length) { var warn = document.createElement('div'); warn.className = 'ext-warn'; warn.textContent = DT.t('Не поддерживается') + ': ' + e.unsupported.join(', '); meta.appendChild(warn); }
+            var actions = document.createElement('div'); actions.className = 'ext-actions';
+            var toggle = document.createElement('button'); toggle.type = 'button'; toggle.className = 'btn small'; toggle.textContent = e.enabled ? DT.t('Выключить') : DT.t('Включить');
+            toggle.addEventListener('click', function () {
+                if (!window.deep) return;
+                var res = window.deep.setExtensionEnabled(e.id, !e.enabled);
+                if (res && res.then) res.then(function () { refreshExtensions(); }).catch(function () { refreshExtensions(); });
+                else refreshExtensions();
+            });
+            var del = document.createElement('button'); del.type = 'button'; del.className = 'btn small'; del.textContent = DT.t('Удалить');
+            del.addEventListener('click', function () {
+                if (!window.deep) return;
+                if (!window.confirm(DT.t('Удалить расширение') + ' «' + (e.name || e.id) + '»?')) return;
+                var res = window.deep.removeExtension(e.id);
+                if (res && res.then) res.then(function () { refreshExtensions(); }).catch(function () { refreshExtensions(); });
+                else refreshExtensions();
+            });
+            actions.appendChild(toggle); actions.appendChild(del);
+            row.appendChild(meta); row.appendChild(actions);
+            box.appendChild(row);
+        });
+    }
+    function refreshExtensions() {
+        if (!window.deep || !window.deep.getExtensions) return;
+        try { window.deep.getExtensions().then(renderExtensions).catch(function () {}); } catch (e) {}
+    }
+    function renderUpdateState(st) {
+        st = st || {};
+        var status = $('updateStatus');
+        if (status) {
+            var label = st.status || '—';
+            if (st.error) label += ' · ' + st.error;
+            if (st.phase === 'downloading' && st.total > 0) label += ' (' + Math.round((st.received || 0) * 100 / st.total) + '%)';
+            status.textContent = label;
+        }
+        var inst = $('installUpdateBtn');
+        if (inst) inst.hidden = !(st.canInstall || st.phase === 'ready');
+        var chk = $('checkUpdateBtn');
+        if (chk) chk.disabled = (st.phase === 'checking' || st.phase === 'downloading');
+    }
+    function refreshUpdateState() {
+        if (!window.deep || !window.deep.getUpdateState) return;
+        try { window.deep.getUpdateState().then(renderUpdateState).catch(function () {}); } catch (e) {}
+    }
+    function connectAppEvents(deep) {
+        if (!deep) return;
+        try {
+            if (deep.extensionsChanged && deep.extensionsChanged.connect) deep.extensionsChanged.connect(function () { refreshExtensions(); });
+            if (deep.extensionInstalled && deep.extensionInstalled.connect) deep.extensionInstalled.connect(function (id, name) { var n = $('extNotice'); if (n) n.textContent = DT.t('Расширение установлено.') + (name ? (' ' + name) : ''); refreshExtensions(); });
+            if (deep.extensionError && deep.extensionError.connect) deep.extensionError.connect(function (msg) { var n = $('extNotice'); if (n) n.textContent = msg || DT.t('Не удалось установить расширение.'); });
+            if (deep.updateStatusChanged && deep.updateStatusChanged.connect) deep.updateStatusChanged.connect(function (st) { renderUpdateState(st); });
+        } catch (e) {}
+        refreshExtensions();
+        refreshUpdateState();
+    }
+
     function bindActions() {
+        var extFileBtn = $('extInstallFileBtn');
+        if (extFileBtn) extFileBtn.addEventListener('click', function () {
+            if (!window.deep || !window.deep.installExtensionFromFile) return;
+            var notice = $('extNotice'); if (notice) notice.textContent = DT.t('Установка…');
+            try {
+                var res = window.deep.installExtensionFromFile();
+                if (res && res.then) res.then(function (r) {
+                    if (r && r.cancelled) { if (notice) notice.textContent = ''; refreshExtensions(); return; }
+                    if (notice) notice.textContent = (r && r.ok) ? (DT.t('Расширение установлено') + ': ' + (r.name || r.id || '')) : ((r && r.error) || DT.t('Не удалось установить расширение.'));
+                    refreshExtensions();
+                }).catch(function () { if (notice) notice.textContent = 'Не удалось установить расширение.'; });
+                else { if (notice) notice.textContent = ''; refreshExtensions(); }
+            } catch (e) { if (notice) notice.textContent = 'Не удалось установить расширение.'; }
+        });
+        var extStoreBtn = $('extInstallStoreBtn');
+        if (extStoreBtn) extStoreBtn.addEventListener('click', function () {
+            if (!window.deep || !window.deep.installExtensionFromStore) return;
+            var input = $('extStoreInput'); var notice = $('extNotice');
+            var val = input ? input.value.trim() : '';
+            if (!val) { if (notice) notice.textContent = DT.t('Вставь ссылку или ID расширения.'); return; }
+            if (notice) notice.textContent = DT.t('Загрузка из Chrome Web Store…');
+            try {
+                var res = window.deep.installExtensionFromStore(val);
+                if (res && res.then) res.then(function (r) {
+                    if (r && r.ok) { if (input) input.value = ''; if (notice) notice.textContent = r.pending ? DT.t('Расширение скачивается…') : DT.t('Расширение установлено.'); }
+                    else if (notice) notice.textContent = (r && r.error) || 'Не удалось установить расширение.';
+                    refreshExtensions();
+                }).catch(function () { if (notice) notice.textContent = 'Не удалось установить расширение.'; });
+                else {
+                    var r = res || {};
+                    if (r.ok) { if (input) input.value = ''; if (notice) notice.textContent = r.pending ? DT.t('Расширение скачивается…') : DT.t('Расширение установлено.'); }
+                    else if (notice) notice.textContent = r.error || DT.t('Не удалось установить расширение.');
+                    refreshExtensions();
+                }
+            } catch (e) { if (notice) notice.textContent = 'Не удалось установить расширение.'; }
+        });
+        var checkUpd = $('checkUpdateBtn');
+        if (checkUpd) checkUpd.addEventListener('click', function () { if (window.deep && window.deep.checkForUpdates) window.deep.checkForUpdates(); });
+        var instUpd = $('installUpdateBtn');
+        if (instUpd) instUpd.addEventListener('click', function () {
+            if (!window.deep || !window.deep.installUpdate) return;
+            try {
+                var res = window.deep.installUpdate();
+                if (res && res.then) res.then(function (r) { if (r && r.error) { var st = $('updateStatus'); if (st) st.textContent = r.error; } }).catch(function () {});
+                else if (res && res.error) { var st2 = $('updateStatus'); if (st2) st2.textContent = res.error; }
+            } catch (e) {}
+        });
+
         $('restartBtn').addEventListener('click', function () {
             if (window.deep) deep.restartBrowser();
         });
@@ -2188,7 +2362,7 @@
     }
 
     function showPanel(name) {
-        var valid = ['appearance', 'privacy', 'network', 'search', 'data', 'about'];
+        var valid = ['appearance', 'privacy', 'network', 'search', 'data', 'extensions', 'about'];
         if (valid.indexOf(name) < 0) name = 'appearance';
         document.querySelectorAll('.panel').forEach(function (p) {
             p.classList.toggle('active', p.id === 'panel-' + name);
@@ -2226,6 +2400,7 @@
     bindNav();
 
     DT.connect(function (deep) {
+        connectAppEvents(deep);
         if (!deep) { toast('Нет связи с браузером'); return; }
         deep.getState().then(function (st) {
             applyState(st);

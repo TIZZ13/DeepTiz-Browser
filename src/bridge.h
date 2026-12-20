@@ -65,6 +65,21 @@ public:
     Q_INVOKABLE void applyCustomFilters(const QString& text);
     Q_INVOKABLE void restartBrowser();
 
+    Q_INVOKABLE QVariantList getExtensions();
+    Q_INVOKABLE QVariantMap installExtensionFromFile();
+    Q_INVOKABLE QVariantMap installExtensionFromStore(const QString& input);
+    Q_INVOKABLE QVariantMap setExtensionEnabled(const QString& id, bool enabled);
+    Q_INVOKABLE QVariantMap removeExtension(const QString& id);
+    Q_INVOKABLE QVariantMap getUpdateState();
+    Q_INVOKABLE void checkForUpdates();
+    Q_INVOKABLE QVariantMap installUpdate();
+
+signals:
+    void extensionsChanged();
+    void extensionInstalled(const QString& id, const QString& name);
+    void extensionError(const QString& message);
+    void updateStatusChanged(const QVariantMap& state);
+
 private:
     bool allowed() const;
     QVariantMap state() const;

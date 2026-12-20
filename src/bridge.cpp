@@ -1,4 +1,6 @@
 #include "bridge.h"
+#include "extensionmanager.h"
+#include "updatemanager.h"
 #include "adblocker.h"
 #include "appcore.h"
 #include "browsertab.h"
@@ -69,6 +71,12 @@ bool rasterWallpaperOk(const QString& path)
 PageBridge::PageBridge(AppCore* core, BrowserTab* tab, QWebEnginePage* page, QObject* parent, BrowserWindow* window)
     : QObject(parent), m_core(core), m_tab(tab), m_page(page), m_window(window)
 {
+    if (m_core) {
+        connect(m_core->extensions(), &ExtensionManager::changed, this, &PageBridge::extensionsChanged);
+        connect(m_core->extensions(), &ExtensionManager::installed, this, &PageBridge::extensionInstalled);
+        connect(m_core->extensions(), &ExtensionManager::errorOccurred, this, &PageBridge::extensionError);
+        connect(m_core->updateManager(), &UpdateManager::statusChanged, this, &PageBridge::updateStatusChanged);
+    }
 }
 
 BrowserWindow* PageBridge::ownerWindow() const
@@ -570,4 +578,56 @@ void PageBridge::restartBrowser()
 {
     if (!allowed()) return;
     m_core->restartBrowser();
+}
+
+QVariantList PageBridge::getExtensions()
+{
+    if (!allowed() || !m_core || !m_core->extensions()) return {};
+    return m_core->extensions()->list();
+}
+
+QVariantMap PageBridge::installExtensionFromFile()
+{
+    if (!allowed() || !m_core || !m_core->extensions()) return { { QStringLiteral("ok"), false } };
+    const QString path = QFileDialog::getOpenFileName(ownerWindow(), I18n::t(QStringLiteral("Установить расширение")),
+                                                      QDir::homePath(),
+                                                      QStringLiteral("Extensions (*.crx *.zip);;All files (*)"));
+    if (path.isEmpty()) return { { QStringLiteral("ok"), false }, { QStringLiteral("cancelled"), true } };
+    return m_core->extensions()->installFromFile(path);
+}
+
+QVariantMap PageBridge::installExtensionFromStore(const QString& input)
+{
+    if (!allowed() || !m_core || !m_core->extensions()) return { { QStringLiteral("ok"), false } };
+    return m_core->extensions()->installFromStore(input);
+}
+
+QVariantMap PageBridge::setExtensionEnabled(const QString& id, bool enabled)
+{
+    if (!allowed() || !m_core || !m_core->extensions()) return { { QStringLiteral("ok"), false } };
+    return m_core->extensions()->setEnabled(id, enabled);
+}
+
+QVariantMap PageBridge::removeExtension(const QString& id)
+{
+    if (!allowed() || !m_core || !m_core->extensions()) return { { QStringLiteral("ok"), false } };
+    return m_core->extensions()->removeExtension(id);
+}
+
+QVariantMap PageBridge::getUpdateState()
+{
+    if (!allowed() || !m_core || !m_core->updateManager()) return {};
+    return m_core->updateManager()->state();
+}
+
+void PageBridge::checkForUpdates()
+{
+    if (!allowed() || !m_core || !m_core->updateManager()) return;
+    m_core->updateManager()->checkForUpdates(true);
+}
+
+QVariantMap PageBridge::installUpdate()
+{
+    if (!allowed() || !m_core || !m_core->updateManager()) return { { QStringLiteral("ok"), false } };
+    return m_core->updateManager()->installUpdate();
 }

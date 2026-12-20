@@ -4,6 +4,16 @@ All notable changes to DeepTiz Browser are documented here. Format follows [Keep
 
 ## [Unreleased]
 
+### Added
+- Extensions manager: install `.crx`/`.zip` packages or extensions from Chrome Web Store links/IDs; content scripts and CSS run in an isolated world with basic `chrome.runtime`/`chrome.storage` compatibility. Unsupported Chrome APIs are reported in the UI.
+- Automatic update manager: checks GitHub Releases in the background (toggle in Settings → About), verifies `SHA256SUMS` and Windows Authenticode signatures, and can install/restart updates on Windows and Linux.
+- Farble anti-fingerprinting: deterministic per-session, per-site micro-noise for Canvas (including crops and `toDataURL`/`toBlob`), WebGL `readPixels`, and AudioContext buffers without accumulating changes.
+- Settings UI panels for Extensions and Updates; CLI `--install-extension <path>` for installing local `.crx`/`.zip` packages.
+
+### Security
+- Weekly upstream security workflow (`.github/workflows/upstream-security.yml`) checks the latest Qt 6.8 LTS (Chromium) patch via `tools/check_qt_update.py` and opens a PR with `.github/qt-version` updated; CI/release read the pinned Qt version from that file.
+- Release pipeline generates `SHA256SUMS` and optional GPG signatures for Linux assets, and supports Authenticode signing for Windows binaries/installer via repository secrets.
+
 ### Changed
 - Memory optimization for low-RAM systems (2 GB and above): localized resources are split per language and loaded on demand, saving ~35–40 MB in each internal page renderer; C++ no longer keeps all 28 translation dictionaries in memory.
 - Adaptive Chromium memory limits for low-memory machines: renderer process limit and V8 heap cap scale with total RAM; background tabs are unloaded faster (30–60 s on 2–4 GB systems, down to 15 s under memory pressure) while preserving the existing tab restore behavior.

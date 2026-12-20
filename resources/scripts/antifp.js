@@ -1,223 +1,262 @@
+/* DeepTiz Browser — fingerprint farbling (Canvas / WebGL / Audio / navigator / timezone) */
 (function () {
-  'use strict';
-  var CFG = /*__CONFIG__*/;
-  var __proto = location.protocol;
-  if (__proto !== 'http:' && __proto !== 'https:') return;
-  var __h = (location.hostname || '').toLowerCase();
-  var __p = (location.pathname || '').toLowerCase();
-  if (__h.indexOf('captcha') >= 0 || __h.indexOf('recaptcha') >= 0 || __p.indexOf('captcha') >= 0 || __p.indexOf('sorry') >= 0) return;
-  var seed = (CFG.seed >>> 0) || 1337;
+    'use strict';
 
-  function rand(i) {
-    var x = (seed + Math.imul(i + 1, 2654435761)) >>> 0;
-    x ^= x >>> 16;
-    x = Math.imul(x, 2246822507);
-    x ^= x >>> 13;
-    x = Math.imul(x, 3266489909);
-    x ^= x >>> 16;
-    return (x >>> 0) / 4294967296;
-  }
+    var CFG = /*__CONFIG__*/;
+    if (!/^https?:$/.test(location.protocol)) return;
 
-  function def(obj, name, value, writable) {
-    try {
-      Object.defineProperty(obj, name, {
-        value: value,
-        writable: writable !== false,
-        configurable: true,
-        enumerable: false
-      });
-    } catch (e) {}
-  }
+    var host = (location.hostname || '').toLowerCase();
+    var path = location.pathname || '';
+    // Captcha and "sorry" pages must never be farbled: a broken captcha locks users out.
+    if (/captcha|recaptcha/i.test(host) || /\/sorry(\/|$)/i.test(path)) return;
 
-  /* ---------- WebRTC IP leak protection ---------- */
-  if (CFG.noWebRtc) {
-    try {
-      def(window, 'RTCPeerConnection', undefined, true);
-      def(window, 'webkitRTCPeerConnection', undefined, true);
-      def(window, 'mozRTCPeerConnection', undefined, true);
-      def(window, 'RTCDataChannel', undefined, true);
-    } catch (e) {}
-  }
+    var SEED = (CFG.seed >>> 0) || 1337;
 
-  if (!CFG.antiFp) return;
+    function mix(a, b) {
+        a = a | 0; b = b | 0;
+        var h = (a ^ (b >>> 16)) | 0;
+        h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d);
+        h = Math.imul(h ^ (h >>> 12), 0x297a2d39);
+        return (h ^ (h >>> 15)) >>> 0;
+    }
+    function hashStr(s) {
+        var h = 2166136261 >>> 0;
+        for (var i = 0; i < s.length; i++) {
+            h ^= s.charCodeAt(i);
+            h = Math.imul(h, 16777619) >>> 0;
+        }
+        return h >>> 0;
+    }
+    function etld1(h) {
+        var parts = h.split('.');
+        if (parts.length <= 2) return h;
+        var last2 = parts[parts.length - 2] + '.' + parts[parts.length - 1];
+        if (/^(co|com|org|net|gov|edu|ac|mil|sch)\.[a-z]{2,3}$/.test(last2) && parts.length >= 3)
+            return parts[parts.length - 3] + '.' + last2;
+        return last2;
+    }
+    function def(obj, prop, value, writable) {
+        try {
+            Object.defineProperty(obj, prop, {
+                value: value, configurable: true, enumerable: false, writable: !!writable
+            });
+        } catch (e) {}
+    }
 
-  /* ---------- Navigator identity ---------- */
-  try {
-    def(Navigator.prototype, 'hardwareConcurrency', 8);
-    def(Navigator.prototype, 'deviceMemory', 8);
-    def(Navigator.prototype, 'maxTouchPoints', 0);
-    def(Navigator.prototype, 'language', 'en-US');
-    def(Navigator.prototype, 'languages', Object.freeze(['en-US', 'en']));
-    def(Navigator.prototype, 'doNotTrack', '1');
-    def(Navigator.prototype, 'globalPrivacyControl', true);
-    def(Navigator.prototype, 'webdriver', false);
+    var siteSeed = mix(SEED, hashStr(etld1(host)));
+
+    // Deterministic per-site farbling of 8-bit RGBA/RGB pixels.
+    // Coordinates are absolute canvas coordinates, so cropping a canvas or reading it
+    // in a different order yields the same pixel values.
+    function farbleBytes(data, w, h, ox, oy, stride, channels) {
+        if (!data || !w || !h) return;
+        var total = w * h;
+        if (total > 16777216) return;
+        ox = ox | 0; oy = oy | 0;
+        for (var y = 0; y < h; y++) {
+            var row = Math.imul((oy + y) | 0, 0x85ebca6b) ^ Math.imul((oy + y + 0x7f4a7c15) | 0, 0xc2b2ae35);
+            for (var x = 0; x < w; x++) {
+                var rx = (ox + x) | 0;
+                var hv = (siteSeed ^ Math.imul(rx + 0x9e3779b1, 0x85ebca6b) ^ row) | 0;
+                hv = Math.imul(hv ^ (hv >>> 15), 0x2c1b3c6d);
+                hv = Math.imul(hv ^ (hv >>> 12), 0x297a2d39);
+                hv = (hv ^ (hv >>> 15)) | 0;
+                if ((hv & 3) !== 0) continue; // ~25% of pixels, deterministic by coordinate
+                var idx = (y * w + x) * stride;
+                var ch = (hv >>> 2) % channels;
+                var val = data[idx + ch];
+                if (val > 0 && val < 255) {
+                    data[idx + ch] = val + (((hv >>> 8) & 1) ? 1 : -1);
+                }
+            }
+        }
+    }
+
+    // ---- WebRTC (optional) -------------------------------------------------
+    if (CFG.noWebRtc) {
+        try {
+            ['RTCPeerConnection', 'webkitRTCPeerConnection', 'mozRTCPeerConnection', 'RTCDataChannel'].forEach(function (k) {
+                try { Object.defineProperty(window, k, { value: undefined, configurable: true }); } catch (e) {}
+            });
+        } catch (e) {}
+    }
+    if (!CFG.antiFp) return;
+
+    // ---- Navigator basics (stable within a session, random between sessions) --
+    var hwChoices = [4, 6, 8, 12, 16];
+    var memChoices = [4, 8];
+    def(navigator, 'hardwareConcurrency', hwChoices[mix(SEED, 0x51) % hwChoices.length], false);
+    def(navigator, 'deviceMemory', memChoices[mix(SEED, 0x52) % memChoices.length], false);
+    def(navigator, 'maxTouchPoints', 0, false);
+    def(navigator, 'language', 'en-US', false);
+    def(navigator, 'languages', ['en-US', 'en'], false);
+    def(navigator, 'doNotTrack', '1', false);
+    def(navigator, 'globalPrivacyControl', true, false);
+    def(navigator, 'webdriver', false, false);
     try { delete Navigator.prototype.getBattery; } catch (e) {}
-    try {
-      if (navigator.getBattery) def(Navigator.prototype, 'getBattery', undefined);
-    } catch (e) {}
-    try {
-      def(Navigator.prototype, 'connection', undefined);
-    } catch (e) {}
-  } catch (e) {}
+    try { delete Navigator.prototype.connection; } catch (e) {}
 
-  /* ---------- Canvas farbling ---------- */
-  try {
+    // ---- Canvas 2D ---------------------------------------------------------
     var origGetImageData = CanvasRenderingContext2D.prototype.getImageData;
     var origToDataURL = HTMLCanvasElement.prototype.toDataURL;
     var origToBlob = HTMLCanvasElement.prototype.toBlob;
 
-    function farblePixels(data, salt) {
-      if (!data || !data.length) return;
-      var len = data.length;
-      var step = 4 * (1 + Math.floor(rand(salt) * 3));
-      var counter = salt * 97;
-      for (var i = 0; i < len; i += step) {
-        if ((i & 3) === 3) continue;
-        var r = rand(counter++);
-        if (r < 0.45) continue;
-        var delta = (r < 0.72) ? 1 : -1;
-        var v = data[i] + delta;
-        data[i] = v < 0 ? 0 : (v > 255 ? 255 : v);
-      }
-    }
-
-    var getImageDataPatched = function (sx, sy, sw, sh, settings) {
-      var result = origGetImageData.apply(this, arguments);
-      try {
-        if (result && result.data && sw * sh > 0) {
-          farblePixels(result.data, (sx + 17) * 31 + (sy + 7) * 13 + sw + sh);
-        }
-      } catch (e) {}
-      return result;
-    };
-    CanvasRenderingContext2D.prototype.getImageData = getImageDataPatched;
-    if (window.OffscreenCanvasRenderingContext2D) {
-      try {
-        var origOffGet = OffscreenCanvasRenderingContext2D.prototype.getImageData;
-        OffscreenCanvasRenderingContext2D.prototype.getImageData = function () {
-          var r = origOffGet.apply(this, arguments);
-          try {
-            if (r && r.data) farblePixels(r.data, arguments[2] * 3 + arguments[3] + 5);
-          } catch (e) {}
-          return r;
+    function patchCanvasGetImageData(proto, isOffscreen) {
+        if (!proto || !proto.getImageData) return;
+        var orig = proto.getImageData;
+        proto.getImageData = function (sx, sy, sw, sh) {
+            var res = orig.apply(this, arguments);
+            try {
+                if (res && res.data && sw > 0 && sh > 0) {
+                    farbleBytes(res.data, sw | 0, sh | 0, sx | 0, sy | 0, 4, 3);
+                }
+            } catch (e) {}
+            return res;
         };
-      } catch (e) {}
+    }
+    patchCanvasGetImageData(CanvasRenderingContext2D.prototype, false);
+    if (typeof OffscreenCanvasRenderingContext2D !== 'undefined') {
+        patchCanvasGetImageData(OffscreenCanvasRenderingContext2D.prototype, true);
     }
 
     function noisyCopy(canvas) {
-      var w = canvas.width, h = canvas.height;
-      if (!w || !h || w * h > 16777216) return null;
-      var tmp = document.createElement('canvas');
-      tmp.width = w;
-      tmp.height = h;
-      var ctx = tmp.getContext('2d', { willReadFrequently: true });
-      if (!ctx) return null;
-      ctx.drawImage(canvas, 0, 0);
-      var img = origGetImageData.call(ctx, 0, 0, w, h);
-      farblePixels(img.data, w * 3 + h * 5 + 11);
-      ctx.putImageData(img, 0, 0);
-      return tmp;
+        try {
+            var w = canvas.width | 0, h = canvas.height | 0;
+            if (!w || !h || w * h > 16777216) return null;
+            var tmp = document.createElement('canvas');
+            tmp.width = w; tmp.height = h;
+            var tctx = tmp.getContext('2d');
+            if (!tctx) return null;
+            tctx.drawImage(canvas, 0, 0);
+            var img = origGetImageData.call(tctx, 0, 0, w, h);
+            farbleBytes(img.data, w, h, 0, 0, 4, 3);
+            tctx.putImageData(img, 0, 0);
+            return tmp;
+        } catch (e) {
+            return null;
+        }
     }
-
     HTMLCanvasElement.prototype.toDataURL = function () {
-      try {
-        if (this.width > 0 && this.height > 0) {
-          var tmp = noisyCopy(this);
-          if (tmp) {
-            var res = origToDataURL.apply(tmp, arguments);
-            tmp.width = tmp.height = 0;
-            return res;
-          }
-        }
-      } catch (e) {}
-      return origToDataURL.apply(this, arguments);
-    };
-
-    HTMLCanvasElement.prototype.toBlob = function (cb) {
-      var self = this, args = arguments;
-      try {
-        if (this.width > 0 && this.height > 0) {
-          var tmp = noisyCopy(this);
-          if (tmp) {
-            return origToBlob.apply(tmp, [function (blob) {
-              tmp.width = tmp.height = 0;
-              if (typeof cb === 'function') cb.call(self, blob);
-            }].concat(Array.prototype.slice.call(args, 1)));
-          }
-        }
-      } catch (e) {}
-      return origToBlob.apply(this, args);
-    };
-  } catch (e) {}
-
-  /* ---------- WebGL parameters ---------- */
-  try {
-    function patchGL(ctor) {
-      if (!ctor || !ctor.prototype) return;
-      var orig = ctor.prototype.getParameter;
-      if (!orig || orig.__deeptiz) return;
-      var patched = function (p) {
         try {
-          if (p === 0x9245) return 'Mesa';
-          if (p === 0x9246) return 'Mesa Intel(R) UHD Graphics 620 (CML GT2)';
+            var tmp = noisyCopy(this);
+            if (tmp) return origToDataURL.apply(tmp, arguments);
         } catch (e) {}
-        return orig.apply(this, arguments);
-      };
-      patched.__deeptiz = true;
-      ctor.prototype.getParameter = patched;
-    }
-    patchGL(window.WebGLRenderingContext);
-    patchGL(window.WebGL2RenderingContext);
-  } catch (e) {}
-
-  /* ---------- Audio context farbling ---------- */
-  try {
-    var origGetChannelData = AudioBuffer.prototype.getChannelData;
-    if (origGetChannelData && !origGetChannelData.__deeptiz) {
-      var patchedAudio = function (channel) {
-        var arr = origGetChannelData.apply(this, arguments);
-        try {
-          var bytes = new Uint8Array(this.length < 44100 ? this.length : 44100);
-          var salt = Math.floor(rand(channel + this.numberOfChannels) * 100000);
-          for (var i = 0; i < bytes.length; i++) {
-            arr[i] = arr[i] + (rand(salt + i) - 0.5) * 2e-7;
-          }
-        } catch (e) {}
-        return arr;
-      };
-      patchedAudio.__deeptiz = true;
-      AudioBuffer.prototype.getChannelData = patchedAudio;
-    }
-  } catch (e) {}
-
-  /* ---------- Timezone (UTC) ---------- */
-  try {
-    Date.prototype.getTimezoneOffset = function () { return 0; };
-    var utcMap = {
-      getHours: 'getUTCHours', getMinutes: 'getUTCMinutes', getSeconds: 'getUTCSeconds',
-      getMilliseconds: 'getUTCMilliseconds', getDate: 'getUTCDate', getDay: 'getUTCDay',
-      getMonth: 'getUTCMonth', getFullYear: 'getUTCFullYear'
+        return origToDataURL.apply(this, arguments);
     };
-    for (var localName in utcMap) {
-      (function (l, u) {
-        try { Date.prototype[l] = Date.prototype[u]; } catch (e) {}
-      })(localName, utcMap[localName]);
-    }
-    if (window.Intl && Intl.DateTimeFormat) {
-      var OrigDTF = Intl.DateTimeFormat;
-      var DTF = function (locales, options) {
-        var opts = {};
-        if (options) {
-          for (var k in options) {
-            if (Object.prototype.hasOwnProperty.call(options, k)) opts[k] = options[k];
-          }
+    HTMLCanvasElement.prototype.toBlob = function () {
+        try {
+            var tmp = noisyCopy(this);
+            if (tmp) return origToBlob.apply(tmp, arguments);
+        } catch (e) {}
+        return origToBlob.apply(this, arguments);
+    };
+
+    // ---- WebGL -------------------------------------------------------------
+    var RENDERERS = [
+        'Mesa Intel(R) UHD Graphics 620 (CML GT2)',
+        'Mesa Intel(R) Iris(R) Xe Graphics (TGL GT2)',
+        'Mesa Intel(R) HD Graphics 630 (KBL GT2)',
+        'Mesa AMD Radeon RX 580 (POLARIS10, DRM 3.49)'
+    ];
+    var glRenderer = RENDERERS[mix(SEED, 0x57) % RENDERERS.length];
+    function patchGL(proto) {
+        if (!proto || proto.__dtGlPatched) return;
+        var origGP = proto.getParameter;
+        if (origGP) {
+            proto.getParameter = function (p) {
+                try {
+                    if (p === 0x9245) return 'Mesa';
+                    if (p === 0x9246) return glRenderer;
+                } catch (e) {}
+                return origGP.apply(this, arguments);
+            };
         }
-        opts.timeZone = 'UTC';
-        return new OrigDTF(locales, opts);
-      };
-      DTF.prototype = OrigDTF.prototype;
-      DTF.supportedLocalesOf = OrigDTF.supportedLocalesOf;
-      try { Intl.DateTimeFormat = DTF; } catch (e) {}
+        var origRP = proto.readPixels;
+        if (origRP) {
+            proto.readPixels = function (x, y, w, h, format, type, pixels) {
+                var r = origRP.apply(this, arguments);
+                try {
+                    if (pixels && type === 0x1401 && format === 0x1908 && w > 0 && h > 0) {
+                        var arr;
+                        if (pixels instanceof Uint8Array) arr = pixels;
+                        else if (pixels instanceof ArrayBuffer) arr = new Uint8Array(pixels);
+                        else if (pixels.buffer) arr = new Uint8Array(pixels.buffer, pixels.byteOffset || 0, pixels.byteLength || pixels.length);
+                        if (arr) farbleBytes(arr, w | 0, h | 0, x | 0, y | 0, 4, 3);
+                    }
+                } catch (e) {}
+                return r;
+            };
+        }
+        try { proto.__dtGlPatched = true; } catch (e) {}
     }
-  } catch (e) {}
+    patchGL(window.WebGLRenderingContext && WebGLRenderingContext.prototype);
+    patchGL(window.WebGL2RenderingContext && WebGL2RenderingContext.prototype);
+
+    // ---- AudioBuffer -------------------------------------------------------
+    if (window.AudioBuffer && AudioBuffer.prototype.getChannelData) {
+        var origChannelData = AudioBuffer.prototype.getChannelData;
+        var audioSeen = (typeof WeakSet === 'function') ? new WeakSet() : null;
+        AudioBuffer.prototype.getChannelData = function (channel) {
+            var arr = origChannelData.apply(this, arguments);
+            try {
+                if (arr && !(audioSeen && audioSeen.has(arr))) {
+                    if (audioSeen) audioSeen.add(arr);
+                    var len = Math.min(arr.length, 48000);
+                    var base = mix(siteSeed, 0x9a71c3d5 ^ (channel | 0));
+                    for (var i = 0; i < len; i++) {
+                        var hv = (base + Math.imul(i + 1, 0x9e3779b1)) | 0;
+                        hv ^= hv >>> 15; hv = Math.imul(hv, 0x2c1b3c6d);
+                        hv ^= hv >>> 12; hv = Math.imul(hv, 0x297a2d39);
+                        hv ^= hv >>> 15;
+                        if (arr[i] === arr[i]) arr[i] = arr[i] + (((hv >>> 8) & 0xffff) / 65536 - 0.5) * 4e-7;
+                    }
+                }
+            } catch (e) {}
+            return arr;
+        };
+    }
+
+    // ---- Timezone -> UTC ---------------------------------------------------
+    try {
+        Date.prototype.getTimezoneOffset = function () { return 0; };
+        var utcGetters = {
+            getFullYear: 'getUTCFullYear', getMonth: 'getUTCMonth', getDate: 'getUTCDate',
+            getDay: 'getUTCDay', getHours: 'getUTCHours', getMinutes: 'getUTCMinutes',
+            getSeconds: 'getUTCSeconds', getMilliseconds: 'getUTCMilliseconds'
+        };
+        Object.keys(utcGetters).forEach(function (localName) {
+            var utcName = utcGetters[localName];
+            Date.prototype[localName] = function () { return Date.prototype[utcName].apply(this, arguments); };
+        });
+        var origGetYear = Date.prototype.getYear;
+        Date.prototype.getYear = function () {
+            var v = this.getUTCFullYear();
+            return v - 1900;
+        };
+    } catch (e) {}
+    try {
+        if (window.Intl && Intl.DateTimeFormat) {
+            var OrigDTF = Intl.DateTimeFormat;
+            var withUtc = function (args) {
+                var out = Array.prototype.slice.call(args);
+                var opts = out[1];
+                if (!opts || typeof opts !== 'object') opts = {};
+                var copy = {};
+                for (var k in opts) { try { copy[k] = opts[k]; } catch (e) {} }
+                copy.timeZone = 'UTC';
+                out[1] = copy;
+                return out;
+            };
+            var DTFProxy = new Proxy(OrigDTF, {
+                construct: function (target, args, newTarget) {
+                    return Reflect.construct(target, withUtc(args), newTarget);
+                },
+                apply: function (target, thisArg, args) {
+                    return Reflect.apply(target, thisArg, withUtc(args));
+                }
+            });
+            // Preserve static helper supportedLocalesOf and prototype link.
+            Intl.DateTimeFormat = DTFProxy;
+        }
+    } catch (e) {}
 })();

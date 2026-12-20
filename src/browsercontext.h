@@ -5,6 +5,7 @@
 #include <QNetworkCookie>
 #include <QObject>
 #include <QString>
+#include <QStringList>
 
 #include <functional>
 
@@ -28,6 +29,7 @@ public:
     void refreshTypingScript();
     QString typingUpdateScript() const;
     void refreshFontScript();
+    void refreshExtensions();
     QString fontUpdateScript() const;
     int knownCookieCount() const { return m_knownCookies.size(); }
 
@@ -43,6 +45,7 @@ private:
     void installTypingScript();
     QJsonObject typingConfig() const;
     void installFontScript();
+    void installExtensionScripts();
     QJsonObject fontConfig() const;
 
     AppCore* m_core = nullptr;
@@ -58,5 +61,6 @@ private:
     QString m_lastTypingKey;
     QString m_lastFontKey;
     quint32 m_fpSeed = 0;
+    QStringList m_extensionScriptNames;
     QHash<QString, QNetworkCookie> m_knownCookies;
 };

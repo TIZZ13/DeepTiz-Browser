@@ -42,6 +42,7 @@ public:
 
 protected:
     bool acceptNavigationRequest(const QUrl& url, NavigationType type, bool isMainFrame) override;
+    void javaScriptConsoleMessage(QWebEnginePage::JavaScriptConsoleMessageLevel level, const QString& message, int lineNumber, const QString& sourceID) override;
 
 private:
     class BrowserTab* m_tab = nullptr;
@@ -97,6 +98,7 @@ public:
     static QUrl resolveTarget(AppCore* core, const QUrl& url);
 
     BrowserWindow* browserWindow() const { return m_window; }
+    AppCore* core() const { return m_core; }
     BrowserContext* context() const { return m_context; }
     bool isPrivate() const;
 

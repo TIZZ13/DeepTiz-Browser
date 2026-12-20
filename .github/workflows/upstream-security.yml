@@ -1,0 +1,51 @@
+name: Upstream security updates
+
+on:
+  schedule:
+    - cron: '23 5 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  check-qt:
+    name: Check Qt / Chromium WebEngine updates
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install aqtinstall
+        run: python -m pip install --upgrade aqtinstall
+      - name: Check latest Qt patch in current LTS line
+        id: check
+        run: |
+          python3 tools/check_qt_update.py --file .github/qt-version | tee /tmp/qt-update.txt
+          cat /tmp/qt-update.txt >> "$GITHUB_STEP_SUMMARY"
+          if git diff --quiet -- .github/qt-version; then
+            echo "updated=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "updated=true" >> "$GITHUB_OUTPUT"
+            echo "version=$(cat .github/qt-version)" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Open security update pull request
+        if: steps.check.outputs.updated == 'true'
+        uses: peter-evans/create-pull-request@v6
+        with:
+          branch: security/qt-${{ steps.check.outputs.version }}
+          delete-branch: true
+          commit-message: "security: update Qt/Chromium WebEngine to ${{ steps.check.outputs.version }}"
+          title: "security: update Qt/Chromium WebEngine to ${{ steps.check.outputs.version }}"
+          body: |
+            Automated Qt/Chromium WebEngine security update.
+
+            - Updated `.github/qt-version` to `${{ steps.check.outputs.version }}`.
+            - Qt WebEngine embeds Chromium; Qt patch releases contain Chromium security fixes.
+            - CI will build and test Linux and Windows with this Qt version before merge.
+          add-paths: |
+            .github/qt-version

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(DeepTizBrowser VERSION 1.0.0 LANGUAGES CXX)
+project(DeepTizBrowser VERSION 1.0.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -56,6 +56,12 @@ set(SOURCES
     src/toolbar.cpp
     src/util.cpp
     src/widgets.cpp
+    src/extensionmanager.cpp
+    src/updatemanager.cpp
+    src/third_party/miniz/miniz.c
+    src/third_party/miniz/miniz_tdef.c
+    src/third_party/miniz/miniz_tinfl.c
+    src/third_party/miniz/miniz_zip.c
 )
 
 set(HEADERS
@@ -85,6 +91,8 @@ set(HEADERS
     src/toolbar.h
     src/util.h
     src/widgets.h
+    src/extensionmanager.h
+    src/updatemanager.h
 )
 
 set(APP_RESOURCES resources/resources.qrc)
@@ -128,7 +136,7 @@ if(WIN32)
     if(TARGET Qt6::EntryPoint)
         target_link_libraries(deeptiz-browser PRIVATE Qt6::EntryPoint)
     endif()
-    target_link_libraries(deeptiz-browser PRIVATE dwmapi user32 shell32)
+    target_link_libraries(deeptiz-browser PRIVATE dwmapi user32 shell32 wintrust crypt32)
 endif()
 
 if(NOT WIN32)
