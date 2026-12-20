@@ -218,6 +218,11 @@
             letter-spacing: inherit;
             line-height: normal;
             padding: 0;
+
+            font-kerning: none;
+            font-variant-ligatures: none;
+            font-feature-settings: normal;
+            text-rendering: auto;
         }
         .search-field input:focus { border: none; box-shadow: none; background: transparent; }
         .search-field input::placeholder { color: rgba(235, 235, 240, .56); }
@@ -239,6 +244,11 @@
             line-height: normal;
             color: #F2F1F3;
             will-change: transform;
+
+            font-kerning: none;
+            font-variant-ligatures: none;
+            font-feature-settings: normal;
+            text-rendering: auto;
         }
         .nt-search.typing-on input {
             color: transparent;
@@ -382,7 +392,7 @@
             </div>
             <div class="search-field">
                 <input id="searchInput" type="text" placeholder="Поиск в Google или адрес" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Поиск или адрес">
-                <div class="search-mirror" id="searchMirror" aria-hidden="true"></div>
+                <div class="search-mirror" aria-hidden="true" id="searchMirror" translate="no" data-dt-noi18n></div>
             </div>
             <button type="submit" class="search-submit" id="searchSubmit" title="Найти" aria-label="Найти">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4-4"/></svg>
@@ -626,7 +636,10 @@
 
         function syncMirrorScroll() {
             if (!typingOn) return;
-            mirror.style.transform = 'translateX(' + (-(input.scrollLeft || 0)) + 'px)';
+            var sl = input.scrollLeft || 0;
+            var atEnd = input.selectionStart === input.value.length && input.selectionEnd === input.value.length;
+            if (atEnd && sl > 0) sl += 2;
+            mirror.style.transform = 'translateX(' + (-sl) + 'px)';
         }
         function syncMirror(animate) {
             if (!typingOn) return;

@@ -217,7 +217,7 @@
     }
 
     /* ------------------------------- i18n ---------------------------------- */
-    var SKIP_SELECTOR = 'script,style,noscript,svg,textarea,code,pre,[translate="no"],[data-dt-noi18n],.dl-name,.dl-url,.dl-meta,.dl-scan,.dl-state,.hist-title,.hist-url,.bm-title,.bm-url,.note-text';
+    var SKIP_SELECTOR = 'script,style,noscript,svg,textarea,code,pre,[translate="no"],[data-dt-noi18n],.dl-name,.dl-url,.dl-meta,.dl-scan,.dl-state,.hist-title,.hist-url,.bm-title,.bm-url,.note-text,.search-mirror';
     var ATTRS = ['placeholder', 'title', 'aria-label', 'alt'];
     var observing = false;
     var observer = null;
