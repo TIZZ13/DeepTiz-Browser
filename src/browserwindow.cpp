@@ -249,7 +249,7 @@ BrowserWindow::BrowserWindow(AppCore* core, bool privateMode, QWidget* parent)
 void BrowserWindow::discardIdleTabs()
 {
     const int envSecs = qEnvironmentVariableIntValue("DEEPTIZ_DISCARD_SECS");
-    const qint64 limitMs = (envSecs > 0 ? qint64(envSecs) : 60) * 1000;
+    const qint64 limitMs = (envSecs > 0 ? qint64(envSecs) : 300) * 1000;
     for (BrowserTab* tab : std::as_const(m_tabs)) {
         if (!tab || isTabVisibleInSplit(tab) || tab->isDiscarded()) continue;
         if (!tab->canDiscard()) continue;

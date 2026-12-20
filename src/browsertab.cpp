@@ -458,13 +458,11 @@ void BrowserTab::ensureView(bool loadPending)
     });
     connect(m_page, &QWebEnginePage::urlChanged, this, &BrowserTab::onUrlChanged);
     connect(m_page, &QWebEnginePage::recommendedStateChanged, this, [this](QWebEnginePage::LifecycleState state) {
-        // Chromium/память рекомендуют выгрузить фоновую страницу — делаем это сразу,
-        // не дожидаясь таймера простоя.
-        if (state != QWebEnginePage::LifecycleState::Discarded) return;
-        if (!m_window || m_window->isTabVisibleInSplit(this)) return;
-        QTimer::singleShot(0, this, [this]() {
-            if (canDiscard()) discard();
-        });
+        // QtWebEngine рекомендует Discarded для фоновых вкладок почти сразу после
+        // переключения. Если выгружать по этой рекомендации, каждая вкладка
+        // перезагружается при возврате. Оставляем только заморозку (Frozen) и
+        // выгружаем по таймеру длительного простоя в BrowserWindow.
+        Q_UNUSED(state);
     });
     connect(m_page, &QWebEnginePage::iconChanged, this, [this](const QIcon& icon) {
         if (m_showingError) return;
