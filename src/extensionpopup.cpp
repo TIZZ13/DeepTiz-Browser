@@ -1,6 +1,7 @@
 #include "extensionpopup.h"
 #include "appcore.h"
 #include "extensionmanager.h"
+#include "extensionruntime.h"
 #include "internalpages.h"
 #include "theme.h"
 #include "i18n.h"
@@ -40,18 +41,8 @@ protected:
     {
         Q_UNUSED(level);
         Q_UNUSED(sourceID);
-        if (message.startsWith(QLatin1String("__DT_EXT_STORAGE__")) && m_core && m_core->extensions()) {
-            const QString rest = message.mid(18);
-            const QString token = m_core->extensions()->storageToken();
-            if (!token.isEmpty() && rest.startsWith(token)) {
-                const QJsonDocument doc = QJsonDocument::fromJson(rest.mid(token.size()).toUtf8());
-                if (doc.isObject()) {
-                    const QJsonObject o = doc.object();
-                    const QString id = o.value(QStringLiteral("id")).toString();
-                    const QJsonObject data = o.value(QStringLiteral("data")).toObject();
-                    if (!id.isEmpty()) m_core->extensions()->updateStorage(id, data);
-                }
-            }
+        if (m_core && m_core->extensionRuntime()
+            && m_core->extensionRuntime()->handleConsoleBridge(this, message)) {
             return;
         }
         if (qEnvironmentVariableIsSet("DEEPTIZ_DEBUG")) {
@@ -90,6 +81,8 @@ ExtensionPopup::ExtensionPopup(AppCore* core, QWidget* parent)
     m_profile = new QWebEngineProfile(this);
     m_profile->setSpellCheckEnabled(false);
     m_profile->setPushServiceEnabled(false);
+    m_profile->settings()->setAttribute(QWebEngineSettings::LocalContentCanAccessRemoteUrls, true);
+    m_profile->settings()->setAttribute(QWebEngineSettings::LocalContentCanAccessFileUrls, true);
     m_profile->installUrlSchemeHandler(QByteArrayLiteral("deeptiz"),
                                        new InternalSchemeHandler(m_core ? m_core->extensions() : nullptr, m_profile));
 
@@ -187,6 +180,8 @@ void ExtensionPopup::openPage(const QString& id, const QString& page, const QStr
     script.setRunsOnSubFrames(false);
     m_profile->scripts()->insert(script);
 
+    if (m_core && m_core->extensionRuntime())
+        m_core->extensionRuntime()->registerPage(id, m_page, false);
     const QSize initial(options ? QSize(720, 580) : QSize(380, 480));
     placeWithinOwner(initial);
     m_page->load(QUrl(QStringLiteral("deeptiz://%1/%2").arg(id, page)));

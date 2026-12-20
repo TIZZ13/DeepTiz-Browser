@@ -1,6 +1,7 @@
 #include "appcore.h"
 #include "settings.h"
 #include "fonts.h"
+#include "localproxy.h"
 
 #include <QApplication>
 #include <QFont>
@@ -9,17 +10,30 @@
 #include <QWebEngineUrlScheme>
 #if !defined(Q_OS_WIN)
 #  include <sys/stat.h>
-#endif
-#if defined(Q_OS_WIN)
+#else
 #  include <qt_windows.h>
 #  include <shobjidl.h>
 #endif
+
+static void prepareBootFlags()
+{
+    QVariantMap boot = Settings::defaults();
+    const QVariantMap stored = Settings::peek();
+    for (auto it = stored.constBegin(); it != stored.constEnd(); ++it) {
+        if (boot.contains(it.key())) boot.insert(it.key(), it.value());
+    }
+    Settings::applyChromiumFlags(boot);
+}
 
 int main(int argc, char** argv)
 {
 #if !defined(Q_OS_WIN)
     ::umask(0077);
 #endif
+    LocalProxy::reservePort();
+    Settings::setInternalProxyPort(LocalProxy::reservedPort());
+    prepareBootFlags();
+
     // Internal pages: deeptiz://newtab, deeptiz://settings, ...
     QWebEngineUrlScheme scheme(QByteArrayLiteral("deeptiz"));
     scheme.setSyntax(QWebEngineUrlScheme::Syntax::HostAndPort);
@@ -41,14 +55,6 @@ int main(int argc, char** argv)
 #endif
     QGuiApplication::setHighDpiScaleFactorRoundingPolicy(Qt::HighDpiScaleFactorRoundingPolicy::PassThrough);
     QCoreApplication::setAttribute(Qt::AA_ShareOpenGLContexts);
-
-    // Chromium flags (proxy, DoH, privacy switches) must be set before QApplication.
-    QVariantMap boot = Settings::defaults();
-    const QVariantMap stored = Settings::peek();
-    for (auto it = stored.constBegin(); it != stored.constEnd(); ++it) {
-        if (boot.contains(it.key())) boot.insert(it.key(), it.value());
-    }
-    Settings::applyChromiumFlags(boot);
 
     QApplication app(argc, argv);
     app.setDesktopFileName(QStringLiteral("deeptiz-browser"));

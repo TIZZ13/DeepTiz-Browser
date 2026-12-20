@@ -17,6 +17,7 @@ class BrowserContext;
 class BrowserWindow;
 class DownloadManager;
 class ExtensionManager;
+class ExtensionRuntime;
 class FilterUpdater;
 class HistoryStore;
 class Settings;
@@ -42,6 +43,7 @@ public:
     DownloadManager* downloads() const { return m_downloads; }
     BrowserContext* persistentContext() const { return m_context; }
     ExtensionManager* extensions() const { return m_extensions; }
+    ExtensionRuntime* extensionRuntime() const { return m_runtime; }
     UpdateManager* updateManager() const { return m_updates; }
 
     QUrl urlFromInput(const QString& input) const;
@@ -101,6 +103,7 @@ private:
     FilterUpdater* m_filterUpdater = nullptr;
     DownloadManager* m_downloads = nullptr;
     ExtensionManager* m_extensions = nullptr;
+    ExtensionRuntime* m_runtime = nullptr;
     UpdateManager* m_updates = nullptr;
     BrowserContext* m_context = nullptr;
 

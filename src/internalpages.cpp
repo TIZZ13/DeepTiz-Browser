@@ -141,6 +141,18 @@ void InternalSchemeHandler::requestStarted(QWebEngineUrlRequestJob* job)
 
     if (m_extensions && host != QLatin1String("assets") && !pageHosts().contains(host)) {
         auto serveExtension = [&](const QString& extId, const QString& rel) {
+            if (rel == QLatin1String("__deeptiz_background__.html")) {
+                const QString html = m_extensions->backgroundPageHtml(extId);
+                if (!html.isEmpty()) {
+                    auto* buf = new QBuffer(job);
+                    buf->setData(html.toUtf8());
+                    buf->open(QIODevice::ReadOnly);
+                    job->reply(QByteArrayLiteral("text/html; charset=utf-8"), buf);
+                    return;
+                }
+                job->fail(QWebEngineUrlRequestJob::UrlNotFound);
+                return;
+            }
             bool ok = false;
             const QString file = m_extensions->resolveResourcePath(extId, rel, &ok);
             if (!ok || file.isEmpty()) { job->fail(QWebEngineUrlRequestJob::UrlNotFound); return; }

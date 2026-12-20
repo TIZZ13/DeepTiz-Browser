@@ -9,6 +9,8 @@
 #include "firefoximport.h"
 #include "fonts.h"
 #include "extensionmanager.h"
+#include "extensionruntime.h"
+#include "localproxy.h"
 #include "updatemanager.h"
 #include "settings.h"
 #include "stores.h"
@@ -75,9 +77,11 @@ AppCore::AppCore(QObject* parent)
     m_downloads = new DownloadManager(m_settings, this);
     m_filterUpdater = new FilterUpdater(m_adBlocker, m_settings, this);
     m_restoreUrls = m_settings->list(QStringLiteral("sessionUrls"));
+    LocalProxy::instance().start();
     applyProxy();
     m_extensions = new ExtensionManager(this);
     m_context = new BrowserContext(this, false, this);
+    m_runtime = new ExtensionRuntime(this, this);
     m_updates = new UpdateManager(this);
 
     connect(m_settings, &Settings::changed, this, &AppCore::onSettingChanged);
@@ -277,15 +281,33 @@ void AppCore::applyProxy()
     const QString mode = m_settings->str(QStringLiteral("proxyMode"));
     const QString host = m_settings->str(QStringLiteral("proxyHost")).trimmed();
     const int port = m_settings->num(QStringLiteral("proxyPort"), 9050);
-    if (mode == QLatin1String("none")) {
+    const quint16 localPort = LocalProxy::reservedPort();
+    if (mode == QLatin1String("none") && localPort != 0) {
+        QNetworkProxyFactory::setUseSystemConfiguration(false);
+        // Qt WebEngine picks up the application proxy for its network stack.
+        // Route through our local proxy so extensions can switch DIRECT/VPN
+        // dynamically without restarting Chromium.
+        QNetworkProxy::setApplicationProxy(QNetworkProxy(QNetworkProxy::HttpProxy,
+                                                         QStringLiteral("127.0.0.1"), localPort));
+        LocalProxy::instance().setManualProxy(QStringLiteral("none"), QString(), 0);
+    } else if (mode == QLatin1String("none")) {
         QNetworkProxyFactory::setUseSystemConfiguration(false);
         QNetworkProxy::setApplicationProxy(QNetworkProxy(QNetworkProxy::NoProxy));
+        LocalProxy::instance().setManualProxy(QStringLiteral("none"), QString(), 0);
     } else if (mode == QLatin1String("system")) {
         QNetworkProxyFactory::setUseSystemConfiguration(true);
+        LocalProxy::instance().setManualProxy(QStringLiteral("none"), QString(), 0);
+    } else if (mode == QLatin1String("http") && localPort != 0) {
+        QNetworkProxyFactory::setUseSystemConfiguration(false);
+        QNetworkProxy::setApplicationProxy(QNetworkProxy(QNetworkProxy::HttpProxy,
+                                                         QStringLiteral("127.0.0.1"), localPort));
+        LocalProxy::instance().setManualProxy(QStringLiteral("http"), host, port);
     } else if (mode == QLatin1String("http")) {
         QNetworkProxyFactory::setUseSystemConfiguration(false);
         QNetworkProxy::setApplicationProxy(QNetworkProxy(QNetworkProxy::HttpProxy, host, static_cast<quint16>(port)));
+        LocalProxy::instance().setManualProxy(QStringLiteral("none"), QString(), 0);
     } else if (mode == QLatin1String("socks5")) {
+        LocalProxy::instance().setManualProxy(QStringLiteral("none"), QString(), 0);
         QNetworkProxyFactory::setUseSystemConfiguration(false);
         QNetworkProxy::setApplicationProxy(QNetworkProxy(QNetworkProxy::Socks5Proxy,
                                                          host.isEmpty() ? QStringLiteral("127.0.0.1") : host,
@@ -297,6 +319,7 @@ void AppCore::start(const QStringList& args)
 {
     if (m_started) return;
     m_started = true;
+    if (m_runtime) m_runtime->initialize();
     if (m_updates) m_updates->start();
 
     // Загружаем существующие cookies в известный список до открытия окон,
@@ -422,6 +445,7 @@ void AppCore::shutdown()
     if (m_history) m_history->save();
     if (m_bookmarks) m_bookmarks->save();
     if (m_updates) m_updates->shutdown();
+    LocalProxy::instance().shutdown();
     m_settings->saveNow();
 }
 

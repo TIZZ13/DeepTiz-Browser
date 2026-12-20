@@ -36,6 +36,8 @@ const QSet<QString>& privacyKeys()
     return keys;
 }
 
+quint16 g_internalProxyPort = 0;
+
 const QSet<QString>& restartKeySet()
 {
     static const QSet<QString> keys = {
@@ -46,6 +48,11 @@ const QSet<QString>& restartKeySet()
 }
 
 } // namespace
+
+void Settings::setInternalProxyPort(quint16 port)
+{
+    g_internalProxyPort = port;
+}
 
 Settings::Settings(QObject* parent)
     : QObject(parent)
@@ -221,7 +228,15 @@ QStringList Settings::buildChromiumFlags(const QVariantMap& v)
     const int port = v.value(QStringLiteral("proxyPort")).toInt();
 
     bool proxied = false;
-    if (mode == QLatin1String("http")) {
+    const bool useInternal = g_internalProxyPort > 0
+        && mode != QLatin1String("socks5") && mode != QLatin1String("system");
+    if (useInternal) {
+        // Every request passes through our loopback proxy, which applies
+        // extension proxy settings (PAC) at runtime without restarting.
+        flags << QStringLiteral("--proxy-server=http://127.0.0.1:%1").arg(g_internalProxyPort);
+        flags << QStringLiteral("--force-webrtc-ip-handling-policy=disable_non_proxied_udp");
+        proxied = true;
+    } else if (mode == QLatin1String("http")) {
         flags << QStringLiteral("--proxy-server=http://%1:%2").arg(host).arg(port);
         flags << QStringLiteral("--force-webrtc-ip-handling-policy=disable_non_proxied_udp");
         proxied = true;

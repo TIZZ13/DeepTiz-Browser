@@ -18,6 +18,7 @@ public:
     static QStringList restartKeys();
     static QStringList buildChromiumFlags(const QVariantMap& values);
     static void applyChromiumFlags(const QVariantMap& values);
+    static void setInternalProxyPort(quint16 port);
 
     QVariant get(const QString& key) const;
     bool flag(const QString& key) const;

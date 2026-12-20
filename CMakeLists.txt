@@ -21,6 +21,7 @@ find_package(Qt6 REQUIRED COMPONENTS
     Network
     Concurrent
     Sql
+    Qml
 )
 
 # KDE-размытие используется только на Linux, если KF6 WindowSystem найден.
@@ -59,6 +60,8 @@ set(SOURCES
     src/extensionmanager.cpp
     src/extensionspanel.cpp
     src/extensionpopup.cpp
+    src/extensionruntime.cpp
+    src/localproxy.cpp
     src/updatemanager.cpp
     src/third_party/miniz/miniz.c
     src/third_party/miniz/miniz_tdef.c
@@ -96,6 +99,8 @@ set(HEADERS
     src/extensionmanager.h
     src/extensionspanel.h
     src/extensionpopup.h
+    src/extensionruntime.h
+    src/localproxy.h
     src/updatemanager.h
 )
 
@@ -130,6 +135,7 @@ target_link_libraries(deeptiz-browser PRIVATE
     Qt6::Network
     Qt6::Concurrent
     Qt6::Sql
+    Qt6::Qml
 )
 
 if(KF6WindowSystem_FOUND)
