@@ -140,7 +140,7 @@ void ExtensionPopup::openPage(const QString& id, const QString& page, const QStr
         }
     }
     move(pos);
-    m_page->load(QUrl(QStringLiteral("deeptiz://ext/%1/%2").arg(id, page)));
+    m_page->load(QUrl(QStringLiteral("deeptiz://%1/%2").arg(id, page)));
     show();
     raise();
     activateWindow();

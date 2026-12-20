@@ -183,6 +183,61 @@ QString safeFileInDir(const QString& dir, const QString& rel)
     return canonical;
 }
 
+
+QHash<QString, QString> loadLocaleMessages(const QString& dir, const QString& locale)
+{
+    QHash<QString, QString> out;
+    if (locale.isEmpty()) return out;
+    QFile f(QDir(dir).filePath(QStringLiteral("_locales/%1/messages.json").arg(locale)));
+    if (!f.open(QIODevice::ReadOnly)) return out;
+    QJsonParseError err{};
+    const QJsonDocument doc = QJsonDocument::fromJson(f.readAll(), &err);
+    if (err.error != QJsonParseError::NoError || !doc.isObject()) return out;
+    const QJsonObject obj = doc.object();
+    for (auto it = obj.constBegin(); it != obj.constEnd(); ++it) {
+        const QString msg = it.value().toObject().value(QStringLiteral("message")).toString();
+        if (!msg.isEmpty()) out.insert(it.key().toLower(), msg);
+    }
+    return out;
+}
+
+QString resolveLocalizedString(const QString& input, const QHash<QString, QString>& msgs)
+{
+    if (!input.contains(QLatin1String("__MSG_"))) return input;
+    static const QRegularExpression re(QStringLiteral("__MSG_([A-Za-z0-9_]+)__"),
+                                       QRegularExpression::CaseInsensitiveOption);
+    QString out;
+    int last = 0;
+    auto it = re.globalMatch(input);
+    while (it.hasNext()) {
+        const QRegularExpressionMatch m = it.next();
+        out += input.mid(last, m.capturedStart() - last);
+        const QString key = m.captured(1).toLower();
+        out += msgs.contains(key) ? msgs.value(key) : m.captured(0);
+        last = m.capturedEnd();
+    }
+    out += input.mid(last);
+    return out;
+}
+
+QJsonValue localizeJsonValue(const QJsonValue& value, const QHash<QString, QString>& msgs)
+{
+    if (value.isString()) return QJsonValue(resolveLocalizedString(value.toString(), msgs));
+    if (value.isArray()) {
+        QJsonArray arr;
+        for (const QJsonValue& v : value.toArray()) arr.append(localizeJsonValue(v, msgs));
+        return arr;
+    }
+    if (value.isObject()) {
+        const QJsonObject src = value.toObject();
+        QJsonObject dst;
+        for (auto it = src.constBegin(); it != src.constEnd(); ++it)
+            dst.insert(it.key(), localizeJsonValue(it.value(), msgs));
+        return dst;
+    }
+    return value;
+}
+
 } // namespace
 
 ExtensionManager::ExtensionManager(AppCore* core, QObject* parent)
@@ -395,7 +450,19 @@ ExtensionInfo ExtensionManager::loadExtension(const QString& id, const QJsonObje
     QJsonParseError err{};
     const QJsonDocument doc = QJsonDocument::fromJson(f.readAll(), &err);
     if (err.error != QJsonParseError::NoError || !doc.isObject()) return info;
-    const QJsonObject manifest = doc.object();
+    const QJsonObject rawManifest = doc.object();
+    const QString defaultLocaleRaw = rawManifest.value(QStringLiteral("default_locale")).toString().trimmed();
+    const QString defaultLocale = defaultLocaleRaw.isEmpty() ? QStringLiteral("en") : defaultLocaleRaw;
+    QHash<QString, QString> msgs = loadLocaleMessages(dir, defaultLocale);
+    if (defaultLocale != QLatin1String("en")) {
+        const QHash<QString, QString> enMsgs = loadLocaleMessages(dir, QStringLiteral("en"));
+        for (auto it = enMsgs.constBegin(); it != enMsgs.constEnd(); ++it)
+            if (!msgs.contains(it.key())) msgs.insert(it.key(), it.value());
+    }
+    const QJsonObject manifest = localizeJsonValue(rawManifest, msgs).toObject();
+    info.localeMessages = QJsonObject();
+    for (auto it = msgs.constBegin(); it != msgs.constEnd(); ++it)
+        info.localeMessages.insert(it.key(), it.value());
     QString error;
     if (!parseManifestObject(manifest, &info.name, &info.version, &info.description, &error)) return ExtensionInfo();
     info.id = id;
@@ -884,7 +951,7 @@ QString ExtensionManager::buildInjectionScript(const ExtensionInfo& info, const 
         "  runtime: {\n"
         "    id: DEEP.id, lastError: undefined,\n"
         "    getManifest: function(){ return _clone(DEEP.manifest); },\n"
-        "    getURL: function(p){ return 'deeptiz://ext/' + DEEP.id + '/' + String(p||'').replace(/^\\//,''); },\n"
+        "    getURL: function(p){ return 'deeptiz://' + DEEP.id + '/' + String(p||'').replace(/^\\//,''); },\n"
         "    getPlatformInfo: function(cb){ var info={os:'linux',arch:'x86-64',nacl_arch:'x86-64'}; if(cb){setTimeout(function(){cb(info);},0);return;} return Promise.resolve(info); },\n"
         "    sendMessage: function(msg, cb){ var res; for(var i=0;i<_listeners.length;i++){ try{ var r=_listeners[i](_clone(msg), {id:DEEP.id}, function(x){ res=x; }); if(r!==undefined) res=r; }catch(e){} } if(typeof cb==='function'){ setTimeout(function(){try{cb(res);}catch(e){}},0); return; } return Promise.resolve(res); },\n"
         "    onMessage: _mkEvent(), onInstalled: _mkEvent(), onStartup: _mkEvent(), connect: function(){ return {postMessage:function(){},disconnect:function(){},onMessage:_mkEvent(),onDisconnect:_mkEvent()}; }\n"
@@ -933,26 +1000,33 @@ QString ExtensionManager::pageShimScript(const QString& id) const
     const ExtensionInfo& info = m_extensions.value(id);
     const QByteArray manifestJson = QJsonDocument(info.manifest).toJson(QJsonDocument::Compact);
     const QByteArray storageJson = QJsonDocument(info.storage).toJson(QJsonDocument::Compact);
+    const QByteArray messagesJson = QJsonDocument(info.localeMessages).toJson(QJsonDocument::Compact);
     QString script = QStringLiteral(
         "(function(){\n"
         "'use strict';\n"
         "var DEEP={id:%1,name:%2,manifest:%3};\n"
         "var STORE=%4; var TOKEN=%5;\n"
+        "var MESSAGES=%6;\n"
         "function _clone(v){ try{return JSON.parse(JSON.stringify(v));}catch(e){return v;} }\n"
         "function _has(o,k){ return Object.prototype.hasOwnProperty.call(o,k); }\n"
         "var _listeners=[];\n"
         "function _mkEvent(){ return {addListener:function(fn){ if(typeof fn==='function' && _listeners.indexOf(fn)<0) _listeners.push(fn); }, removeListener:function(fn){ var i=_listeners.indexOf(fn); if(i>=0) _listeners.splice(i,1); }}; }\n"
         "function _saveStore(){ try{ if(typeof console!=='undefined') console.debug('__DT_EXT_STORAGE__'+TOKEN+JSON.stringify({id:DEEP.id,data:STORE})); }catch(e){} }\n"
-        "function get(keys, cb){ var res={}; if(keys==null) res=_clone(STORE); else if(typeof keys==='string'){ if(_has(STORE,keys)) res[keys]=_clone(STORE[keys]); } else if(Array.isArray(keys)){ for(var i=0;i<keys.length;i++){ if(_has(STORE,keys[i])) res[keys[i]]=_clone(STORE[keys[i]]); } } else if(typeof keys==='object'){ Object.keys(keys).forEach(function(k){ res[k]=_has(STORE,k)?_clone(STORE[k]):_clone(keys[k]); }); } if(typeof cb==='function'){ setTimeout(function(){try{cb(res);}catch(e){}},0); return; } return Promise.resolve(res); }\n"
+        "function get(keys, cb){ var res={}; if(keys==null) res=_clone(STORE); else if(typeof keys==='string'){ if(_has(STORE,keys)) res[keys]=_clone(STORE[keys]); } else if(Object.prototype.toString.call(keys)==='[object Array]'){ for(var i=0;i<keys.length;i++){ if(_has(STORE,keys[i])) res[keys[i]]=_clone(STORE[keys[i]]); } } else if(typeof keys==='object'){ Object.keys(keys).forEach(function(k){ res[k]=_has(STORE,k)?_clone(STORE[k]):_clone(keys[k]); }); } if(typeof cb==='function'){ setTimeout(function(){try{cb(res);}catch(e){}},0); return; } return Promise.resolve(res); }\n"
         "function set(items, cb){ if(items && typeof items==='object'){ Object.keys(items).forEach(function(k){ STORE[k]=_clone(items[k]); }); _saveStore(); } if(typeof cb==='function'){ setTimeout(function(){try{cb();}catch(e){}},0); return; } return Promise.resolve(); }\n"
-        "function remove(keys, cb){ var arr=Array.isArray(keys)?keys:[keys]; arr.forEach(function(k){ delete STORE[k]; }); _saveStore(); if(typeof cb==='function'){ setTimeout(function(){try{cb();}catch(e){}},0); return; } return Promise.resolve(); }\n"
+        "function remove(keys, cb){ var arr=Object.prototype.toString.call(keys)==='[object Array]'?keys:[keys]; arr.forEach(function(k){ delete STORE[k]; }); _saveStore(); if(typeof cb==='function'){ setTimeout(function(){try{cb();}catch(e){}},0); return; } return Promise.resolve(); }\n"
         "function clear(cb){ STORE={}; _saveStore(); if(typeof cb==='function'){ setTimeout(function(){try{cb();}catch(e){}},0); return; } return Promise.resolve(); }\n"
         "var _local={get:get,set:set,remove:remove,clear:clear};\n"
-        "var chrome={runtime:{id:DEEP.id,lastError:undefined,getManifest:function(){return _clone(DEEP.manifest);},getURL:function(p){return 'deeptiz://ext/'+DEEP.id+'/'+String(p||'').replace(/^\\//,'');},getPlatformInfo:function(cb){var inf={os:'linux',arch:'x86-64',nacl_arch:'x86-64'};if(cb){setTimeout(function(){cb(inf);},0);return;}return Promise.resolve(inf);},sendMessage:function(msg,cb){if(typeof cb==='function')setTimeout(function(){cb();},0);},onMessage:_mkEvent(),onInstalled:_mkEvent(),onStartup:_mkEvent(),connect:function(){return {postMessage:function(){},disconnect:function(){},onMessage:_mkEvent(),onDisconnect:_mkEvent()};}},storage:{local:_local,sync:_local,onChanged:_mkEvent()},i18n:{getMessage:function(k){return '';},getUILanguage:function(){return 'en-US';}}};\n"
-        "try{ if(!window.chrome) window.chrome=chrome; else { if(!window.chrome.runtime) window.chrome.runtime=chrome.runtime; if(!window.chrome.storage) window.chrome.storage=chrome.storage; if(!window.chrome.i18n) window.chrome.i18n=chrome.i18n; } }catch(e){ window.chrome=chrome; }\n"
+        "function _msg(k, subs){ var key=String(k==null?'':k).toLowerCase(); var m=Object.prototype.hasOwnProperty.call(MESSAGES,key)?String(MESSAGES[key]):''; if(!m) return ''; if(subs!==undefined && subs!==null){ var arr=Object.prototype.toString.call(subs)==='[object Array]'?subs:[subs]; for(var i=0;i<arr.length;i++){ m=m.split('$'+(i+1)).join(String(arr[i])); } } return m; }\n"
+        "var _perm={request:function(p,cb){ if(typeof cb==='function'){setTimeout(function(){try{cb(false);}catch(e){}},0);return;} return Promise.resolve(false); },contains:function(p,cb){ if(typeof cb==='function'){setTimeout(function(){try{cb(false);}catch(e){}},0);return;} return Promise.resolve(false); },remove:function(p,cb){ if(typeof cb==='function'){setTimeout(function(){try{cb(false);}catch(e){}},0);return;} return Promise.resolve(false); },getAll:function(cb){ var r={permissions:[],origins:[]}; if(typeof cb==='function'){setTimeout(function(){try{cb(r);}catch(e){}},0);return;} return Promise.resolve(r); }};\n"
+        "var _mgmt={getSelf:function(cb){ var x={id:DEEP.id,name:DEEP.name,version:(DEEP.manifest&&DEEP.manifest.version)||'0',enabled:true}; if(typeof cb==='function'){setTimeout(function(){try{cb(x);}catch(e){}},0);return;} return Promise.resolve(x); }};\n"
+        "var _tabs={query:function(q,cb){ var a=[]; if(typeof cb==='function'){setTimeout(function(){try{cb(a);}catch(e){}},0);return;} return Promise.resolve(a); },create:function(o,cb){ var t={id:0,url:(o&&o.url)||''}; if(typeof cb==='function'){setTimeout(function(){try{cb(t);}catch(e){}},0);return;} return Promise.resolve(t); },sendMessage:function(id,msg,cb){ if(typeof cb==='function'){setTimeout(function(){try{cb();}catch(e){}},0);return;} return Promise.resolve(); }};\n"
+        "var _alarms={create:function(){},clear:function(n,cb){ if(typeof cb==='function'){setTimeout(function(){try{cb(true);}catch(e){}},0);return;} return Promise.resolve(true); },clearAll:function(cb){ if(typeof cb==='function'){setTimeout(function(){try{cb(true);}catch(e){}},0);return;} return Promise.resolve(true); },get:function(n,cb){ if(typeof cb==='function'){setTimeout(function(){try{cb(undefined);}catch(e){}},0);return;} return Promise.resolve(undefined); },getAll:function(cb){ var a=[]; if(typeof cb==='function'){setTimeout(function(){try{cb(a);}catch(e){}},0);return;} return Promise.resolve(a); },onAlarm:_mkEvent()};\n"
+        "var chrome={runtime:{id:DEEP.id,lastError:undefined,getManifest:function(){return _clone(DEEP.manifest);},getURL:function(p){return 'deeptiz://'+DEEP.id+'/'+String(p||'').replace(/^\\//,'');},getPlatformInfo:function(cb){var inf={os:'linux',arch:'x86-64',nacl_arch:'x86-64'};if(typeof cb==='function'){setTimeout(function(){try{cb(inf);}catch(e){}},0);return;}return Promise.resolve(inf);},sendMessage:function(msg,cb){if(typeof cb==='function')setTimeout(function(){try{cb();}catch(e){}},0);},onMessage:_mkEvent(),onInstalled:_mkEvent(),onStartup:_mkEvent(),connect:function(){return {postMessage:function(){},disconnect:function(){},onMessage:_mkEvent(),onDisconnect:_mkEvent()};}},storage:{local:_local,sync:_local,onChanged:_mkEvent()},i18n:{getMessage:_msg,getUILanguage:function(){return (typeof navigator!=='undefined' && navigator.language) ? navigator.language : 'en-US';}},permissions:_perm,management:_mgmt,tabs:_tabs,alarms:_alarms};\n"
+        "try{ if(!window.chrome) window.chrome=chrome; else { var _keys=['runtime','storage','i18n','permissions','management','tabs','alarms']; for(var _i=0;_i<_keys.length;_i++){ if(!window.chrome[_keys[_i]]) window.chrome[_keys[_i]]=chrome[_keys[_i]]; } } }catch(e){ window.chrome=chrome; }\n"
         "window.browser = window.browser || window.chrome;\n"
         "})();\n")
         .arg(jsQuote(id), jsQuote(info.name), QString::fromUtf8(manifestJson),
-             QString::fromUtf8(storageJson), jsQuote(m_storageToken));
+             QString::fromUtf8(storageJson), jsQuote(m_storageToken), QString::fromUtf8(messagesJson));
     return script;
 }

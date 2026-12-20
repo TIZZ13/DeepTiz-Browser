@@ -36,6 +36,7 @@ struct ExtensionInfo {
     QJsonObject storage;
     bool pinned = false;
     QString actionTitle;
+    QJsonObject localeMessages;
     QString popupPath;
     QString optionsPath;
     QString iconPath;

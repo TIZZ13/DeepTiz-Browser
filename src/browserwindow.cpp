@@ -248,6 +248,16 @@ BrowserWindow::BrowserWindow(AppCore* core, bool privateMode, QWidget* parent)
     });
     m_sessionTimer->start();
     updateAddressSuggestions();
+
+    const QString spec = qEnvironmentVariable("DEEPTIZ_TEST_OPEN_EXTENSION");
+    if (!spec.isEmpty()) {
+        const int colon = spec.indexOf(QLatin1Char(':'));
+        const QString extId = colon > 0 ? spec.left(colon) : spec;
+        const QString extPage = colon > 0 ? spec.mid(colon + 1) : QStringLiteral("popup/popup.html");
+        QTimer::singleShot(1200, this, [this, extId, extPage]() {
+            openExtensionPage(extId, extPage, QStringLiteral("Extension"), false, m_toolbar ? m_toolbar->extensionsButton() : nullptr);
+        });
+    }
 }
 
 void BrowserWindow::discardIdleTabs()

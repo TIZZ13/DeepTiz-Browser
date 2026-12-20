@@ -139,36 +139,42 @@ void InternalSchemeHandler::requestStarted(QWebEngineUrlRequestJob* job)
     const QString host = url.host().toLower();
     const QString path = url.path();
 
-    if (host == QLatin1String("ext") && m_extensions) {
-        const QString p = path.startsWith(QLatin1Char('/')) ? path.mid(1) : path;
-        QStringList parts = p.split(QLatin1Char('/'), Qt::KeepEmptyParts);
-        if (parts.size() < 2) {
-            job->fail(QWebEngineUrlRequestJob::UrlNotFound);
+    if (m_extensions && host != QLatin1String("assets") && !pageHosts().contains(host)) {
+        auto serveExtension = [&](const QString& extId, const QString& rel) {
+            bool ok = false;
+            const QString file = m_extensions->resolveResourcePath(extId, rel, &ok);
+            if (!ok || file.isEmpty()) { job->fail(QWebEngineUrlRequestJob::UrlNotFound); return; }
+            QFile f(file);
+            if (!f.open(QIODevice::ReadOnly)) { job->fail(QWebEngineUrlRequestJob::UrlNotFound); return; }
+            const QByteArray extData = f.read(20LL * 1024 * 1024 + 1);
+            if (extData.size() > 20LL * 1024 * 1024) { job->fail(QWebEngineUrlRequestJob::UrlNotFound); return; }
+            const QString lowerFile = file.toLower();
+            QString mime;
+            if (lowerFile.endsWith(QLatin1String(".html")) || lowerFile.endsWith(QLatin1String(".htm")))
+                mime = QStringLiteral("text/html; charset=utf-8");
+            else if (lowerFile.endsWith(QLatin1String(".js")) || lowerFile.endsWith(QLatin1String(".mjs")))
+                mime = QStringLiteral("application/javascript; charset=utf-8");
+            else if (lowerFile.endsWith(QLatin1String(".css")))
+                mime = QStringLiteral("text/css; charset=utf-8");
+            else if (lowerFile.endsWith(QLatin1String(".json")))
+                mime = QStringLiteral("application/json; charset=utf-8");
+            else
+                mime = QMimeDatabase().mimeTypeForFileNameAndData(file, extData).name();
+            auto* buf = new QBuffer(job);
+            buf->setData(extData);
+            buf->open(QIODevice::ReadOnly);
+            job->reply(mime.toUtf8(), buf);
+        };
+        if (host == QLatin1String("ext")) {
+            const QString p = path.startsWith(QLatin1Char('/')) ? path.mid(1) : path;
+            QStringList parts = p.split(QLatin1Char('/'), Qt::KeepEmptyParts);
+            if (parts.size() < 2) { job->fail(QWebEngineUrlRequestJob::UrlNotFound); return; }
+            serveExtension(parts.takeFirst(), parts.join(QLatin1Char('/')));
             return;
         }
-        const QString extId = parts.takeFirst();
-        const QString rel = parts.join(QLatin1Char('/'));
-        bool ok = false;
-        const QString file = m_extensions->resolveResourcePath(extId, rel, &ok);
-        if (!ok || file.isEmpty()) {
-            job->fail(QWebEngineUrlRequestJob::UrlNotFound);
-            return;
-        }
-        QFile f(file);
-        if (!f.open(QIODevice::ReadOnly)) {
-            job->fail(QWebEngineUrlRequestJob::UrlNotFound);
-            return;
-        }
-        const QByteArray extData = f.read(20LL * 1024 * 1024 + 1);
-        if (extData.size() > 20LL * 1024 * 1024) {
-            job->fail(QWebEngineUrlRequestJob::UrlNotFound);
-            return;
-        }
-        const QString mime = QMimeDatabase().mimeTypeForFileNameAndData(file, extData).name();
-        auto* buf = new QBuffer(job);
-        buf->setData(extData);
-        buf->open(QIODevice::ReadOnly);
-        job->reply(mime.toUtf8(), buf);
+        QString rel = path.startsWith(QLatin1Char('/')) ? path.mid(1) : path;
+        if (rel.isEmpty()) rel = QStringLiteral("index.html");
+        serveExtension(host, rel);
         return;
     }
     if (!pageHosts().contains(host)) {
