@@ -23,6 +23,11 @@
     <category>WebBrowser</category>
   </categories>
   <releases>
+    <release version="1.1.3" date="2026-12-20">
+      <description>
+        <p>Windows performance and sign-in fixes: asynchronous cached DNS and TCP_NODELAY in the local proxy for faster tab/page loads, manual-only Firefox cookie import, broader Google/YouTube auth cookie handling with reliable CookieMismatch recovery, and accurate userAgentData platform/version matching.</p>
+      </description>
+    </release>
     <release version="1.1.2" date="2026-12-20">
       <description>
         <p>AppImage now also includes the Qt Wayland EGL client buffer integration plugins for accelerated rendering on Wayland-only desktops.</p>

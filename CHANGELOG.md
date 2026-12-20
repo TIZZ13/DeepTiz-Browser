@@ -2,6 +2,13 @@
 
 All notable changes to DeepTiz Browser are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.1.3] — 2026-12-20
+
+### Fixed
+- Windows tab/page loading slowdown: the built-in local proxy now resolves hostnames asynchronously via `QHostInfo` with a 5-minute DNS cache instead of blocking the UI thread in `QTcpSocket::connectToHost`, and enables `TCP_NODELAY` on client and upstream relay sockets to avoid Nagle/delayed-ACK stalls.
+- YouTube/Google account sign-in: removed the automatic Firefox cookie import on first launch (import is manual in Settings only), so a fresh profile no longer starts with mismatched auth cookies; broadened Google/YouTube cookie allowlists and auth-host exceptions; `CookieMismatch` recovery now clears all known Google/YouTube auth cookies and no longer resets its retry counter on every redirect (which could loop forever).
+- Fingerprint/compatibility spoofing now exposes the real platform (`Windows`/`Linux`/`macOS`) and actual Chrome version parsed from the User-Agent in `navigator.userAgentData` and `Sec-CH-UA` headers, matching `navigator.userAgent` on Windows and Linux.
+
 ## [1.1.2] — 2026-12-20
 
 ### Fixed
@@ -71,6 +78,7 @@ First public release for Linux and Windows 10/11.
 - Extensions, cross-device sync, reader mode, and a password manager are planned for future releases.
 - Some locale translations beyond major terms may benefit from native-speaker review.
 
+[1.1.3]: https://github.com/TIZZ13/DeepTiz-Browser/releases/tag/v1.1.3
 [1.1.2]: https://github.com/TIZZ13/DeepTiz-Browser/releases/tag/v1.1.2
 [1.1.1]: https://github.com/TIZZ13/DeepTiz-Browser/releases/tag/v1.1.1
 [1.1.0]: https://github.com/TIZZ13/DeepTiz-Browser/releases/tag/v1.1.0

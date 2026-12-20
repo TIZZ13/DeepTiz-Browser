@@ -600,8 +600,12 @@ void BrowserTab::onUrlChanged(const QUrl& url)
     const bool accountsGoogle = host == QLatin1String("accounts.google.com");
     const bool cookieMismatch = accountsGoogle && url.path().startsWith(QLatin1String("/CookieMismatch"));
     if (accountsGoogle && !cookieMismatch) {
+        // Start a fresh recovery budget only when the user enters Google sign-in
+        // from elsewhere (not on redirects inside accounts.google.com or on our
+        // own CookieMismatch retry, which used to loop forever).
+        if (m_url.host().toLower() != QLatin1String("accounts.google.com"))
+            m_googleCookieRecoveryAttempts = 0;
         m_googleAuthReturnUrl = url;
-        m_googleCookieRecoveryAttempts = 0;
     }
     m_url = url;
     m_pendingUrl.clear();
@@ -627,9 +631,8 @@ void BrowserTab::handleGoogleCookieMismatch()
         // новым входом. Снимаем только авторизационные cookies и повторяем вход.
         m_context->clearGoogleAuthCookies([self, ret]() {
             if (!self) return;
+            if (self->m_page) self->loadUrl(ret);
             self->m_googleCookieRecoveryInFlight = false;
-            if (!self->m_page) return;
-            self->loadUrl(ret);
         });
     } else {
         m_googleCookieRecoveryInFlight = false;
@@ -771,6 +774,7 @@ void BrowserTab::loadUrl(const QUrl& raw)
     if (target.host().toLower() == QLatin1String("accounts.google.com")
         && !target.path().startsWith(QLatin1String("/CookieMismatch"))) {
         m_googleAuthReturnUrl = target;
+        if (!m_googleCookieRecoveryInFlight) m_googleCookieRecoveryAttempts = 0;
     }
 
     if (target.scheme() == QLatin1String("deeptiz")) ensureChannel();

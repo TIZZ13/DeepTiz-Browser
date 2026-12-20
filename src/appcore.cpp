@@ -341,15 +341,9 @@ void AppCore::start(const QStringList& args)
 
     // Cookies NEVER ship with the browser and are never shared between users.
     // A fresh profile starts completely clean; Google/Yandex issue their own
-    // cookies on first visit, and if they ask for a captcha the user solves it
-    // once in the page (normal browser behaviour).
-    // If the user already has Firefox installed on this machine, offer a one-time
-    // local import of their own Firefox cookies for Google/Yandex convenience.
-    // Nothing leaves the device and no cookies are injected or overwritten.
-    if (!m_settings->flag(QStringLiteral("firefoxCookieImportDone"))) {
-        const int n = importFirefoxSearchCookies();
-        if (n > 0) m_settings->setValue(QStringLiteral("firefoxCookieImportDone"), true);
-    }
+    // cookies on first visit. Importing Firefox cookies is strictly manual
+    // (Settings -> Privacy) so stale Firefox auth cookies cannot break Google
+    // or YouTube sign-in on a fresh profile.
 
     QStringList urls;
     QStringList extensionPaths;

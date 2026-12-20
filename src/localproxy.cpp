@@ -17,7 +17,10 @@
 
 #include <QCoreApplication>
 #include <QDateTime>
+#include <QHash>
 #include <QHostAddress>
+#include <QHostInfo>
+#include <QStringList>
 #include <QJSEngine>
 #include <QNetworkProxy>
 #include <QSslSocket>
@@ -34,6 +37,12 @@ namespace {
 
 qintptr g_reservedFd = -1;
 quint16 g_reservedPort = 0;
+
+struct DnsCacheEntry {
+    QStringList addresses;
+    qint64 expiryMs = 0;
+};
+QHash<QString, DnsCacheEntry> g_dnsCache;
 
 void proxyLog(const QString& msg)
 {
@@ -89,6 +98,9 @@ public:
         });
         connect(m_client, &QTcpSocket::readyRead, this, [this]() { onClientData(); });
         connect(m_client, &QTcpSocket::disconnected, this, [this]() { cleanup(); });
+        // Disable Nagle: a local proxy relaying small TLS/HTTP packets should
+        // not add delayed-ACK stalls (especially noticeable on Windows).
+        if (m_client) m_client->setSocketOption(QAbstractSocket::LowDelayOption, 1);
         if (m_client->bytesAvailable() > 0) onClientData();
     }
 
@@ -168,9 +180,72 @@ private:
             return;
         }
 
-        if (m_curEp.tls) {
+        startConnection(connectHost, connectPort, m_curEp.tls);
+    }
+
+    void startConnection(const QString& connectHost, int connectPort, bool tls)
+    {
+        if (m_finished) return;
+        const quint64 attempt = ++m_attempt;
+        m_connectHost = connectHost;
+        m_connectPort = connectPort;
+        m_connectTls = tls;
+        if (m_timer) m_timer->start(tls ? 4000 : 12000);
+
+        QHostAddress literal;
+        if (literal.setAddress(connectHost)) {
+            connectToAddress(attempt, connectHost);
+            return;
+        }
+        const QString key = connectHost.toLower();
+        const qint64 now = QDateTime::currentMSecsSinceEpoch();
+        const auto cached = g_dnsCache.constFind(key);
+        if (cached != g_dnsCache.constEnd() && cached->expiryMs > now && !cached->addresses.isEmpty()) {
+            connectToAddress(attempt, cached->addresses.first());
+            return;
+        }
+        proxyLog(QStringLiteral("resolving %1").arg(connectHost));
+        // Asynchronous DNS: QTcpSocket::connectToHost(hostname) performs a
+        // blocking resolver call; doing that on the GUI thread for every new
+        // domain made page/tab loads noticeably slower on Windows.
+        QHostInfo::lookupHost(connectHost, this, [this, attempt, key](const QHostInfo& info) {
+            if (m_finished || attempt != m_attempt) return;
+            if (info.error() != QHostInfo::NoError || info.addresses().isEmpty()) {
+                proxyLog(QStringLiteral("DNS lookup failed for %1: %2").arg(key, info.errorString()));
+                retryCurrent();
+                return;
+            }
+            QStringList addrs;
+            for (const QHostAddress& a : info.addresses()) {
+                if (a.protocol() == QAbstractSocket::IPv4Protocol) addrs.append(a.toString());
+            }
+            for (const QHostAddress& a : info.addresses()) {
+                if (a.protocol() == QAbstractSocket::IPv6Protocol && !addrs.contains(a.toString()))
+                    addrs.append(a.toString());
+            }
+            if (addrs.isEmpty()) {
+                for (const QHostAddress& a : info.addresses()) addrs.append(a.toString());
+            }
+            if (addrs.isEmpty()) {
+                retryCurrent();
+                return;
+            }
+            if (g_dnsCache.size() > 512) g_dnsCache.clear();
+            DnsCacheEntry entry;
+            entry.addresses = addrs;
+            entry.expiryMs = QDateTime::currentMSecsSinceEpoch() + 5 * 60 * 1000;
+            g_dnsCache.insert(key, entry);
+            connectToAddress(attempt, addrs.first());
+        });
+    }
+
+    void connectToAddress(quint64 attempt, const QString& address)
+    {
+        if (m_finished || attempt != m_attempt) return;
+        if (m_connectTls) {
             auto* ssl = new QSslSocket(this);
             ssl->setProxy(QNetworkProxy(QNetworkProxy::NoProxy));
+            ssl->setSocketOption(QAbstractSocket::LowDelayOption, 1);
             m_up = ssl;
             connect(ssl, &QSslSocket::encrypted, this, [this]() { onUpstreamConnected(); });
             connect(ssl, &QSslSocket::sslErrors, this, [this](const QList<QSslError>& errors) {
@@ -189,20 +264,21 @@ private:
                     retryCurrent();
                 }
             });
-            if (m_timer) m_timer->start(4000);
-            proxyLog(QStringLiteral("connecting %1 %2:%3 -> HTTPS %4:%5")
+            proxyLog(QStringLiteral("connecting %1 %2:%3 -> HTTPS %4:%5 (%6)")
                          .arg(m_isConnect ? QStringLiteral("CONNECT") : QStringLiteral("HTTP"),
-                              m_targetHost).arg(m_targetPort).arg(connectHost).arg(connectPort));
-            ssl->connectToHostEncrypted(connectHost, quint16(connectPort), connectHost);
+                              m_targetHost).arg(m_targetPort).arg(m_connectHost).arg(m_connectPort).arg(address));
+            ssl->connectToHostEncrypted(address, quint16(m_connectPort), m_connectHost);
         } else {
-            m_up = new QTcpSocket(this);
+            auto* sock = new QTcpSocket(this);
             // Never send our own upstream connections through the application proxy
             // (which points back to this local proxy).
-            m_up->setProxy(QNetworkProxy(QNetworkProxy::NoProxy));
-            connect(m_up, &QTcpSocket::connected, this, [this]() { onUpstreamConnected(); });
-            connect(m_up, &QTcpSocket::readyRead, this, [this]() { onUpstreamData(); });
-            connect(m_up, &QTcpSocket::disconnected, this, [this]() { onUpstreamDisconnected(); });
-            connect(m_up, &QTcpSocket::errorOccurred, this, [this](QAbstractSocket::SocketError) {
+            sock->setProxy(QNetworkProxy(QNetworkProxy::NoProxy));
+            sock->setSocketOption(QAbstractSocket::LowDelayOption, 1);
+            m_up = sock;
+            connect(sock, &QTcpSocket::connected, this, [this]() { onUpstreamConnected(); });
+            connect(sock, &QTcpSocket::readyRead, this, [this]() { onUpstreamData(); });
+            connect(sock, &QTcpSocket::disconnected, this, [this]() { onUpstreamDisconnected(); });
+            connect(sock, &QTcpSocket::errorOccurred, this, [this](QAbstractSocket::SocketError) {
                 if (m_relay) {
                     if (m_client) m_client->disconnectFromHost();
                     cleanup();
@@ -212,11 +288,10 @@ private:
                     retryCurrent();
                 }
             });
-            if (m_timer) m_timer->start(12000);
-            proxyLog(QStringLiteral("connecting %1 %2:%3 -> %4:%5")
+            proxyLog(QStringLiteral("connecting %1 %2:%3 -> %4:%5 (%6)")
                          .arg(m_isConnect ? QStringLiteral("CONNECT") : QStringLiteral("HTTP"),
-                              m_targetHost).arg(m_targetPort).arg(connectHost).arg(connectPort));
-            m_up->connectToHost(connectHost, quint16(connectPort));
+                              m_targetHost).arg(m_targetPort).arg(m_connectHost).arg(m_connectPort).arg(address));
+            sock->connectToHost(address, quint16(m_connectPort));
         }
     }
 
@@ -474,6 +549,10 @@ private:
     bool m_retrying = false;
     bool m_finished = false;
     bool m_destroyed = false;
+    quint64 m_attempt = 0;
+    QString m_connectHost;
+    int m_connectPort = 0;
+    bool m_connectTls = false;
 
     QString m_method;
     QByteArray m_version;
@@ -621,6 +700,7 @@ void LocalProxy::start()
 
 void LocalProxy::shutdown()
 {
+    g_dnsCache.clear();
     if (server) {
         server->close();
         server->deleteLater();

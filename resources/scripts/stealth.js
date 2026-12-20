@@ -11,6 +11,8 @@
     var CFG = /*__CONFIG__*/;
     var major = String(CFG.major || '140');
     var full = String(CFG.fullVersion || (major + '.0.0.0'));
+    var platform = String(CFG.platform || 'Linux');
+    var platformVersion = String(CFG.platformVersion || '10.0.0');
 
     /* ---------- Native-looking Function.prototype.toString ---------- */
     var nativeToString = Function.prototype.toString;
@@ -185,7 +187,7 @@
         ];
         var high = {
             fullVersion: full,
-            platformVersion: '7.3.9',
+            platformVersion: platformVersion,
             architecture: 'x86',
             bitness: '64',
             model: '',
@@ -196,10 +198,10 @@
                       ? Object.create(NavigatorUAData.prototype) : {};
         def(uad, 'brands', brands, true);
         def(uad, 'mobile', false, true);
-        def(uad, 'platform', 'Linux', true);
+        def(uad, 'platform', platform, true);
         nativeMethod(uad, 'getHighEntropyValues', function getHighEntropyValues(hints) {
             var out = {
-                brands: brands, mobile: false, platform: 'Linux',
+                brands: brands, mobile: false, platform: platform,
                 platformVersion: high.platformVersion, architecture: high.architecture,
                 bitness: high.bitness, model: high.model, uaFullVersion: high.fullVersion,
                 fullVersionList: fullList, wow64: false
@@ -210,7 +212,7 @@
             return Promise.resolve(out);
         });
         nativeMethod(uad, 'toJSON', function toJSON() {
-            return { brands: brands, mobile: false, platform: 'Linux' };
+            return { brands: brands, mobile: false, platform: platform };
         });
         getter(Navigator.prototype, 'userAgentData', function () { return uad; });
     } catch (e) {}

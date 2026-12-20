@@ -20,6 +20,7 @@
 #include <QRegularExpression>
 #include <QSet>
 #include <QTimer>
+#include <QSysInfo>
 #include <QWebEngineCookieStore>
 #include <QWebEngineDownloadRequest>
 #include <QWebEngineProfile>
@@ -41,9 +42,45 @@ bool isGoogleOwnedCookieHost(QString h)
     };
     return suffix("google.com") || suffix("google.ru") || suffix("google.co.uk")
            || suffix("google.de") || suffix("google.kz") || suffix("google.by")
-           || suffix("youtube.com") || suffix("youtu.be") || suffix("gstatic.com")
-           || suffix("googleusercontent.com") || suffix("ggpht.com") || suffix("ytimg.com")
+           || suffix("google.pl") || suffix("google.com.ua") || suffix("google.com.tr")
+           || suffix("youtube.com") || suffix("youtu.be") || suffix("youtube-nocookie.com")
+           || suffix("gstatic.com") || suffix("googleusercontent.com")
+           || suffix("googleapis.com") || suffix("ggpht.com") || suffix("ytimg.com")
            || suffix("googlevideo.com");
+}
+
+bool isGoogleAuthHost(const QString& hIn)
+{
+    const QString h = hIn.trimmed().toLower();
+    return h.startsWith(QLatin1String("accounts.google."))
+           || h.startsWith(QLatin1String("consent.google."))
+           || h.startsWith(QLatin1String("myaccount.google."))
+           || h.startsWith(QLatin1String("accounts.youtube."))
+           || h.startsWith(QLatin1String("consent.youtube."));
+}
+
+QString chromePlatformName()
+{
+#if defined(Q_OS_WIN)
+    return QStringLiteral("Windows");
+#elif defined(Q_OS_MACOS)
+    return QStringLiteral("macOS");
+#else
+    return QStringLiteral("Linux");
+#endif
+}
+
+QString chromePlatformVersion()
+{
+#if defined(Q_OS_WIN)
+    return QStringLiteral("10.0.0");
+#elif defined(Q_OS_MACOS)
+    return QStringLiteral("10.15.7");
+#else
+    const QStringList parts = QSysInfo::kernelVersion().split(QLatin1Char('.'), Qt::SkipEmptyParts);
+    if (parts.size() >= 3) return parts.mid(0, 3).join(QLatin1Char('.'));
+    return QStringLiteral("6.8.0");
+#endif
 }
 
 QString cookieKey(const QNetworkCookie& c)
@@ -142,17 +179,16 @@ BrowserContext::BrowserContext(AppCore* core, bool privateMode, QObject* parent)
             // Виджеты проверки и вход в Google/YouTube (accounts.google.com ↔
             // accounts.youtube.com) должны сохранять свои cookies, иначе Google
             // выдаёт CookieMismatch и не даёт войти в аккаунт.
-            auto googleOwned = [](const QString& h) {
-                return h == QLatin1String("google.com") || h.endsWith(QLatin1String(".google.com"))
-                       || h == QLatin1String("google.ru") || h.endsWith(QLatin1String(".google.ru"))
-                       || h == QLatin1String("youtube.com") || h.endsWith(QLatin1String(".youtube.com"))
-                       || h.endsWith(QLatin1String(".googleusercontent.com"));
-            };
             if (oh.contains(QLatin1String("captcha")) || oh.contains(QLatin1String("recaptcha"))
                 || oh.endsWith(QLatin1String("yandexcloud.net"))) {
                 return true;
             }
-            if (googleOwned(oh) && googleOwned(fh)) return true;
+            // All Google-owned pairs and the Google/YouTube auth hops must keep
+            // cookies. Auth hops are also allowed when embedded in another site
+            // (Sign in with Google / accounts.youtube.com SetSID iframe).
+            if (isGoogleOwnedCookieHost(oh) && (isGoogleOwnedCookieHost(fh) || fh.isEmpty()))
+                return true;
+            if (isGoogleAuthHost(oh) || isGoogleAuthHost(fh)) return true;
             // Яндекс (паспорт/поиск/облако) тоже обменивается cookie между своими
             // доменами — иначе вход в аккаунт Яндекс ломается при блокировке сторонних cookie.
             auto yandexOwned = [](const QString& h) {
@@ -190,11 +226,14 @@ void BrowserContext::applyUserAgent()
     m_profile->setHttpUserAgent(activeUa);
 
     // Client hints and JS userAgentData follow the effective Chrome version.
-    const QRegularExpression chromeRe(QStringLiteral("Chrome/(\\d+)\\."));
+    const QRegularExpression chromeRe(QStringLiteral("Chrome/([0-9]+(?:\\.[0-9]+)*)"));
     const QRegularExpressionMatch cm = chromeRe.match(activeUa);
-    const QString major = cm.hasMatch() ? cm.captured(1) : QStringLiteral("140");
+    const QString fullMatch = cm.hasMatch() ? cm.captured(1) : QString();
+    const QString major = !fullMatch.isEmpty() ? fullMatch.section(QLatin1Char('.'), 0, 0)
+                                               : QStringLiteral("140");
     m_chromeMajor = major;
-    if (major == QLatin1String("140")) m_chromeFull = QStringLiteral("140.0.7339.264");
+    if (!fullMatch.isEmpty()) m_chromeFull = fullMatch;
+    else if (major == QLatin1String("140")) m_chromeFull = QStringLiteral("140.0.7339.264");
     else if (major == QLatin1String("154") || major == QLatin1String("155")) m_chromeFull = major + QStringLiteral(".0.7934.0");
     else m_chromeFull = major + QStringLiteral(".0.0.0");
     if (m_interceptor) m_interceptor->setChromeInfo(m_chromeMajor.toLatin1(), m_chromeFull.toLatin1());
@@ -238,14 +277,19 @@ void BrowserContext::installChromeCompatScript()
     for (const QWebEngineScript& old : scripts->find(QStringLiteral("DeepTizChromeCompat"))) {
         scripts->remove(old);
     }
-    const QString key = m_chromeMajor + QLatin1Char('|') + m_chromeFull;
+    const QString platform = chromePlatformName();
+    const QString platformVersion = chromePlatformVersion();
+    const QString key = m_chromeMajor + QLatin1Char('|') + m_chromeFull + QLatin1Char('|')
+                        + platform + QLatin1Char('|') + platformVersion;
     m_lastStealthKey = key;
     QFile f(QStringLiteral(":/scripts/stealth.js"));
     if (!f.open(QIODevice::ReadOnly)) return;
     QString src = QString::fromUtf8(f.readAll());
     const QJsonObject cfg{
         { QStringLiteral("major"), m_chromeMajor },
-        { QStringLiteral("fullVersion"), m_chromeFull }
+        { QStringLiteral("fullVersion"), m_chromeFull },
+        { QStringLiteral("platform"), platform },
+        { QStringLiteral("platformVersion"), platformVersion }
     };
     src.replace(QStringLiteral("/*__CONFIG__*/"), QString::fromUtf8(QJsonDocument(cfg).toJson(QJsonDocument::Compact)));
 
@@ -474,7 +518,18 @@ void BrowserContext::clearGoogleAuthCookies(std::function<void()> done)
             }
         }
     }
-    QTimer::singleShot(320, this, [done]() { if (done) done(); });
+    // Also remove every known Google/YouTube auth cookie regardless of its
+    // exact domain/path (accounts.google.com, accounts.youtube.com, country
+    // domains, __Host-/__Secure- variants) to fully break a CookieMismatch loop.
+    for (auto it = m_knownCookies.constBegin(); it != m_knownCookies.constEnd(); ++it) {
+        const QNetworkCookie& c = it.value();
+        if (!isGoogleAuthCookie(c)) continue;
+        QString host = c.domain().toLower();
+        if (host.startsWith(QLatin1Char('.'))) host.remove(0, 1);
+        if (host.isEmpty()) continue;
+        store->deleteCookie(c, QUrl(QStringLiteral("https://") + host + QLatin1Char('/')));
+    }
+    QTimer::singleShot(480, this, [done]() { if (done) done(); });
 }
 
 void BrowserContext::refreshFromSettings()
@@ -488,7 +543,8 @@ void BrowserContext::refreshFromSettings()
 
     applySettings();
 
-    const QString stealthKey = m_chromeMajor + QLatin1Char('|') + m_chromeFull;
+    const QString stealthKey = m_chromeMajor + QLatin1Char('|') + m_chromeFull + QLatin1Char('|')
+                               + chromePlatformName() + QLatin1Char('|') + chromePlatformVersion();
     const bool antiFp = s->flag(QStringLiteral("antiFingerprint"));
     const bool noRtc = s->flag(QStringLiteral("disableWebRTC"));
     const QString antiKey = QString::number(antiFp) + QLatin1Char('|') + QString::number(noRtc)
