@@ -48,6 +48,17 @@ AppCore::AppCore(QObject* parent)
 {
     QDir().mkpath(dt::configDir());
     QDir().mkpath(dt::dataDir());
+#if !defined(Q_OS_WIN)
+    QDir().mkpath(dt::dataDir() + QStringLiteral("/profile"));
+    QDir().mkpath(dt::dataDir() + QStringLiteral("/extensions"));
+    const auto restrictDir = [](const QString& path) {
+        QFile::setPermissions(path, QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner);
+    };
+    restrictDir(dt::configDir());
+    restrictDir(dt::dataDir());
+    restrictDir(dt::dataDir() + QStringLiteral("/profile"));
+    restrictDir(dt::dataDir() + QStringLiteral("/extensions"));
+#endif
     cleanupPendingOnStart();
 
     const qint64 totalRamMb = dt::totalMemoryMb();

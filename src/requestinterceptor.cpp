@@ -85,8 +85,7 @@ void RequestInterceptor::interceptRequest(QWebEngineUrlRequestInfo& info)
 
     // 3. HTTPS upgrade + tracking params stripping (safe methods only)
     const QString method = info.requestMethod().toUpper();
-    const bool canRedirect = method == QLatin1String("GET") || method == QLatin1String("HEAD")
-                             || info.navigationType() != QWebEngineUrlRequestInfo::NavigationTypeFormSubmitted;
+    const bool canRedirect = method == QLatin1String("GET") || method == QLatin1String("HEAD");
     if (canRedirect) {
         QUrl cleaned = reqUrl;
         bool changed = false;

@@ -701,18 +701,30 @@ void ExtensionManager::updateStorage(const QString& id, const QJsonObject& stora
 
 QString ExtensionManager::buildInjectionScript(const ExtensionInfo& info, const ExtensionScriptSpec& spec) const
 {
+    const QString rootDir = QFileInfo(info.directory).canonicalFilePath();
+    auto safeRead = [&rootDir](const QString& rel) -> QByteArray {
+        if (rootDir.isEmpty() || rel.isEmpty()) return {};
+        const QString candidate = QDir(rootDir).filePath(rel);
+        const QFileInfo fi(candidate);
+        if (!fi.exists() || !fi.isFile() || fi.isSymLink()) return {};
+        const QString canon = fi.canonicalFilePath();
+        if (canon.isEmpty() || !canon.startsWith(rootDir + QLatin1Char('/'))) return {};
+        QFile f(canon);
+        if (!f.open(QIODevice::ReadOnly)) return {};
+        return f.readAll();
+    };
     QString js;
     for (const QString& rel : spec.jsFiles) {
-        QFile f(QDir(info.directory).filePath(rel));
-        if (!f.open(QIODevice::ReadOnly)) continue;
-        js += QString::fromUtf8(f.readAll());
+        const QByteArray data = safeRead(rel);
+        if (data.isEmpty()) continue;
+        js += QString::fromUtf8(data);
         js += QStringLiteral("\n;\n");
     }
     QString css;
     for (const QString& rel : spec.cssFiles) {
-        QFile f(QDir(info.directory).filePath(rel));
-        if (!f.open(QIODevice::ReadOnly)) continue;
-        css += QString::fromUtf8(f.readAll());
+        const QByteArray data = safeRead(rel);
+        if (data.isEmpty()) continue;
+        css += QString::fromUtf8(data);
         css += QLatin1Char('\n');
     }
     if (js.trimmed().isEmpty() && css.trimmed().isEmpty()) return {};

@@ -19,6 +19,8 @@
 #include <QNetworkReply>
 #include <QNetworkRequest>
 #include <QRegularExpression>
+#include <QRandomGenerator>
+#include <QTemporaryDir>
 #include <QProcess>
 #include <QSaveFile>
 #include <QStandardPaths>
@@ -93,73 +95,85 @@ bool verifyAuthenticode(const QString&)
 }
 #endif
 
+bool isAllowedUpdateUrl(const QString& urlStr)
+{
+    const QUrl u(urlStr);
+    if (!u.isValid() || u.isEmpty()) return false;
+    if (u.scheme() == QLatin1String("https")) return true;
+    if (u.scheme() == QLatin1String("http")) {
+        if (qEnvironmentVariable("DEEPTIZ_UPDATE_URL").trimmed().isEmpty()) return false;
+        const QString h = u.host().toLower();
+        return h == QLatin1String("localhost") || h == QLatin1String("127.0.0.1") || h == QLatin1String("::1");
+    }
+    return false;
+}
+
 #if !defined(Q_OS_WIN)
 bool applyPortableLinuxUpdate(const QString& archivePath, QString* error)
 {
     const QString exePath = QFileInfo(QCoreApplication::applicationFilePath()).canonicalFilePath();
     if (exePath.isEmpty() || !QFileInfo::exists(exePath)) {
-        if (error) *error = I18n::t(QStringLiteral("Не найден исполняемый файл браузера."));
+        if (error) *error = QStringLiteral("Не найден исполняемый файл браузера.");
         return false;
     }
     if (!QFileInfo(exePath).isWritable()) {
-        if (error) *error = I18n::t(QStringLiteral("Нет прав на запись файла браузера."));
+        if (error) *error = QStringLiteral("Нет прав на запись файла браузера.");
         return false;
     }
-    const QString extractDir = QDir::tempPath() + QStringLiteral("/deeptiz-update-extract");
-    QDir(extractDir).removeRecursively();
-    QDir().mkpath(extractDir);
-    QProcess tar;
-    tar.setProcessChannelMode(QProcess::MergedChannels);
-    tar.start(QStringLiteral("tar"), { QStringLiteral("-xzf"), archivePath, QStringLiteral("-C"), extractDir });
-    if (!tar.waitForStarted(5000) || !tar.waitForFinished(60000)
-        || tar.exitStatus() != QProcess::NormalExit || tar.exitCode() != 0) {
-        if (error) *error = I18n::t(QStringLiteral("Не удалось распаковать архив обновления."));
-        tar.kill();
-        QDir(extractDir).removeRecursively();
+    QTemporaryDir tmpDir(QDir::tempPath() + QStringLiteral("/deeptiz-update-XXXXXX"));
+    if (!tmpDir.isValid()) {
+        if (error) *error = QStringLiteral("Не удалось создать временный каталог обновления.");
         return false;
     }
-    QString candidate;
-    const QString direct = extractDir + QStringLiteral("/usr/bin/deeptiz-browser");
-    if (QFileInfo::exists(direct)) candidate = direct;
-    else {
-        QDirIterator it(extractDir, { QStringLiteral("deeptiz-browser") }, QDir::Files, QDirIterator::Subdirectories);
-        while (it.hasNext()) {
-            const QString p = it.next();
-            if (p.endsWith(QStringLiteral("/usr/bin/deeptiz-browser"))) { candidate = p; break; }
-            if (candidate.isEmpty()) candidate = p;
+    const QString tmpRoot = QFileInfo(tmpDir.path()).canonicalFilePath();
+    auto extractMember = [&](const QString& member) {
+        QProcess tar;
+        tar.setProcessChannelMode(QProcess::MergedChannels);
+        tar.start(QStringLiteral("tar"), { QStringLiteral("--no-same-owner"),
+            QStringLiteral("--no-same-permissions"), QStringLiteral("-xzf"), archivePath,
+            QStringLiteral("-C"), tmpDir.path(), member });
+        return tar.waitForStarted(5000) && tar.waitForFinished(60000)
+            && tar.exitStatus() == QProcess::NormalExit && tar.exitCode() == 0;
+    };
+    if (!extractMember(QStringLiteral("./usr/bin/deeptiz-browser"))) {
+        QDir(tmpDir.path()).removeRecursively();
+        QDir().mkpath(tmpDir.path());
+        if (!extractMember(QStringLiteral("usr/bin/deeptiz-browser"))) {
+            if (error) *error = QStringLiteral("Не удалось распаковать архив обновления.");
+            return false;
         }
     }
-    if (candidate.isEmpty() || QFileInfo(candidate).size() < 1024 * 1024) {
-        if (error) *error = I18n::t(QStringLiteral("В архиве обновления нет бинарника браузера."));
-        QDir(extractDir).removeRecursively();
+    const QString candidate = QDir(tmpDir.path()).filePath(QStringLiteral("usr/bin/deeptiz-browser"));
+    const QFileInfo ci(candidate);
+    const QString canonical = ci.canonicalFilePath();
+    if (!ci.exists() || ci.isSymLink() || !ci.isFile() || tmpRoot.isEmpty()
+        || !canonical.startsWith(tmpRoot + QLatin1Char('/'))
+        || ci.size() < 1024 * 1024) {
+        if (error) *error = QStringLiteral("В архиве обновления нет бинарника браузера.");
         return false;
     }
     const QString newPath = exePath + QStringLiteral(".new");
     const QString oldPath = exePath + QStringLiteral(".old");
     QFile::remove(newPath);
     QFile::remove(oldPath);
-    if (!QFile::copy(candidate, newPath)) {
-        if (error) *error = I18n::t(QStringLiteral("Не удалось подготовить новый бинарник."));
-        QDir(extractDir).removeRecursively();
+    if (!QFile::copy(canonical, newPath)) {
+        if (error) *error = QStringLiteral("Не удалось подготовить новый бинарник.");
         return false;
     }
-    QFile::setPermissions(newPath, QFile::permissions(exePath) | QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner
-                          | QFileDevice::ReadUser | QFileDevice::ExeUser);
+    QFile::setPermissions(newPath, QFile::permissions(exePath) | QFileDevice::ReadOwner
+        | QFileDevice::WriteOwner | QFileDevice::ExeOwner | QFileDevice::ReadUser | QFileDevice::ExeUser);
     if (!QFile::rename(exePath, oldPath)) {
         QFile::remove(newPath);
-        if (error) *error = I18n::t(QStringLiteral("Не удалось заменить файл браузера."));
-        QDir(extractDir).removeRecursively();
+        if (error) *error = QStringLiteral("Не удалось заменить файл браузера.");
         return false;
     }
     if (!QFile::rename(newPath, exePath)) {
         QFile::rename(oldPath, exePath);
         QFile::remove(newPath);
-        if (error) *error = I18n::t(QStringLiteral("Не удалось заменить файл браузера."));
-        QDir(extractDir).removeRecursively();
+        if (error) *error = QStringLiteral("Не удалось заменить файл браузера.");
         return false;
     }
     QFile::remove(oldPath);
-    QDir(extractDir).removeRecursively();
     return true;
 }
 #endif
@@ -279,6 +293,10 @@ void UpdateManager::checkForUpdates(bool userInitiated)
     QString url = qEnvironmentVariable("DEEPTIZ_UPDATE_URL").trimmed();
     if (url.isEmpty())
         url = QStringLiteral("https://api.github.com/repos/TIZZ13/DeepTiz-Browser/releases/latest");
+    if (!isAllowedUpdateUrl(url)) {
+        setState(Phase::Error, QString(), I18n::t(QStringLiteral("Некорректный ответ сервера обновлений.")));
+        return;
+    }
     QNetworkRequest req{ QUrl(url) };
     req.setRawHeader("Accept", "application/vnd.github+json");
     req.setHeader(QNetworkRequest::UserAgentHeader,
@@ -297,6 +315,13 @@ void UpdateManager::onReleaseReply(QNetworkReply* reply)
     const QNetworkReply::NetworkError netError = reply->error();
     const QString netErrorText = reply->errorString();
     const int httpStatus = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+    const qint64 contentLength = reply->header(QNetworkRequest::ContentLengthHeader).toLongLong();
+    if (contentLength > 2 * 1024 * 1024 || reply->bytesAvailable() > 2 * 1024 * 1024) {
+        if (m_reply == reply) m_reply = nullptr;
+        reply->deleteLater();
+        setState(Phase::Error, QString(), I18n::t(QStringLiteral("Некорректный ответ сервера обновлений.")));
+        return;
+    }
     const QByteArray data = reply->readAll();
     if (m_reply == reply) m_reply = nullptr;
     reply->deleteLater();
@@ -367,7 +392,7 @@ bool UpdateManager::selectAsset(const QJsonObject& release, QString* name, QStri
         const QJsonObject a = v.toObject();
         const QString n = a.value(QStringLiteral("name")).toString();
         const QString u = a.value(QStringLiteral("browser_download_url")).toString();
-        if (n.isEmpty() || u.isEmpty()) continue;
+        if (n.isEmpty() || u.isEmpty() || !isAllowedUpdateUrl(u)) continue;
         const QString lower = n.toLower();
         bool pick = false;
 #if defined(Q_OS_WIN)
@@ -413,6 +438,10 @@ void UpdateManager::beginDownload()
         setState(Phase::Error, QString(), I18n::t(QStringLiteral("В релизе нет контрольных сумм (SHA256SUMS) — обновление отклонено.")));
         return;
     }
+    if (!isAllowedUpdateUrl(m_checksumsUrl)) {
+        setState(Phase::Error, QString(), I18n::t(QStringLiteral("Некорректный ответ сервера обновлений.")));
+        return;
+    }
     QNetworkRequest req{ QUrl(m_checksumsUrl) };
     req.setHeader(QNetworkRequest::UserAgentHeader,
                   QStringLiteral("DeepTiz-Browser/%1").arg(QCoreApplication::applicationVersion()));
@@ -430,6 +459,13 @@ void UpdateManager::onChecksumsReply(QNetworkReply* reply)
     const QNetworkReply::NetworkError netError = reply->error();
     const QString netErrorText = reply->errorString();
     const int httpStatus = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+    const qint64 contentLength = reply->header(QNetworkRequest::ContentLengthHeader).toLongLong();
+    if (contentLength > 1024 * 1024 || reply->bytesAvailable() > 1024 * 1024) {
+        if (m_reply == reply) m_reply = nullptr;
+        reply->deleteLater();
+        setState(Phase::Error, QString(), I18n::t(QStringLiteral("Некорректный ответ сервера обновлений.")));
+        return;
+    }
     const QByteArray data = reply->readAll();
     if (m_reply == reply) m_reply = nullptr;
     reply->deleteLater();
@@ -466,20 +502,28 @@ void UpdateManager::onChecksumsReply(QNetworkReply* reply)
     }
     resetDownload();
     const QString safeName = QFileInfo(m_assetName).fileName();
-    m_downloadPath = QDir(QDir::tempPath()).filePath(QStringLiteral("deeptiz-update-") + safeName);
-    QFile::remove(m_downloadPath);
+    const QString randName = QString::number(QRandomGenerator::global()->generate64(), 16)
+                          + QString::number(QRandomGenerator::global()->generate64(), 16);
+    m_downloadPath = QDir(QDir::tempPath()).filePath(QStringLiteral("deeptiz-update-") + randName
+                                                     + QLatin1Char('-') + safeName);
     m_downloadFile = new QFile(m_downloadPath, this);
-    if (!m_downloadFile->open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+    if (!m_downloadFile->open(QIODevice::WriteOnly | QIODevice::NewOnly)) {
         const QString err = I18n::t(QStringLiteral("Не удалось создать временный файл обновления."));
         delete m_downloadFile;
         m_downloadFile = nullptr;
+        QFile::remove(m_downloadPath);
         setState(Phase::Error, QString(), err);
         return;
     }
+    m_downloadFile->setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner);
     m_downloadData.clear();
     m_received = 0;
     m_total = 0;
     m_downloading = true;
+    if (!isAllowedUpdateUrl(m_assetUrl)) {
+        setState(Phase::Error, QString(), I18n::t(QStringLiteral("Некорректный ответ сервера обновлений.")));
+        return;
+    }
     QNetworkRequest req{ QUrl(m_assetUrl) };
     req.setHeader(QNetworkRequest::UserAgentHeader,
                   QStringLiteral("DeepTiz-Browser/%1").arg(QCoreApplication::applicationVersion()));
@@ -527,7 +571,7 @@ void UpdateManager::onAssetReply(QNetworkReply* reply)
     reply->deleteLater();
     m_downloading = false;
     if (netError != QNetworkReply::NoError) {
-        if (m_downloadPath.size() && QFileInfo(m_downloadPath).size() > kMaxUpdateBytes)
+        if (!m_downloadPath.isEmpty())
             QFile::remove(m_downloadPath);
         setState(Phase::Error, QString(),
                  I18n::t(QStringLiteral("Не удалось скачать обновление: %1")).arg(netErrorText));
@@ -570,8 +614,7 @@ void UpdateManager::finishDownload()
         return;
     }
 #if defined(Q_OS_WIN)
-    const bool allowUnsigned = qEnvironmentVariableIntValue("DEEPTIZ_ALLOW_UNSIGNED_UPDATE") != 0;
-    if (!verifyAuthenticode(m_downloadPath) && !allowUnsigned) {
+    if (!verifyAuthenticode(m_downloadPath)) {
         QFile::remove(m_downloadPath);
         setState(Phase::Error, QString(),
                  I18n::t(QStringLiteral("Цифровая подпись установщика недействительна — установка отменена.")));

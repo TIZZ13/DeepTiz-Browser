@@ -35,9 +35,9 @@ If neither secret is configured, signing is skipped gracefully and the workflow 
 - Setting `autoUpdate` (default `true`, **Settings → About → Updates**) enables a check 8 seconds after startup and then every 6 hours. The switch can be turned off.
 - The manager requests the latest release metadata from the GitHub Releases API and selects: Windows `*-win64-setup.exe`; Linux `*-amd64.deb` when the browser is a system install under `/usr` or `/opt`, otherwise the portable `*-linux-x64.tar.gz`.
 - Downloads are checked against the release's `SHA256SUMS` asset (required; missing checksums reject the update).
-- On Windows the installer is also verified with Authenticode (`WinVerifyTrust`) before launch; an invalid signature rejects installation unless `DEEPTIZ_ALLOW_UNSIGNED_UPDATE=1` is set for local testing.
+- On Windows the installer is also verified with Authenticode (`WinVerifyTrust`) before launch; an invalid or missing signature always rejects installation.
 - When a verified update is ready the user is asked to install and restart. Linux portable updates replace the executable atomically; Linux system `.deb` installs use `pkexec dpkg -i`; Windows runs the setup in silent mode.
 
-Testing/override environment variables: `DEEPTIZ_UPDATE_URL` (release JSON URL), `DEEPTIZ_NO_UPDATE_PROMPT=1`, `DEEPTIZ_UPDATE_INITIAL_DELAY_MS`, `DEEPTIZ_UPDATE_INTERVAL_SECS`, and the unsafe `DEEPTIZ_ALLOW_UNSIGNED_UPDATE=1`.
+Testing/override environment variables: `DEEPTIZ_UPDATE_URL` (release JSON URL; plain HTTP is accepted only for localhost/127.0.0.1/::1 tests), `DEEPTIZ_NO_UPDATE_PROMPT=1`, `DEEPTIZ_UPDATE_INITIAL_DELAY_MS`, `DEEPTIZ_UPDATE_INTERVAL_SECS`.
 
 Privacy: update checks contact GitHub and reveal the user's IP to GitHub. They are disclosed in `PRIVACY.md` and can be disabled with the `autoUpdate` switch.

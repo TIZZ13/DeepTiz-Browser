@@ -9,6 +9,7 @@
 #include <QFileInfo>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QRegularExpression>
 #include <QSaveFile>
 #include <QSet>
 #include <QtGlobal>
@@ -325,6 +326,22 @@ QVariant Settings::coerce(const QString& key, const QVariant& value) const
             return styles.contains(sv) ? sv : QStringLiteral("deep");
         }
         if (key == QLatin1String("newTabWidgetsLayout")) return sv.left(16384);
+        if (key == QLatin1String("accent")) {
+            static const QRegularExpression hexRe(QStringLiteral("^#[0-9a-fA-F]{6}$"));
+            return hexRe.match(sv).hasMatch() ? sv : QStringLiteral("#4A658E");
+        }
+        if (key == QLatin1String("theme")) {
+            static const QStringList themes = { QStringLiteral("abyss"), QStringLiteral("midnight"),
+                QStringLiteral("slate"), QStringLiteral("ocean"), QStringLiteral("carbon") };
+            return themes.contains(sv) ? sv : QStringLiteral("abyss");
+        }
+        if (key == QLatin1String("customFilters")) return sv.left(512 * 1024);
+        if (key == QLatin1String("newTabCustomUrl") || key == QLatin1String("homepage")
+            || key == QLatin1String("customWallpaperPath") || key == QLatin1String("downloadDir")
+            || key == QLatin1String("customSearchUrl")) return sv.left(4096);
+        if (key == QLatin1String("customUserAgent")) return sv.left(512);
+        if (key == QLatin1String("dohUrl")) return sv.left(2048);
+        if (key == QLatin1String("proxyHost")) return sv.left(255);
         return sv;
     }
     case QMetaType::QVariantList:

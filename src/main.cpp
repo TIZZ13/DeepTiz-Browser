@@ -7,6 +7,9 @@
 #include <QFontDatabase>
 #include <QIcon>
 #include <QWebEngineUrlScheme>
+#if !defined(Q_OS_WIN)
+#  include <sys/stat.h>
+#endif
 #if defined(Q_OS_WIN)
 #  include <qt_windows.h>
 #  include <shobjidl.h>
@@ -14,6 +17,9 @@
 
 int main(int argc, char** argv)
 {
+#if !defined(Q_OS_WIN)
+    ::umask(0077);
+#endif
     // Internal pages: deeptiz://newtab, deeptiz://settings, ...
     QWebEngineUrlScheme scheme(QByteArrayLiteral("deeptiz"));
     scheme.setSyntax(QWebEngineUrlScheme::Syntax::HostAndPort);

@@ -230,7 +230,7 @@ QVariantMap PageBridge::exportSettingsFile()
     QVariantMap data = m_core->settings()->all();
     for (const QString& k : { QStringLiteral("sessionUrls"), QStringLiteral("pinnedUrls"), QStringLiteral("onboardingDone"),
                               QStringLiteral("firefoxCookieImportDone"), QStringLiteral("googleCaptchaCookiesRestored"),
-                              QStringLiteral("googleEnidCleanupDone"), QStringLiteral("blockedTotal") }) {
+                              QStringLiteral("googleEnidCleanupDone"), QStringLiteral("blockedTotal"), QStringLiteral("customWallpaperPath"), QStringLiteral("downloadDir") }) {
         data.remove(k);
     }
     QSaveFile f(path);
@@ -265,7 +265,7 @@ QVariantMap PageBridge::importSettingsFile()
     const QJsonObject obj = doc.object();
     const QVariantMap defs = Settings::defaults();
     static const QSet<QString> blocked = {
-        QStringLiteral("sessionUrls"), QStringLiteral("pinnedUrls"), QStringLiteral("customWallpaperPath"),
+        QStringLiteral("sessionUrls"), QStringLiteral("pinnedUrls"), QStringLiteral("customWallpaperPath"), QStringLiteral("downloadDir"),
         QStringLiteral("onboardingDone"), QStringLiteral("firefoxCookieImportDone"),
         QStringLiteral("googleCaptchaCookiesRestored"), QStringLiteral("googleEnidCleanupDone"),
         QStringLiteral("blockedTotal")

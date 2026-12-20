@@ -15,6 +15,13 @@ Include: version, OS, reproduction steps, expected vs actual behavior, and a min
 - The Chromium sandbox is never disabled. The app runs unprivileged and never stores secrets or tokens in the repository.
 - TLS certificate errors are rejected; HTTPS-only mode is enabled by default.
 
+## Local data protection
+
+- On Unix-like systems DeepTiz sets a `0077` umask at startup and restricts its config, data, Chromium profile, and extensions directories to owner-only (`0700`) permissions.
+- Private windows use an off-the-record Chromium profile and do not write browsing data to disk.
+- Exported settings omit service state and local paths (`customWallpaperPath`, `downloadDir`), and imported settings cannot overwrite those keys.
+- Extension archives and updates are unpacked with path-traversal checks; update checks enforce HTTPS (except explicit localhost testing), require `SHA256SUMS`, and verify Authenticode signatures on Windows.
+
 ## Upstream Chromium and Qt security updates
 
 DeepTiz Browser embeds Chromium through Qt WebEngine. Security fixes, including 0-day patches, arrive via Qt patch releases. `.github/qt-version` pins the Qt 6.8 LTS version for CI and release builds. `.github/workflows/upstream-security.yml` runs weekly (and can be dispatched manually), uses `tools/check_qt_update.py` to find the newest Qt 6.8 patch, and opens a pull request updating `.github/qt-version`. The PR must pass Linux and Windows CI before merge; critical advisories should be handled by manually dispatching the workflow and cutting a release promptly. See [docs/UPSTREAM_UPDATES.md](docs/UPSTREAM_UPDATES.md).
