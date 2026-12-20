@@ -95,12 +95,68 @@
         <file>wallpapers/sakura.svg</file>
         <file>wallpapers/desert.svg</file>
         <file>wallpapers/meadow.svg</file>
-        <file>i18n.json</file>
+        <file>i18n/meta.json</file>
+        <file>i18n/en.json</file>
+        <file>i18n/ru.json</file>
+        <file>i18n/kk.json</file>
+        <file>i18n/be.json</file>
+        <file>i18n/pt.json</file>
+        <file>i18n/de.json</file>
+        <file>i18n/uk.json</file>
+        <file>i18n/es.json</file>
+        <file>i18n/fr.json</file>
+        <file>i18n/it.json</file>
+        <file>i18n/pl.json</file>
+        <file>i18n/tr.json</file>
+        <file>i18n/zh.json</file>
+        <file>i18n/ja.json</file>
+        <file>i18n/ko.json</file>
+        <file>i18n/ar.json</file>
+        <file>i18n/hi.json</file>
+        <file>i18n/id.json</file>
+        <file>i18n/nl.json</file>
+        <file>i18n/sv.json</file>
+        <file>i18n/cs.json</file>
+        <file>i18n/ro.json</file>
+        <file>i18n/et.json</file>
+        <file>i18n/lv.json</file>
+        <file>i18n/lt.json</file>
+        <file>i18n/vi.json</file>
+        <file>i18n/fa.json</file>
+        <file>i18n/he.json</file>
         <file>filters/builtin.txt</file>
         <file>scripts/antifp.js</file>
         <file>scripts/stealth.js</file>
         <file>scripts/typingfx.js</file>
         <file>scripts/i18n-data.js</file>
+        <file>scripts/i18n/en.js</file>
+        <file>scripts/i18n/ru.js</file>
+        <file>scripts/i18n/kk.js</file>
+        <file>scripts/i18n/be.js</file>
+        <file>scripts/i18n/pt.js</file>
+        <file>scripts/i18n/de.js</file>
+        <file>scripts/i18n/uk.js</file>
+        <file>scripts/i18n/es.js</file>
+        <file>scripts/i18n/fr.js</file>
+        <file>scripts/i18n/it.js</file>
+        <file>scripts/i18n/pl.js</file>
+        <file>scripts/i18n/tr.js</file>
+        <file>scripts/i18n/zh.js</file>
+        <file>scripts/i18n/ja.js</file>
+        <file>scripts/i18n/ko.js</file>
+        <file>scripts/i18n/ar.js</file>
+        <file>scripts/i18n/hi.js</file>
+        <file>scripts/i18n/id.js</file>
+        <file>scripts/i18n/nl.js</file>
+        <file>scripts/i18n/sv.js</file>
+        <file>scripts/i18n/cs.js</file>
+        <file>scripts/i18n/ro.js</file>
+        <file>scripts/i18n/et.js</file>
+        <file>scripts/i18n/lv.js</file>
+        <file>scripts/i18n/lt.js</file>
+        <file>scripts/i18n/vi.js</file>
+        <file>scripts/i18n/fa.js</file>
+        <file>scripts/i18n/he.js</file>
         <file>scripts/livewall.js</file>
         <file>scripts/fontfx.js</file>
         <file>scripts/widgets.js</file>

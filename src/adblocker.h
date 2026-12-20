@@ -28,7 +28,6 @@ struct FilterRule {
     QString plain; // lowercase substring (remainder for domain-anchor)
     QString prefilter; // обязательная подстрока для быстрого отсева regex-правил
     QRegularExpression regex;
-    QString source; // original filter line (for diagnostics)
 
     bool matches(const QString& lowerUrl, const QString& host, bool thirdParty,
                  quint32 typeBit, const QStringList& hostSuffixes) const;

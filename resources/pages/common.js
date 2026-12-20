@@ -83,10 +83,42 @@
     var dtLang = (typeof window !== 'undefined' && window.__DT_LANG) ? window.__DT_LANG
                : ((I18N && I18N.default) || 'en');
     var curDict = null;
+    var langLoads = {};
+    var applySeq = 0;
 
+    function langExists(code) {
+        if (!code) return false;
+        if (I18N && I18N.languages) {
+            for (var i = 0; i < I18N.languages.length; i++) {
+                if (I18N.languages[i] && I18N.languages[i].code === code) return true;
+            }
+        }
+        return code === 'ru' || code === 'en';
+    }
     function dictFor(lang) {
-        if (!I18N || !I18N.dict || lang === 'ru') return null;
-        return I18N.dict[lang] || null;
+        if (!lang || lang === 'ru') return null;
+        var loaded = window.__DT_I18N_LANG;
+        if (loaded && loaded[lang]) return loaded[lang];
+        if (I18N && I18N.dict && I18N.dict[lang]) return I18N.dict[lang];
+        return null;
+    }
+    function loadLangDict(lang, cb) {
+        if (lang === 'ru' || dictFor(lang)) { cb(true); return; }
+        if (langLoads[lang]) { langLoads[lang].push(cb); return; }
+        langLoads[lang] = [cb];
+        var s = document.createElement('script');
+        s.src = '/assets/i18n/' + encodeURIComponent(lang) + '.js';
+        s.async = true;
+        var finish = function (ok) {
+            var cbs = langLoads[lang] || [];
+            delete langLoads[lang];
+            for (var i = 0; i < cbs.length; i++) {
+                try { cbs[i](ok); } catch (e) {}
+            }
+        };
+        s.onload = function () { finish(!!dictFor(lang)); };
+        s.onerror = function () { finish(false); };
+        (document.head || document.documentElement || document).appendChild(s);
     }
     function normKey(t) {
         return String(t == null ? '' : t).replace(/\s+/g, ' ').trim();
@@ -328,9 +360,7 @@
             }
         }
     }
-    function applyLanguage(lang) {
-        if (lang && I18N && I18N.dict && I18N.dict[lang]) dtLang = lang;
-        if (!I18N || !I18N.dict || !I18N.dict[dtLang]) dtLang = (I18N && I18N.default) || dtLang || 'en';
+    function applyLanguageNow() {
         curDict = dictFor(dtLang);
         try { window.__DT_LANG = dtLang; } catch (e) {}
         try { document.documentElement.lang = dtLang; } catch (e) {}
@@ -341,6 +371,36 @@
             observer.observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['placeholder', 'title', 'aria-label', 'alt'] });
         }
         try { window.dispatchEvent(new CustomEvent('dt-language', { detail: { lang: dtLang } })); } catch (e) {}
+    }
+    function applyLanguage(lang, done) {
+        if (!I18N) { if (typeof done === 'function') done(); return; }
+        var seq = ++applySeq;
+        var def = (I18N && I18N.default) || 'en';
+        var wanted = dtLang || def;
+        if (typeof lang === 'string' && lang) {
+            var lc = lang.trim().toLowerCase();
+            wanted = langExists(lc) ? lc : def;
+        } else if (!langExists(wanted)) {
+            wanted = def;
+        }
+        if (wanted !== 'ru' && !dictFor(wanted)) {
+            loadLangDict(wanted, function (ok) {
+                if (seq !== applySeq) return;
+                var finalLang = wanted;
+                if (!ok) {
+                    if (dictFor(def) || def === 'ru') finalLang = def;
+                    else if (langExists(def)) finalLang = def;
+                    else finalLang = 'ru';
+                }
+                dtLang = finalLang;
+                applyLanguageNow();
+                if (typeof done === 'function') done();
+            });
+            return;
+        }
+        dtLang = wanted;
+        applyLanguageNow();
+        if (typeof done === 'function') done();
     }
     function startObserver() {
         if (observer || typeof MutationObserver === 'undefined') return;
@@ -375,8 +435,7 @@
     }
     function bootI18n() {
         if (!I18N) return;
-        applyLanguage(dtLang);
-        startObserver();
+        applyLanguage(dtLang, startObserver);
     }
     if (document.readyState === 'loading') {
         document.addEventListener('DOMContentLoaded', bootI18n, { once: true });

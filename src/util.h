@@ -12,6 +12,10 @@ QString dataDir();
 QString filtersDir();
 QString prettyUrl(const QUrl& url, bool showFull = false);
 QString prettyUrl(const QString& urlString, bool showFull = false);
+qint64 totalMemoryMb();
+qint64 availableMemoryMb();
+// 3: <= 2.5 GB, 2: <= 4 GB, 1: <= 8 GB, 0: larger or unknown.
+int memoryTier(qint64 totalMb);
 QUrl stripTrackingParams(const QUrl& url, bool* changed = nullptr);
 bool hasTrackingParams(const QUrl& url);
 QString baseDomain(const QString& host);

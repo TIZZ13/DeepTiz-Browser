@@ -48,7 +48,8 @@ AppCore::AppCore(QObject* parent)
     QDir().mkpath(dt::dataDir());
     cleanupPendingOnStart();
 
-    m_faviconCache.setMaxCost(8 * 1024 * 1024);
+    const qint64 totalRamMb = dt::totalMemoryMb();
+    m_faviconCache.setMaxCost(totalRamMb > 0 && totalRamMb <= 4096 ? 4 * 1024 * 1024 : 8 * 1024 * 1024);
 
     m_settings = new Settings(this);
     I18n::setLanguage(m_settings->str(QStringLiteral("language")));

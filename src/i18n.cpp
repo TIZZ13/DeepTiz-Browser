@@ -12,8 +12,7 @@ struct Store {
     bool loaded = false;
     QString defaultLang = QStringLiteral("en");
     QString lang = QStringLiteral("en");
-    QJsonObject root;
-    QJsonObject dict;
+    QString loadedLang;
     QJsonArray languages;
     QHash<QString, QString> current;
     QSet<QString> codes;
@@ -25,6 +24,30 @@ Store& store()
     return s;
 }
 
+// Загружает словарь только для одного языка и сразу отпускает JSON-документ,
+// чтобы не держать в памяти переводы всех 28 языков.
+void loadDictionary(Store& s, const QString& lang)
+{
+    s.current.clear();
+    s.loadedLang.clear();
+    if (lang == QLatin1String("ru")) {
+        // Русский источник — возвращаем исходные строки без словаря.
+        s.loadedLang = lang;
+        return;
+    }
+    QFile f(QStringLiteral(":/i18n/%1.json").arg(lang));
+    if (!f.open(QIODevice::ReadOnly)) return;
+    QJsonParseError err{};
+    const QJsonDocument doc = QJsonDocument::fromJson(f.readAll(), &err);
+    if (err.error != QJsonParseError::NoError || !doc.isObject()) return;
+    const QJsonObject cur = doc.object();
+    for (auto it = cur.constBegin(); it != cur.constEnd(); ++it) {
+        const QString tr = it.value().toString();
+        if (!tr.isEmpty()) s.current.insert(it.key(), tr);
+    }
+    s.loadedLang = lang;
+}
+
 } // namespace
 
 void I18n::loadIfNeeded()
@@ -32,24 +55,19 @@ void I18n::loadIfNeeded()
     Store& s = store();
     if (s.loaded) return;
     s.loaded = true;
-    QFile f(QStringLiteral(":/i18n.json"));
+    QFile f(QStringLiteral(":/i18n/meta.json"));
     if (!f.open(QIODevice::ReadOnly)) return;
     const QJsonDocument doc = QJsonDocument::fromJson(f.readAll());
     if (!doc.isObject()) return;
-    s.root = doc.object();
-    s.defaultLang = s.root.value(QStringLiteral("default")).toString(QStringLiteral("en"));
-    s.languages = s.root.value(QStringLiteral("languages")).toArray();
+    const QJsonObject meta = doc.object();
+    s.defaultLang = meta.value(QStringLiteral("default")).toString(QStringLiteral("en"));
+    s.languages = meta.value(QStringLiteral("languages")).toArray();
     for (const QJsonValue& v : s.languages) {
         const QString code = v.toObject().value(QStringLiteral("code")).toString();
         if (!code.isEmpty()) s.codes.insert(code);
     }
     s.lang = s.defaultLang;
-    s.dict = s.root.value(QStringLiteral("dict")).toObject();
-    const QJsonObject cur = s.dict.value(s.lang).toObject();
-    s.current.clear();
-    for (auto it = cur.constBegin(); it != cur.constEnd(); ++it) {
-        s.current.insert(it.key(), it.value().toString());
-    }
+    loadDictionary(s, s.lang);
 }
 
 void I18n::ensureLoaded()
@@ -75,18 +93,9 @@ void I18n::setLanguage(const QString& code)
     Store& s = store();
     QString next = code.trimmed().toLower();
     if (!s.codes.contains(next)) next = s.defaultLang;
-    if (s.lang == next && !s.current.isEmpty()) return;
+    if (s.lang == next && s.loadedLang == next) return;
     s.lang = next;
-    s.current.clear();
-    if (next == QLatin1String("ru")) {
-        // Русский источник — возвращаем исходные строки без словаря.
-        return;
-    }
-    const QJsonObject cur = s.dict.value(next).toObject();
-    for (auto it = cur.constBegin(); it != cur.constEnd(); ++it) {
-        const QString tr = it.value().toString();
-        if (!tr.isEmpty()) s.current.insert(it.key(), tr);
-    }
+    loadDictionary(s, next);
 }
 
 QString I18n::t(const QString& source)

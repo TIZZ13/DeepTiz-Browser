@@ -124,7 +124,7 @@ DeepTiz Browser — **проект с открытым кодом, создан�
 - **`DeepTiz-Browser-1.0.0-win64-setup.exe`** — установщик с ярлыками в меню «Пуск» и на рабочем столе, деинсталлятором и встроенным Qt WebEngine.
 - **`DeepTiz-Browser-1.0.0-win64.zip`** — портативная сборка.
 
-Требования: Windows 10/11 x64, GPU с WebGL, 4 ГБ ОЗУ (рекомендуется 8 ГБ).
+Требования: Windows 10/11 x64, GPU с WebGL, **2 ГБ ОЗУ**. Потребление памяти снижается автоматически: фоновые вкладки замораживаются и выгружаются с учётом свободной памяти, число процессов-рендереров ограничивается на слабых машинах, а переводы интерфейса загружаются только для активного языка.
 
 ### Linux
 Скачайте из Releases:
@@ -136,6 +136,8 @@ DeepTiz Browser — **проект с открытым кодом, создан�
 - **`DeepTiz-Browser-1.0.0-linux-x64.tar.gz`** — портативный архив со структурой `usr/`.
 
 Ярлык создаётся в меню приложений; для установки только для текущего пользователя можно скопировать `assets/deeptiz-browser.desktop` в `~/.local/share/applications/`.
+
+Требования: Linux x64, GPU с WebGL, **2 ГБ ОЗУ**.
 
 ## Сборка из исходников
 
@@ -204,11 +206,13 @@ docs/              архитектура и медиа для README (скри�
 packaging/         упаковка для Linux (.deb/tar.gz) и Windows (windeployqt/Inno Setup)
 resources/
   pages/           внутренние страницы deeptiz:// (newtab, settings, history, bookmarks, downloads, welcome, error)
-  scripts/         typingfx.js, livewall.js, widgets.js, fontfx.js, i18n-data.js, stealth/antifp
+  scripts/         typingfx.js, livewall.js, widgets.js, fontfx.js, i18n/<lang>.js, stealth/antifp
+  i18n/            словари по языкам (meta.json + <lang>.json), генерируются tools/build_i18n.py
   fonts/           17 встроенных шрифтов (TTF + WOFF2) и уведомления OFL
   icons/ wallpapers/ sites/ images/
 src/               исходники C++20 (окно, вкладки, мост, i18n, хранилища, темы, настройки, инструменты)
 tests/             модульные тесты ядра (запуск через ctest)
+tools/             вспомогательные скрипты (build_i18n.py пересобирает локализацию)
 .github/           CI, релизный workflow, шаблоны issue/PR
 ```
 

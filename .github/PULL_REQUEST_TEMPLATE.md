@@ -15,6 +15,6 @@
 
 ## Checklist
 - [ ] No telemetry or sandbox-disabling changes
-- [ ] New user-facing strings localized (`i18n.json` + `i18n-data.js`)
+- [ ] New user-facing strings localized (`resources/i18n.json`, then `python3 tools/build_i18n.py`)
 - [ ] Settings validated in `Settings::coerce()`
 - [ ] Docs/CHANGELOG updated if needed

@@ -249,6 +249,20 @@ QStringList Settings::buildChromiumFlags(const QVariantMap& v)
         // HTTPS/SVCB DNS-записи ускоряют установку соединения (ALPN, HTTP/3).
         flags << QStringLiteral("--enable-features=UseDnsHttpsSvcb");
     }
+
+    // Мягкие лимиты памяти для слабых машин (2–8 ГБ ОЗУ). На системах с
+    // большим объёмом памяти оставляем штатные лимиты Chromium/V8.
+    const int tier = dt::memoryTier(dt::totalMemoryMb());
+    if (tier >= 3) {
+        flags << QStringLiteral("--renderer-process-limit=3")
+              << QStringLiteral("--js-flags=--max-old-space-size=256");
+    } else if (tier == 2) {
+        flags << QStringLiteral("--renderer-process-limit=4")
+              << QStringLiteral("--js-flags=--max-old-space-size=384");
+    } else if (tier == 1) {
+        flags << QStringLiteral("--renderer-process-limit=8")
+              << QStringLiteral("--js-flags=--max-old-space-size=768");
+    }
     return flags;
 }
 

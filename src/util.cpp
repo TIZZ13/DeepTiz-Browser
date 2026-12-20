@@ -4,6 +4,17 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QHostAddress>
+#if defined(Q_OS_WIN)
+#  ifndef NOMINMAX
+#    define NOMINMAX
+#  endif
+#  ifndef WIN32_LEAN_AND_MEAN
+#    define WIN32_LEAN_AND_MEAN
+#  endif
+#  include <windows.h>
+#else
+#  include <QFile>
+#endif
 #include <QLocale>
 #include <QRegularExpression>
 #include <QSet>
@@ -61,6 +72,72 @@ QString defaultChromeUa(const QString& chromeFullVersion)
 QString filtersDir()
 {
     return dataDir() + QStringLiteral("/filters");
+}
+
+#if defined(Q_OS_WIN)
+static void readMemoryMb(qint64& totalMb, qint64& availMb)
+{
+    MEMORYSTATUSEX st;
+    ZeroMemory(&st, sizeof(st));
+    st.dwLength = sizeof(st);
+    if (GlobalMemoryStatusEx(&st)) {
+        totalMb = qint64(st.ullTotalPhys / (1024ULL * 1024ULL));
+        availMb = qint64(st.ullAvailPhys / (1024ULL * 1024ULL));
+    } else {
+        totalMb = 0;
+        availMb = 0;
+    }
+}
+#else
+static void readMemoryMb(qint64& totalMb, qint64& availMb)
+{
+    totalMb = 0;
+    availMb = 0;
+    QFile f(QStringLiteral("/proc/meminfo"));
+    if (!f.open(QIODevice::ReadOnly)) return;
+    qint64 totalKb = 0, availKb = 0, freeKb = 0, buffersKb = 0, cachedKb = 0;
+    const QByteArray data = f.readAll();
+    for (const QByteArray& raw : data.split('\n')) {
+        const QByteArray line = raw.trimmed();
+        const int sep = line.indexOf(':');
+        if (sep <= 0) continue;
+        const QByteArray key = line.left(sep);
+        bool ok = false;
+        const qint64 kb = line.mid(sep + 1).trimmed().split(' ').value(0).toLongLong(&ok);
+        if (!ok) continue;
+        if (key == "MemTotal") totalKb = kb;
+        else if (key == "MemAvailable") availKb = kb;
+        else if (key == "MemFree") freeKb = kb;
+        else if (key == "Buffers") buffersKb = kb;
+        else if (key == "Cached") cachedKb = kb;
+    }
+    if (availKb <= 0) availKb = freeKb + buffersKb + cachedKb;
+    totalMb = totalKb / 1024;
+    availMb = availKb / 1024;
+}
+#endif
+
+qint64 totalMemoryMb()
+{
+    qint64 totalMb = 0, availMb = 0;
+    readMemoryMb(totalMb, availMb);
+    return totalMb;
+}
+
+qint64 availableMemoryMb()
+{
+    qint64 totalMb = 0, availMb = 0;
+    readMemoryMb(totalMb, availMb);
+    return availMb;
+}
+
+int memoryTier(qint64 totalMb)
+{
+    if (totalMb <= 0) return 0;
+    if (totalMb <= 2560) return 3;
+    if (totalMb <= 4096) return 2;
+    if (totalMb <= 8192) return 1;
+    return 0;
 }
 
 QString prettyUrl(const QString& urlString, bool showFull)

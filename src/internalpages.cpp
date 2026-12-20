@@ -4,6 +4,7 @@
 #include <QBuffer>
 #include <QFile>
 #include <QFileInfo>
+#include <QRegularExpression>
 #include <QUrl>
 #include <QWebEngineUrlRequestJob>
 
@@ -52,7 +53,8 @@ QByteArray InternalSchemeHandler::page(const QString& host) const
     html.replace("//__QWEBCHANNEL__", m_qwebchannel);
     const QByteArray common = "<script src=\"/assets/common.js\"></script>";
     const QByteArray inject = "<script>window.__DT_LANG='__DT_LANG_PLACEHOLDER__';</script>"
-                              "<script src=\"/assets/i18n-data.js\"></script>" + common;
+                              "<script src=\"/assets/i18n-data.js\"></script>"
+                              "<script src=\"/assets/i18n/__DT_LANG_PLACEHOLDER__.js\"></script>" + common;
     if (html.contains(common)) html.replace(common, inject);
 
     // Внутренние страницы получают единый CSP и запрет загрузки во фрейме.
@@ -83,6 +85,14 @@ QByteArray InternalSchemeHandler::asset(const QString& path, QByteArray* mime) c
     else if (a == QLatin1String("widgets.js")) { res = QStringLiteral(":/scripts/widgets.js"); m = "application/javascript; charset=utf-8"; }
     else if (a == QLatin1String("widgets.css")) { res = QStringLiteral(":/pages/widgets.css"); m = "text/css; charset=utf-8"; }
     else if (a == QLatin1String("i18n-data.js")) { res = QStringLiteral(":/scripts/i18n-data.js"); m = "application/javascript; charset=utf-8"; }
+    else if (a.startsWith(QLatin1String("i18n/"))) {
+        const QString fn = a.mid(5);
+        static const QRegularExpression re(QStringLiteral("^[a-z]{2,3}\\.js$"));
+        if (!re.match(fn).hasMatch()) return QByteArray();
+        res = QStringLiteral(":/scripts/i18n/%1").arg(fn);
+        if (!QFileInfo::exists(res)) return QByteArray();
+        m = "application/javascript; charset=utf-8";
+    }
     else if (a.startsWith(QLatin1String("sites/"))) {
         const QString fn = a.mid(6);
         static const QStringList allowedSites = { QStringLiteral("google.png"), QStringLiteral("yandex.png"),

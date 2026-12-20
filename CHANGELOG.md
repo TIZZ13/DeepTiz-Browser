@@ -2,6 +2,14 @@
 
 All notable changes to DeepTiz Browser are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Changed
+- Memory optimization for low-RAM systems (2 GB and above): localized resources are split per language and loaded on demand, saving ~35–40 MB in each internal page renderer; C++ no longer keeps all 28 translation dictionaries in memory.
+- Adaptive Chromium memory limits for low-memory machines: renderer process limit and V8 heap cap scale with total RAM; background tabs are unloaded faster (30–60 s on 2–4 GB systems, down to 15 s under memory pressure) while preserving the existing tab restore behavior.
+- Filter rules no longer keep the original source line for every rule; favicon cache is reduced to 4 MB on systems up to 4 GB RAM.
+- Minimum RAM requirement lowered from 4 GB (8 GB recommended) to 2 GB in documentation.
+
 ## [1.0.0] — 2026-12-20
 
 First public release for Linux and Windows 10/11.

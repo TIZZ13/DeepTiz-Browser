@@ -228,11 +228,12 @@ BrowserWindow::BrowserWindow(AppCore* core, bool privateMode, QWidget* parent)
     applyChromeVisibility();
     updateDownloadsButton();
 
-    // Освобождение памяти фоновых вкладок: через 2 минуты простоя (или при
-    // рекомендованном Qt состоянии Discarded) рендерер выгружается.
+    // Освобождение памяти фоновых вкладок: порог простоя зависит от объёма
+    // ОЗУ (на машинах с 2–4 ГБ фоновые вкладки выгружаются раньше).
     m_memoryTimer = new QTimer(this);
     const int envSecsInit = qEnvironmentVariableIntValue("DEEPTIZ_DISCARD_SECS");
-    m_memoryTimer->setInterval(envSecsInit > 0 ? 500 : 10000);
+    const bool lowMemory = dt::memoryTier(dt::totalMemoryMb()) >= 2;
+    m_memoryTimer->setInterval(envSecsInit > 0 ? 500 : (lowMemory ? 5000 : 10000));
     connect(m_memoryTimer, &QTimer::timeout, this, &BrowserWindow::discardIdleTabs);
     m_memoryTimer->start();
 
@@ -248,8 +249,18 @@ BrowserWindow::BrowserWindow(AppCore* core, bool privateMode, QWidget* parent)
 
 void BrowserWindow::discardIdleTabs()
 {
+    const qint64 totalMb = dt::totalMemoryMb();
+    const qint64 availMb = dt::availableMemoryMb();
+    const int tier = dt::memoryTier(totalMb);
+    qint64 secs = tier >= 3 ? 30 : tier == 2 ? 60 : tier == 1 ? 180 : 300;
+    // При реальной нехватке свободной ОЗУ выгружаем фоновые вкладки быстрее,
+    // даже если на машине формально много памяти.
+    if (totalMb > 0 && availMb > 0) {
+        if (availMb < 350 || availMb * 100 / totalMb < 8) secs = qMin<qint64>(secs, 15);
+        else if (availMb < 600 || availMb * 100 / totalMb < 15) secs = qMin<qint64>(secs, 60);
+    }
     const int envSecs = qEnvironmentVariableIntValue("DEEPTIZ_DISCARD_SECS");
-    const qint64 limitMs = (envSecs > 0 ? qint64(envSecs) : 300) * 1000;
+    const qint64 limitMs = (envSecs > 0 ? qint64(envSecs) : secs) * 1000;
     for (BrowserTab* tab : std::as_const(m_tabs)) {
         if (!tab || isTabVisibleInSplit(tab) || tab->isDiscarded()) continue;
         if (!tab->canDiscard()) continue;

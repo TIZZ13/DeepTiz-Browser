@@ -14,7 +14,7 @@ DeepTiz Browser is a C++20/Qt 6 desktop application built around `QWebEngineView
 | Stores | `src/stores.*` | JSON persistence for bookmarks (folders/separators/import-export) and history |
 | UI widgets | `src/toolbar.*`, `src/widgets.*`, `src/commandpalette.*`, `src/downloadspanel.*`, `src/settingspanel.*`, `src/splashoverlay.*` | Address bar with suggestions, bookmarks bar, downloads panel, settings drawer, palette, splash |
 | Theming & fonts | `src/theme.*`, `src/fonts.*` | 5 palettes, QSS generation, 17 font registry, WOFF2 data for injected `FontFace` |
-| Localization | `src/i18n.*`, `resources/i18n.json` | 28 languages, source-key dictionary, live broadcast to internal pages and Qt chrome |
+| Localization | `src/i18n.*`, `resources/i18n/`, `tools/build_i18n.py` | 28 languages, per-language dictionaries loaded on demand, live broadcast to internal pages and Qt chrome |
 | Privacy tooling | `src/filescanner.*`, `src/browsercontext.*` | Local download scanning, anti-fingerprinting/stealth injection |
 
 ## Security boundaries
@@ -24,11 +24,12 @@ DeepTiz Browser is a C++20/Qt 6 desktop application built around `QWebEngineView
 - Chromium sandbox remains enabled; background networking/telemetry switches are set in `Settings::buildChromiumFlags` before `QApplication` starts.
 
 ## Rendering & UX
-- **Live wallpapers**: `resources/scripts/livewall.js` — Canvas 2D scenes with cached layers, sprite particles, DPR-aware sizing, pause on hidden tab/reduced motion.
+- **Live wallpapers**: `resources/scripts/livewall.js` — Canvas 2D scenes with cached layers, sprite particles, DPR-aware sizing (pixel budget capped), pause on hidden tab/reduced motion.
 - **Widgets**: `resources/scripts/widgets.js` and `resources/pages/widgets.css` — DOM widgets with pointer-event dragging, collision checks, keyboard nudging, layouts normalized to viewport and stored in `newTabWidgetsLayout`.
 - **Typing effects**: `resources/scripts/typingfx.js` — constructable stylesheets (CSP-safe) and a mirrored overlay synchronized with site inputs; `TypingLineEdit` handles Qt fields.
 - **Fonts on sites**: `resources/scripts/fontfx.js` — injects `FontFace` from base64 WOFF2 and a global constructable stylesheet while excluding icon fonts.
-- **Internal page i18n**: `resources/pages/common.js` — translates DOM text/attributes from `window.__DT_I18N` with a MutationObserver, keeps user data untranslated, and formats numbers/dates via locale.
+- **Internal page i18n**: `resources/pages/common.js` — translates DOM text/attributes using only the active language dictionary (meta in `window.__DT_I18N`, dictionaries in `window.__DT_I18N_LANG` loaded lazily from `/assets/i18n/<lang>.js`), with a MutationObserver, keeping user data untranslated and formatting numbers/dates via locale.
+- **Memory management**: background tabs are frozen on switch and unloaded on an adaptive idle timer based on total/available RAM; low-memory systems also get capped renderer processes and V8 heap sizes via `Settings::buildChromiumFlags`, plus a smaller favicon cache. Readability and UI behavior stay unchanged.
 
 ## Packaging
 - Linux: CMake install rules + `packaging/linux/package.sh` → `.tar.gz` and `.deb` (falls back to portable `ar`+`tar` if `dpkg-deb` is unavailable).

@@ -30,6 +30,15 @@ static void testUtil()
     CHECK(dt::isLocalHost(QStringLiteral("localhost")));
     CHECK(dt::isIpHost(QStringLiteral("127.0.0.1")));
     CHECK(dt::defaultChromeUa(QStringLiteral("140.0.0.0")).contains(QStringLiteral("Chrome/140.0.0.0")));
+    CHECK(dt::totalMemoryMb() > 0);
+    CHECK(dt::availableMemoryMb() > 0);
+    CHECK(dt::memoryTier(2048) == 3);
+    CHECK(dt::memoryTier(2560) == 3);
+    CHECK(dt::memoryTier(3000) == 2);
+    CHECK(dt::memoryTier(4096) == 2);
+    CHECK(dt::memoryTier(8192) == 1);
+    CHECK(dt::memoryTier(32768) == 0);
+    CHECK(dt::memoryTier(0) == 0);
     CHECK(dt::prettyUrl(QUrl(QStringLiteral("https://www.example.com/path"))).contains(QStringLiteral("example.com/path")));
 }
 

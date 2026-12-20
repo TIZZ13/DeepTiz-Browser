@@ -270,7 +270,6 @@ QSharedPointer<RuleSet> AdBlocker::parseRules(const QStringList& lines)
 
         const bool hasOptions = !optionStr.isEmpty();
         FilterRule tmpl;
-        tmpl.source = rawLine;
         tmpl.isException = exception;
         quint32 posMask = 0;
         quint32 negMask = 0;
@@ -504,9 +503,8 @@ bool AdBlocker::shouldBlock(const QUrl& requestUrl, const QUrl& firstPartyUrl,
             if (dbg) {
                 const QByteArray pl = r.plain.toUtf8();
                 const QByteArray rp = r.regex.pattern().toUtf8();
-                const QByteArray src = r.source.toUtf8();
-                std::fprintf(stderr, "[ADB] generic useReg=%d plain=[%s] regex=[%s] src=[%s]\n",
-                             r.useRegex ? 1 : 0, pl.constData(), rp.constData(), src.constData());
+                std::fprintf(stderr, "[ADB] generic useReg=%d plain=[%s] regex=[%s]\n",
+                             r.useRegex ? 1 : 0, pl.constData(), rp.constData());
             }
             return true;
         }

@@ -21,7 +21,7 @@ CI workflows: `.github/workflows/ci.yml` and `.github/workflows/release.yml`.
 
 ## Rules
 - Do not disable the Chromium sandbox and do not add `--disable-features=Vulkan` (breaks WebEngine output on NVIDIA/Wayland).
-- Add user-facing strings to `resources/i18n.json` and `resources/scripts/i18n-data.js`, or reuse existing keys via `I18n::t` / `DT.t`.
+- Add user-facing strings to `resources/i18n.json`, then run `python3 tools/build_i18n.py` to regenerate `resources/i18n/<lang>.json` and `resources/scripts/i18n/<lang>.js`; or reuse existing keys via `I18n::t` / `DT.t`.
 - Add new settings keys to `Settings::defaults()` and validate them in `coerce()`.
 - PRs must pass `ctest` and keep private windows and the internal bridge secure.
 - Be respectful about AI-assisted development: contributors may use AI tools, but must review and understand their changes.
