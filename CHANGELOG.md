@@ -2,6 +2,11 @@
 
 All notable changes to DeepTiz Browser are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.1.5] — 2026-12-20
+
+### Changed
+- Published the consolidated fixes as version 1.1.5 so apps already running 1.1.4 (which include the fixed unsigned-installer updater) detect the update via "Check for updates" and install it automatically. Includes all 1.1.4 fixes: Windows updater accepting unsigned official installers after SHA256SUMS verification, Google/YouTube sign-in realistic full Chrome client hints, and Google AI Mode/Gemini typing input fixes.
+
 ## [1.1.4] — 2026-12-20
 
 ### Fixed
@@ -86,6 +91,7 @@ First public release for Linux and Windows 10/11.
 - Extensions, cross-device sync, reader mode, and a password manager are planned for future releases.
 - Some locale translations beyond major terms may benefit from native-speaker review.
 
+[1.1.5]: https://github.com/TIZZ13/DeepTiz-Browser/releases/tag/v1.1.5
 [1.1.4]: https://github.com/TIZZ13/DeepTiz-Browser/releases/tag/v1.1.4
 [1.1.3]: https://github.com/TIZZ13/DeepTiz-Browser/releases/tag/v1.1.3
 [1.1.2]: https://github.com/TIZZ13/DeepTiz-Browser/releases/tag/v1.1.2

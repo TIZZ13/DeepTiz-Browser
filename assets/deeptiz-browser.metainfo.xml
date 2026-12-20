@@ -20,6 +20,11 @@
     <category>WebBrowser</category>
   </categories>
   <releases>
+    <release version="1.1.5" date="2026-12-20">
+      <description>
+        <p>Consolidated update containing all 1.1.4 fixes (Windows updater accepting unsigned official installers after SHA256SUMS check, Google/YouTube sign-in client hints, Google AI Mode/Gemini typing input fixes), published as a newer version so users already on 1.1.4 receive it automatically via Check for updates.</p>
+      </description>
+    </release>
     <release version="1.1.4" date="2026-12-20">
       <description>
         <p>Windows updater fix: unsigned official installers are accepted when their SHA-256 matches the release SHA256SUMS (invalid signatures are still rejected). One-time manual install of 1.1.4 is required for older builds; later updates work in-app. Also fixes Google/YouTube sign-in ("This browser or app may not be secure") by reporting a realistic full Chrome version in high-entropy client hints while keeping the reduced UA, and fixes AI composer/chat inputs by removing the floating duplicate ghost-glyph overlay on contenteditable editors and ignoring hidden/off-screen clipboard textareas used by Google AI Mode and similar rich inputs.</p>
