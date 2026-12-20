@@ -37,7 +37,7 @@ DeepTiz Browser is a C++20/Qt 6 desktop application built around `QWebEngineView
 
 ## Packaging
 - Linux: CMake install rules + `packaging/linux/package.sh` → `.tar.gz` and `.deb` (falls back to portable `ar`+`tar` if `dpkg-deb` is unavailable).
-- Linux AppImage: `packaging/linux/appimage.sh` deploys the Qt/WebEngine runtime with linuxdeploy + plugin-qt (filtering plugins with missing deps and deploying the Wayland platform plugin when available) and packs with appimagetool; strips are skipped for modern `.relr.dyn` binaries.
+- Linux AppImage: `packaging/linux/appimage.sh` deploys the Qt/WebEngine runtime with linuxdeploy + plugin-qt (filtering plugins with missing deps and deploying Wayland platform plugins `libqwayland*` when available) and packs with appimagetool using a patched type2 runtime that launches without FUSE/libfuse2/fusermount; strips are skipped for modern `.relr.dyn` binaries. The release job builds it on Ubuntu 22.04.
 - Linux Flatpak: `packaging/flatpak/io.github.tizz13.DeepTizBrowser.yml` uses `org.kde.Platform//6.8`, `org.kde.Sdk//6.8` and `io.qt.qtwebengine.BaseApp//6.8`; app-id desktop entry/metainfo and bundled icons are installed under `/app`.
 - Windows: `packaging/windows/package.ps1` runs `windeployqt` and builds a portable zip; `packaging/windows/deeptiz.iss` builds an Inno Setup installer with Desktop/Start Menu shortcuts.
 - CI: `.github/workflows/ci.yml` (Linux + Windows build/test/package); `.github/workflows/release.yml` builds Linux (`.deb`, `.tar.gz`, `.AppImage`, `.flatpak`) and Windows (`.zip`, setup `.exe`) assets on `v*` tags and publishes them with checksums.

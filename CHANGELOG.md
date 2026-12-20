@@ -2,6 +2,15 @@
 
 All notable changes to DeepTiz Browser are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.1.1] — 2026-12-20
+
+### Fixed
+- Linux AppImage not starting on systems without FUSE/libfuse2/fusermount: the bundled runtime now uses its built-in extract-and-run path directly, extracting the payload to a temporary directory and launching without a FUSE mount.
+- Linux AppImage missing Wayland platform plugins: `libqwayland.so`, `libqwayland-egl.so` and `libqwayland-generic.so` are detected and deployed automatically (along with Qt Wayland shell/decoration plugins and libraries), so Wayland-only sessions work as well as X11/XWayland.
+- Linux AppImage now builds on Ubuntu 22.04 (glibc 2.35 baseline instead of 2.38), improving compatibility with Debian 12, Ubuntu 22.04+ and Fedora 36+.
+- Flatpak bundle embeds the Flathub runtime repository URL (`--runtime-repo`) so Flatpak can resolve/install the required `org.kde.Platform//6.8` and Qt WebEngine BaseApp runtimes.
+- README clarifies Linux installation paths and commands (Flatpak from the download directory, `.deb` only for Debian/Ubuntu, AppImage works without FUSE).
+
 ## [1.1.0] — 2026-12-20
 
 ### Added
@@ -57,5 +66,6 @@ First public release for Linux and Windows 10/11.
 - Extensions, cross-device sync, reader mode, and a password manager are planned for future releases.
 - Some locale translations beyond major terms may benefit from native-speaker review.
 
+[1.1.1]: https://github.com/TIZZ13/DeepTiz-Browser/releases/tag/v1.1.1
 [1.1.0]: https://github.com/TIZZ13/DeepTiz-Browser/releases/tag/v1.1.0
 [1.0.0]: https://github.com/TIZZ13/DeepTiz-Browser/releases/tag/v1.0.0

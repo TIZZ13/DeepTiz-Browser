@@ -23,6 +23,11 @@
     <category>WebBrowser</category>
   </categories>
   <releases>
+    <release version="1.1.1" date="2026-12-20">
+      <description>
+        <p>Linux launch fixes: the AppImage now bundles Wayland platform plugins, is built on Ubuntu 22.04 for broader glibc compatibility, and uses a runtime that launches without FUSE/libfuse2/fusermount. Flatpak bundle embeds the Flathub runtime repository so missing runtimes can be fetched automatically.</p>
+      </description>
+    </release>
     <release version="1.1.0" date="2026-12-20">
       <description>
         <p>Chrome-like extensions: popups, options, localization, background service pages, runtime messaging, proxy/PAC routing and working VPN extensions (Browsec). Captcha cookies and challenge frames are no longer blocked or broken by anti-fingerprinting. Visual settings apply instantly. Added Flatpak and AppImage packages for Linux and refreshed Windows builds.</p>

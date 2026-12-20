@@ -35,6 +35,8 @@ fetch_tool linuxdeploy-plugin-qt-x86_64.AppImage \
     "https://github.com/linuxdeploy/linuxdeploy-plugin-qt/releases/download/continuous/linuxdeploy-plugin-qt-x86_64.AppImage"
 fetch_tool appimagetool-x86_64.AppImage \
     "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage"
+fetch_tool runtime-x86_64 \
+    "https://github.com/AppImage/type2-runtime/releases/download/continuous/runtime-x86_64"
 
 if [ -z "${QMAKE:-}" ]; then
     if [ -n "${QT_ROOT_DIR:-}" ] && [ -x "$QT_ROOT_DIR/bin/qmake" ]; then
@@ -123,8 +125,19 @@ export ARCH=x86_64
 export VERSION="$VERSION"
 # The bundled strip in linuxdeploy is too old for newer ELF .relr.dyn sections.
 export NO_STRIP="${NO_STRIP:-1}"
-if [ -z "${EXTRA_PLATFORM_PLUGINS:-}" ] && [ -f "${DT_QT_PLUGIN_DIR:-${PLUGIN_SRC:-/nonexistent}}/platforms/libqwayland.so" ]; then
-    export EXTRA_PLATFORM_PLUGINS="libqwayland.so"
+if [ -z "${EXTRA_PLATFORM_PLUGINS:-}" ]; then
+    PLATFORM_DIR="${DT_QT_PLUGIN_DIR:-${PLUGIN_SRC:-/nonexistent}}/platforms"
+    WAYLAND_PLUGINS=""
+    # Qt 6.8 ships libqwayland-egl.so + libqwayland-generic.so; newer Qt builds
+    # may ship a single libqwayland.so. Deploy whichever are present.
+    for wp in libqwayland.so libqwayland-egl.so libqwayland-generic.so; do
+        if [ -f "$PLATFORM_DIR/$wp" ]; then
+            WAYLAND_PLUGINS="${WAYLAND_PLUGINS:+$WAYLAND_PLUGINS;}$wp"
+        fi
+    done
+    if [ -n "$WAYLAND_PLUGINS" ]; then
+        export EXTRA_PLATFORM_PLUGINS="$WAYLAND_PLUGINS"
+    fi
 fi
 
 "$TOOLS_DIR/linuxdeploy-x86_64.AppImage" \
@@ -133,8 +146,66 @@ fi
     --desktop-file "$ROOT/assets/deeptiz-browser.desktop" \
     --icon-file "$ROOT/assets/logo-512.png"
 
+# Make the AppImage launch even on systems without FUSE/libfuse2/fusermount:
+# patch the official type2 runtime so it uses its built-in extract-and-run
+# path directly instead of requiring a FUSE mount.
+PATCHED_RUNTIME="$TOOLS_DIR/runtime-deeptiz-x86_64"
+python3 - "$TOOLS_DIR/runtime-x86_64" "$PATCHED_RUNTIME" <<'PATCH_RUNTIME'
+import struct, sys
+
+src, dst = sys.argv[1], sys.argv[2]
+data = bytearray(open(src, 'rb').read())
+if data[:4] != b'\x7fELF' or data[4] != 2:
+    raise SystemExit('unexpected AppImage runtime format')
+
+e_phoff = struct.unpack_from('<Q', data, 32)[0]
+e_phentsize = struct.unpack_from('<H', data, 54)[0]
+e_phnum = struct.unpack_from('<H', data, 56)[0]
+segments = []
+for i in range(e_phnum):
+    base = e_phoff + i * e_phentsize
+    p_type, p_flags, p_offset, p_vaddr, p_paddr, p_filesz, p_memsz, p_align = struct.unpack_from('<IIQQQQQQ', data, base)
+    if p_type == 1:
+        segments.append((p_offset, p_vaddr, p_filesz))
+
+def off_to_va(off):
+    for p_offset, p_vaddr, p_filesz in segments:
+        if p_offset <= off < p_offset + p_filesz:
+            return p_vaddr + (off - p_offset)
+    return None
+
+needle = b'APPIMAGE_EXTRACT_AND_RUN\x00'
+str_off = data.find(needle)
+if str_off < 0:
+    raise SystemExit('APPIMAGE_EXTRACT_AND_RUN string not found in runtime')
+str_va = off_to_va(str_off)
+
+patched = 0
+for pos in range(len(data) - 24):
+    if data[pos:pos + 3] != b'\x48\x8d\x3d':
+        continue
+    disp = struct.unpack_from('<i', data, pos + 3)[0]
+    lea_va = off_to_va(pos)
+    if lea_va is None or lea_va + 7 + disp != str_va:
+        continue
+    # lea rdi, [rip+...]; call getenv; test rax, rax; jne extract_and_run
+    if data[pos + 7] != 0xe8 or data[pos + 12:pos + 17] != b'\x48\x85\xc0\x0f\x85':
+        continue
+    rel = struct.unpack_from('<i', data, pos + 17)[0]
+    # 0f 85 rel32 (6 bytes) -> e9 rel32+1; 90 (unconditional jump, 5 bytes + nop)
+    data[pos + 15:pos + 21] = b'\xe9' + struct.pack('<i', rel + 1) + b'\x90'
+    patched += 1
+    break
+
+if patched != 1:
+    raise SystemExit('could not locate APPIMAGE_EXTRACT_AND_RUN branch in runtime (runtime format changed?)')
+with open(dst, 'wb') as f:
+    f.write(data)
+PATCH_RUNTIME
+chmod +x "$PATCHED_RUNTIME"
+
 OUT="$DIST_DIR/DeepTiz-Browser-${VERSION}-linux-x64.AppImage"
 rm -f "$OUT"
-"$TOOLS_DIR/appimagetool-x86_64.AppImage" --no-appstream --comp zstd "$APPDIR" "$OUT"
+"$TOOLS_DIR/appimagetool-x86_64.AppImage" --no-appstream --comp zstd --runtime-file "$PATCHED_RUNTIME" "$APPDIR" "$OUT"
 echo "AppImage: $OUT"
 ls -lh "$OUT"

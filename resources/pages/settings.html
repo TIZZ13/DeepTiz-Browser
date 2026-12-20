@@ -654,7 +654,7 @@
         </nav>
         <div class="side-foot">
             <span class="pill good" id="sideShield"><span class="dot"></span>Защита активна</span>
-            <div class="side-ver" id="sideVersion">DeepTiz Browser 1.1.0</div>
+            <div class="side-ver" id="sideVersion">DeepTiz Browser 1.1.1</div>
         </div>
     </aside>
 
@@ -1523,7 +1523,7 @@
                 <div class="about-hero">
                     <img src="/assets/logo-64.png" alt="DeepTiz Browser">
                     <div>
-                        <h2>DeepTiz Browser <span class="pill" id="aboutVersion" style="vertical-align:middle;margin-left:6px">1.1.0</span></h2>
+                        <h2>DeepTiz Browser <span class="pill" id="aboutVersion" style="vertical-align:middle;margin-left:6px">1.1.1</span></h2>
                         <p>Быстрый движок Chromium внутри QtWebEngine, минималистичный интерфейс с размытием и глубокой настройкой приватности.</p>
                     </div>
                 </div>
@@ -1537,7 +1537,7 @@
             <div class="card card-pad">
                 <div class="card-title">Сборка и окружение</div>
                 <div class="info-list">
-                    <div class="info-row"><div class="k">Версия</div><div class="v" id="aboutVersionRow">1.1.0</div></div>
+                    <div class="info-row"><div class="k">Версия</div><div class="v" id="aboutVersionRow">1.1.1</div></div>
                     <div class="info-row"><div class="k">Движок</div><div class="v" id="aboutEngine">QtWebEngine (Chromium)</div></div>
                     <div class="info-row"><div class="k">Текущее окно</div><div class="v" id="aboutMode">Обычное окно</div></div>
                     <div class="info-row"><div class="k">Профиль и настройки</div><div class="v"><span class="path" id="pathConfig">—</span></div></div>
@@ -1965,9 +1965,9 @@
         if ($('pathFilters')) $('pathFilters').textContent = (ui.paths && ui.paths.filters) || '—';
         if ($('pathDownloads')) $('pathDownloads').textContent = (ui.paths && ui.paths.downloads) || '—';
         if ($('aboutEngine')) $('aboutEngine').textContent = ui.engine || 'QtWebEngine (Chromium)';
-        if ($('aboutVersion')) $('aboutVersion').textContent = ui.version || '1.1.0';
-        if ($('aboutVersionRow')) $('aboutVersionRow').textContent = 'DeepTiz Browser ' + (ui.version || '1.1.0');
-        if ($('sideVersion')) $('sideVersion').textContent = 'DeepTiz Browser ' + (ui.version || '1.1.0');
+        if ($('aboutVersion')) $('aboutVersion').textContent = ui.version || '1.1.1';
+        if ($('aboutVersionRow')) $('aboutVersionRow').textContent = 'DeepTiz Browser ' + (ui.version || '1.1.1');
+        if ($('sideVersion')) $('sideVersion').textContent = 'DeepTiz Browser ' + (ui.version || '1.1.1');
         if ($('aboutMode')) $('aboutMode').textContent = DT.t(ui.private ? 'Приватное окно (без сохранения данных)' : 'Обычное окно');
     }
 
