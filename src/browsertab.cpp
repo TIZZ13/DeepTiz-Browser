@@ -7,6 +7,7 @@
 #include "stores.h"
 #include "theme.h"
 #include "util.h"
+#include "i18n.h"
 
 #include <QApplication>
 #include <QContextMenuEvent>
@@ -40,7 +41,6 @@
 
 #if defined(__GLIBC__)
 #include <malloc.h>
-#include "i18n.h"
 #endif
 
 namespace {
