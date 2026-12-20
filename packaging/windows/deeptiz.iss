@@ -1,6 +1,6 @@
 ; Inno Setup script for DeepTiz Browser (Windows 10/11 x64)
 #ifndef MyAppVersion
-  #define MyAppVersion "1.1.6"
+  #define MyAppVersion "1.2.0"
 #endif
 #ifndef SourceDir
   #define SourceDir "..\..\dist\DeepTiz-Browser-" + MyAppVersion + "-win64"

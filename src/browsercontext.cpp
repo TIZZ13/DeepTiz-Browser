@@ -70,7 +70,6 @@ QString chromePlatformName()
     return QStringLiteral("Linux");
 #endif
 }
-
 QString chromePlatformVersion()
 {
 #if defined(Q_OS_WIN)
@@ -210,11 +209,19 @@ BrowserContext::BrowserContext(AppCore* core, bool privateMode, QObject* parent)
     m_chromeFull = QStringLiteral("140.0.0.0");
     m_fpSeed = QRandomGenerator::global()->generate();
 
-    m_handler = new InternalSchemeHandler(m_core->extensions(), this);
+    m_handler = new InternalSchemeHandler(m_core->extensions(), this, [this]() -> QByteArray {
+        if (!m_core || !m_core->settings()) return {};
+        QVariantMap s;
+        s[QStringLiteral("settings")] = m_core->settings()->all();
+        QVariantMap ui = m_core->buildUiState();
+        ui[QStringLiteral("private")] = m_private;
+        s[QStringLiteral("ui")] = ui;
+        return QJsonDocument::fromVariant(s).toJson(QJsonDocument::Compact);
+    });
     m_profile->installUrlSchemeHandler(QByteArrayLiteral("deeptiz"), m_handler);
 
     m_interceptor = new RequestInterceptor(m_core, this);
-    m_interceptor->setChromeInfo(m_chromeMajor.toLatin1(), m_chromeFull.toLatin1());
+    m_interceptor->setChromeInfo(m_chromeMajor.toLatin1(), m_chromeFull.toLatin1(), chromePlatformName().toLatin1());
     m_profile->setUrlRequestInterceptor(m_interceptor);
 
     connect(m_profile, &QWebEngineProfile::downloadRequested, this, [this](QWebEngineDownloadRequest* download) {
@@ -305,7 +312,7 @@ void BrowserContext::applyUserAgent()
     // string (real Chrome uses it too) but expose a realistic full version in
     // high-entropy client hints so Google sign-in does not flag the browser.
     m_chromeFull = hasNonZeroBuild ? fullMatch : realisticChromeFullVersion(major);
-    if (m_interceptor) m_interceptor->setChromeInfo(m_chromeMajor.toLatin1(), m_chromeFull.toLatin1());
+    if (m_interceptor) m_interceptor->setChromeInfo(m_chromeMajor.toLatin1(), m_chromeFull.toLatin1(), chromePlatformName().toLatin1());
 }
 
 void BrowserContext::applySettings()
@@ -379,8 +386,9 @@ void BrowserContext::installAntiFingerprintScript()
     }
     const bool antiFp = m_core->settings()->flag(QStringLiteral("antiFingerprint"));
     const bool noRtc = m_core->settings()->flag(QStringLiteral("disableWebRTC"));
+    const QString platform = chromePlatformName();
     const QString antiKey = QString::number(antiFp) + QLatin1Char('|') + QString::number(noRtc)
-                            + QLatin1Char('|') + QString::number(m_fpSeed);
+                            + QLatin1Char('|') + QString::number(m_fpSeed) + QLatin1Char('|') + platform;
     m_lastAntiKey = antiKey;
     if (!antiFp && !noRtc) return;
 
@@ -390,7 +398,8 @@ void BrowserContext::installAntiFingerprintScript()
     const QJsonObject cfg{
         { QStringLiteral("antiFp"), antiFp },
         { QStringLiteral("noWebRtc"), noRtc },
-        { QStringLiteral("seed"), static_cast<double>(m_fpSeed) }
+        { QStringLiteral("seed"), static_cast<double>(m_fpSeed) },
+        { QStringLiteral("platform"), platform }
     };
     src.replace(QStringLiteral("/*__CONFIG__*/"), QString::fromUtf8(QJsonDocument(cfg).toJson(QJsonDocument::Compact)));
 
@@ -617,7 +626,7 @@ void BrowserContext::refreshFromSettings()
     const bool antiFp = s->flag(QStringLiteral("antiFingerprint"));
     const bool noRtc = s->flag(QStringLiteral("disableWebRTC"));
     const QString antiKey = QString::number(antiFp) + QLatin1Char('|') + QString::number(noRtc)
-                            + QLatin1Char('|') + QString::number(m_fpSeed);
+                            + QLatin1Char('|') + QString::number(m_fpSeed) + QLatin1Char('|') + chromePlatformName();
     if (uaChanged || stealthKey != m_lastStealthKey) installChromeCompatScript();
     if (antiKey != m_lastAntiKey) installAntiFingerprintScript();
     const QString typingKey = QString::fromUtf8(QJsonDocument(typingConfig()).toJson(QJsonDocument::Compact));

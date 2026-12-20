@@ -31,6 +31,16 @@
         root.classList.toggle('no-anim', t.animations === false);
     }
 
+    function bootState() {
+        var b = window.__DT_BOOT_STATE;
+        if (b && typeof b === 'object') return b;
+        return null;
+    }
+    var initialBoot = bootState();
+    if (initialBoot && initialBoot.ui && initialBoot.ui.theme) {
+        try { applyTheme(initialBoot.ui.theme); } catch (e) {}
+    }
+
     var toastTimer = null;
     function toast(msg, ms) {
         var el = document.getElementById('dt-toast');
@@ -444,6 +454,7 @@
     }
 
     window.DT = {
+        bootState: bootState,
         applyTheme: applyTheme,
         toast: toast,
         connect: connect,

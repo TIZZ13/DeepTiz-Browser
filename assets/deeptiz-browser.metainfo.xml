@@ -20,6 +20,11 @@
     <category>WebBrowser</category>
   </categories>
   <releases>
+    <release version="1.2.0" date="2026-12-20">
+      <description>
+        <p>Hot Fix 1.2.0: fixes Windows Google/YouTube sign-in (modern Chrome 140 UA/client hints plus Windows ANGLE/D3D11 WebGL renderer instead of Linux Mesa), eliminates the flash of default settings on internal pages via synchronous boot state, and speeds up Windows launch/tabs/pages with a direct Chromium network path when no proxy extension exists, worker-thread local proxy for VPN extensions, deferred extension backgrounds and removal of the startup cookie wait.</p>
+      </description>
+    </release>
     <release version="1.1.6" date="2026-12-20">
       <description>
         <p>Windows 11 fixes: Chromium is no longer relayed through the local proxy unless an installed extension declares proxy permission, startup no longer blocks on cookie loading, and Google/YouTube sign-in on Qt 6.8.3 (Chromium 122) now presents a modern reduced Chrome 140 UA with realistic high-entropy full version so Google accepts sign-in.</p>

@@ -24,8 +24,9 @@ const QStringList& pageHosts()
 
 } // namespace
 
-InternalSchemeHandler::InternalSchemeHandler(ExtensionManager* extensions, QObject* parent)
-    : QWebEngineUrlSchemeHandler(parent), m_extensions(extensions)
+InternalSchemeHandler::InternalSchemeHandler(ExtensionManager* extensions, QObject* parent,
+                                             std::function<QByteArray()> bootState)
+    : QWebEngineUrlSchemeHandler(parent), m_extensions(extensions), m_bootState(std::move(bootState))
 {
     QFile qwc(QStringLiteral(":/scripts/qwebchannel.js"));
     if (qwc.open(QIODevice::ReadOnly)) {
@@ -39,12 +40,20 @@ InternalSchemeHandler::InternalSchemeHandler(ExtensionManager* extensions, QObje
 QByteArray InternalSchemeHandler::page(const QString& host) const
 {
     if (!pageHosts().contains(host)) return QByteArray();
-    auto it = m_pages.constFind(host);
-    if (it != m_pages.constEnd()) {
-        QByteArray out = it.value();
+    auto finalize = [&](QByteArray out) {
         out.replace("__DT_LANG_PLACEHOLDER__", I18n::language().toUtf8());
+        QByteArray boot;
+        if (m_bootState) {
+            const QByteArray stateJson = m_bootState();
+            if (!stateJson.isEmpty()) {
+                boot = "<script>window.__DT_BOOT_STATE=" + stateJson + ";</script>";
+            }
+        }
+        out.replace("__DT_BOOT_SCRIPT__", boot);
         return out;
-    }
+    };
+    auto it = m_pages.constFind(host);
+    if (it != m_pages.constEnd()) return finalize(it.value());
 
     QFile f(QStringLiteral(":/pages/%1.html").arg(host));
     if (!f.open(QIODevice::ReadOnly)) {
@@ -69,10 +78,12 @@ QByteArray InternalSchemeHandler::page(const QString& host) const
     const int head = html.indexOf("<head>");
     if (head >= 0) html.insert(head + 6, guard);
     else html.prepend(guard);
+    const int guardPos = html.indexOf(guard);
+    if (guardPos >= 0) html.insert(guardPos + guard.size(), "__DT_BOOT_SCRIPT__");
+    else html.prepend("__DT_BOOT_SCRIPT__");
 
     m_pages.insert(host, html);
-    html.replace("__DT_LANG_PLACEHOLDER__", I18n::language().toUtf8());
-    return html;
+    return finalize(html);
 }
 
 QByteArray InternalSchemeHandler::asset(const QString& path, QByteArray* mime) const

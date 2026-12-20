@@ -27,6 +27,7 @@
 #include <QJSValue>
 #include <QTimer>
 #include <QTcpServer>
+#include <QThread>
 #include <QTcpSocket>
 #include <QUrl>
 
@@ -611,16 +612,14 @@ function alert() {}
 
 LocalProxy& LocalProxy::instance()
 {
-    static LocalProxy proxy;
-    return proxy;
+    // Intentionally leaked: the proxy object lives in its own worker thread and
+    // must not be destroyed after QCoreApplication/event loop teardown.
+    static LocalProxy* proxy = new LocalProxy();
+    return *proxy;
 }
 
 LocalProxy::LocalProxy() = default;
-LocalProxy::~LocalProxy()
-{
-    shutdown();
-    resetPacEngine();
-}
+LocalProxy::~LocalProxy() = default;
 
 void LocalProxy::reservePort()
 {
@@ -675,38 +674,58 @@ quint16 LocalProxy::reservedPort()
 
 void LocalProxy::start()
 {
-    if (server) return;
-    if (g_reservedFd < 0) reservePort();
-    server = new QTcpServer(this);
-    bool bound = false;
-    if (g_reservedFd >= 0) {
-        bound = server->setSocketDescriptor(g_reservedFd);
-        if (bound) g_reservedFd = -1;
-    }
-    if (!bound && !server->listen(QHostAddress::LocalHost, g_reservedPort)) {
-        proxyLog(QStringLiteral("failed to start local proxy: %1").arg(server->errorString()));
-        return;
-    }
-    connect(server, &QTcpServer::newConnection, this, [this]() {
-        while (server && server->hasPendingConnections()) {
-            QTcpSocket* client = server->nextPendingConnection();
-            if (!client) continue;
-            client->setParent(server);
-            new ProxySession(this, client);
+    if (m_thread) return;
+    m_thread = new QThread();
+    m_thread->setObjectName(QStringLiteral("DeepTizLocalProxy"));
+    moveToThread(m_thread);
+    m_thread->start();
+    QMetaObject::invokeMethod(this, [this]() {
+        if (server) return;
+        if (g_reservedFd < 0) reservePort();
+        server = new QTcpServer(this);
+        bool bound = false;
+        if (g_reservedFd >= 0) {
+            bound = server->setSocketDescriptor(g_reservedFd);
+            if (bound) g_reservedFd = -1;
         }
-    });
-    proxyLog(QStringLiteral("listening on 127.0.0.1:%1").arg(server->serverPort()));
+        if (!bound && !server->listen(QHostAddress::LocalHost, g_reservedPort)) {
+            proxyLog(QStringLiteral("failed to start local proxy: %1").arg(server->errorString()));
+            return;
+        }
+        connect(server, &QTcpServer::newConnection, this, [this]() {
+            while (server && server->hasPendingConnections()) {
+                QTcpSocket* client = server->nextPendingConnection();
+                if (!client) continue;
+                client->setParent(server);
+                new ProxySession(this, client);
+            }
+        });
+        proxyLog(QStringLiteral("listening on 127.0.0.1:%1").arg(server->serverPort()));
+    }, Qt::QueuedConnection);
 }
 
 void LocalProxy::shutdown()
 {
-    g_dnsCache.clear();
-    if (server) {
-        server->close();
-        server->deleteLater();
-        server = nullptr;
+    if (!m_thread) return;
+    if (QThread::currentThread() == m_thread) {
+        g_dnsCache.clear();
+        if (server) { server->close(); delete server; server = nullptr; }
+        resetPacEngine();
+        return;
     }
-    resetPacEngine();
+    QMetaObject::invokeMethod(this, [this]() {
+        g_dnsCache.clear();
+        if (server) {
+            server->close();
+            delete server;
+            server = nullptr;
+        }
+        resetPacEngine();
+    }, Qt::BlockingQueuedConnection);
+    m_thread->quit();
+    m_thread->wait(3000);
+    delete m_thread;
+    m_thread = nullptr;
 }
 
 void LocalProxy::resetPacEngine()
@@ -746,6 +765,12 @@ bool LocalProxy::rebuildPac()
 
 void LocalProxy::setPacScript(const QString& script, const QString& username, const QString& password)
 {
+    if (m_thread && QThread::currentThread() != m_thread) {
+        QMetaObject::invokeMethod(this, [this, script, username, password]() {
+            setPacScript(script, username, password);
+        }, Qt::QueuedConnection);
+        return;
+    }
     if (script.trimmed().isEmpty()) {
         clearProxy();
         return;
@@ -765,6 +790,10 @@ void LocalProxy::setPacScript(const QString& script, const QString& username, co
 
 void LocalProxy::clearProxy()
 {
+    if (m_thread && QThread::currentThread() != m_thread) {
+        QMetaObject::invokeMethod(this, [this]() { clearProxy(); }, Qt::QueuedConnection);
+        return;
+    }
     if (!pacActive && pacScript.isEmpty() && !pacEngine) return;
     pacActive = false;
     pacScript.clear();
@@ -776,6 +805,12 @@ void LocalProxy::clearProxy()
 
 void LocalProxy::setManualProxy(const QString& mode, const QString& host, int port)
 {
+    if (m_thread && QThread::currentThread() != m_thread) {
+        QMetaObject::invokeMethod(this, [this, mode, host, port]() {
+            setManualProxy(mode, host, port);
+        }, Qt::QueuedConnection);
+        return;
+    }
     manualMode = mode;
     manualHost = host.trimmed();
     manualPort = port;

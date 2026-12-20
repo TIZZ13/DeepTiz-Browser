@@ -753,6 +753,8 @@
             if (!document.hidden) refresh();
         });
 
+        var bootState = DT.bootState ? DT.bootState() : null;
+        if (bootState && bootState.settings && bootState.ui) applyState(bootState);
         renderQuick(DEFAULT_LINKS, true);
 
         DT.connect(function (deep) {

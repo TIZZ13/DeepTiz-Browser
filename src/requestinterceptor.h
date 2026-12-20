@@ -9,7 +9,7 @@ class RequestInterceptor : public QWebEngineUrlRequestInterceptor
 public:
     explicit RequestInterceptor(AppCore* core, QObject* parent = nullptr);
 
-    void setChromeInfo(const QByteArray& major, const QByteArray& fullVersion);
+    void setChromeInfo(const QByteArray& major, const QByteArray& fullVersion, const QByteArray& platform = QByteArray());
     void refreshSettings();
 
     void interceptRequest(QWebEngineUrlRequestInfo& info) override;
@@ -20,6 +20,7 @@ private:
     QByteArray m_chromeFull;
     QByteArray m_secChUa;
     QByteArray m_fullVersionList;
+    QByteArray m_platform;
     bool m_adblock = true;
     bool m_blockThirdPartyRequests = false;
     bool m_httpsOnly = true;

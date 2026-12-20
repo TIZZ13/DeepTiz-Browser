@@ -319,7 +319,9 @@ void AppCore::start(const QStringList& args)
 {
     if (m_started) return;
     m_started = true;
-    if (m_runtime) m_runtime->initialize();
+    // Start extension background pages after the first window is shown so
+    // heavy extension backgrounds (e.g. VPN extensions) do not delay launch.
+    QTimer::singleShot(0, this, [this]() { if (m_runtime) m_runtime->initialize(); });
     if (m_updates) m_updates->start();
 
     // Load existing cookies asynchronously; cookieAdded fills knownCookies while

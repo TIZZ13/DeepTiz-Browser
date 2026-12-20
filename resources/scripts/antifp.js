@@ -153,20 +153,49 @@
     };
 
     // ---- WebGL -------------------------------------------------------------
-    var RENDERERS = [
-        'Mesa Intel(R) UHD Graphics 620 (CML GT2)',
-        'Mesa Intel(R) Iris(R) Xe Graphics (TGL GT2)',
-        'Mesa Intel(R) HD Graphics 630 (KBL GT2)',
-        'Mesa AMD Radeon RX 580 (POLARIS10, DRM 3.49)'
-    ];
-    var glRenderer = RENDERERS[mix(SEED, 0x57) % RENDERERS.length];
+    var platform = String(CFG.platform || 'Linux');
+    var VENDORS, RENDERERS;
+    if (platform === 'Windows') {
+        // Real Windows Chrome exposes ANGLE / D3D11 renderer strings. Using Mesa
+        // strings here makes Windows look inconsistent and Google sign-in rejects
+        // the browser as insecure.
+        VENDORS = [
+            'Google Inc. (NVIDIA)', 'Google Inc. (NVIDIA)',
+            'Google Inc. (Intel)', 'Google Inc. (AMD)'
+        ];
+        RENDERERS = [
+            'ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 Direct3D11 vs_5_0 ps_5_0, D3D11)',
+            'ANGLE (NVIDIA, NVIDIA GeForce GTX 1660 SUPER Direct3D11 vs_5_0 ps_5_0, D3D11)',
+            'ANGLE (Intel, Intel(R) Iris(R) Xe Graphics Direct3D11 vs_5_0 ps_5_0, D3D11)',
+            'ANGLE (AMD, AMD Radeon RX 580 Series Direct3D11 vs_5_0 ps_5_0, D3D11)'
+        ];
+    } else if (platform === 'macOS') {
+        VENDORS = ['Apple Inc.', 'Apple Inc.', 'Apple Inc.', 'Apple Inc.'];
+        RENDERERS = [
+            'Apple GPU',
+            'Apple M1',
+            'Apple M2',
+            'Apple M3'
+        ];
+    } else {
+        VENDORS = ['Mesa', 'Mesa', 'Mesa', 'Mesa'];
+        RENDERERS = [
+            'Mesa Intel(R) UHD Graphics 620 (CML GT2)',
+            'Mesa Intel(R) Iris(R) Xe Graphics (TGL GT2)',
+            'Mesa Intel(R) HD Graphics 630 (KBL GT2)',
+            'Mesa AMD Radeon RX 580 (POLARIS10, DRM 3.49)'
+        ];
+    }
+    var glIndex = mix(SEED, 0x57) % RENDERERS.length;
+    var glVendor = VENDORS[glIndex];
+    var glRenderer = RENDERERS[glIndex];
     function patchGL(proto) {
         if (!proto || proto.__dtGlPatched) return;
         var origGP = proto.getParameter;
         if (origGP) {
             proto.getParameter = function (p) {
                 try {
-                    if (p === 0x9245) return 'Mesa';
+                    if (p === 0x9245) return glVendor;
                     if (p === 0x9246) return glRenderer;
                 } catch (e) {}
                 return origGP.apply(this, arguments);

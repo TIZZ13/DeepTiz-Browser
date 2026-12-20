@@ -26,11 +26,12 @@ void RequestInterceptor::refreshSettings()
     m_trimReferrer = s->flag(QStringLiteral("trimReferrer"));
 }
 
-void RequestInterceptor::setChromeInfo(const QByteArray& major, const QByteArray& fullVersion)
+void RequestInterceptor::setChromeInfo(const QByteArray& major, const QByteArray& fullVersion, const QByteArray& platform)
 {
     if (major.isEmpty()) return;
     m_chromeMajor = major;
     m_chromeFull = fullVersion.isEmpty() ? major + ".0.0.0" : fullVersion;
+    if (!platform.isEmpty()) m_platform = platform;
     m_secChUa = "\"Not=A?Brand\";v=\"24\", \"Google Chrome\";v=\"" + m_chromeMajor
                 + "\", \"Chromium\";v=\"" + m_chromeMajor + "\"";
     m_fullVersionList = "\"Not=A?Brand\";v=\"24.0.0.0\", \"Google Chrome\";v=\"" + m_chromeFull
@@ -117,6 +118,8 @@ void RequestInterceptor::interceptRequest(QWebEngineUrlRequestInfo& info)
     if (!m_secChUa.isEmpty()) {
         const QHash<QByteArray, QByteArray> hdr = info.httpHeaders();
         info.setHttpHeader(QByteArrayLiteral("sec-ch-ua"), m_secChUa);
+        if (!m_platform.isEmpty())
+            info.setHttpHeader(QByteArrayLiteral("sec-ch-ua-platform"), "\"" + m_platform + "\"");
         if (hdr.contains(QByteArrayLiteral("sec-ch-ua-brand")))
             info.setHttpHeader(QByteArrayLiteral("sec-ch-ua-brand"), QByteArrayLiteral("Google Chrome"));
         if (hdr.contains(QByteArrayLiteral("sec-ch-ua-full-version")))

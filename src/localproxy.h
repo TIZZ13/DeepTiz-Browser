@@ -9,6 +9,7 @@
 
 class QJSEngine;
 class QTcpServer;
+class QThread;
 
 // Built-in local HTTP proxy. Chromium is pointed at this proxy so that extension
 // proxy settings (PAC scripts from chrome.proxy) can be applied dynamically
@@ -51,6 +52,7 @@ private:
 
     int listenFd = -1;
     QTcpServer* server = nullptr;
+    QThread* m_thread = nullptr;
     QString pacScript;
     QString pacUser;
     QString pacPass;

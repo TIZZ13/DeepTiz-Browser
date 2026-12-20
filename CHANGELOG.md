@@ -2,6 +2,16 @@
 
 All notable changes to DeepTiz Browser are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.2.0] — 2026-12-20 — Hot Fix
+
+### Fixed
+- Windows 11 Google/YouTube sign-in ("This browser or app may not be secure"): Google rejected the browser because Windows antifingerprinting exposed Linux Mesa WebGL vendor/renderer strings alongside a Windows platform, and Qt 6.8.3 WebEngine reports Chromium 122. WebGL now exposes realistic Windows ANGLE/D3D11 renderers, effective Chrome versions below 140 are normalized to a reduced Chrome 140 UA with realistic `140.0.7339.264` full-version high-entropy client hints, and `Sec-CH-UA-Platform` follows the effective platform. Verified against Google's sign-in flow with a Windows/Chromium-122 UA profile.
+- Flash of default settings when loading tabs/settings: internal `deeptiz://` pages now receive the current full state synchronously in HTML (`window.__DT_BOOT_STATE`); `common.js`, newtab and settings apply theme, wallpaper, font, language and control values before first paint, with the async QWebChannel state kept as a live-update fallback.
+
+### Changed
+- Windows performance: local proxy only runs when an installed extension declares `proxy` permission; the proxy now runs in its own worker QThread (no UI-thread relaying), extension background pages initialize after the first window is shown, and the blocking startup cookie-load wait was removed. Normal browsing uses Chromium's direct network stack.
+- Consolidated as a larger Hot Fix release so 1.1.4+ apps update automatically via Check for updates.
+
 ## [1.1.6] — 2026-12-20
 
 ### Fixed
@@ -97,6 +107,7 @@ First public release for Linux and Windows 10/11.
 - Extensions, cross-device sync, reader mode, and a password manager are planned for future releases.
 - Some locale translations beyond major terms may benefit from native-speaker review.
 
+[1.2.0]: https://github.com/TIZZ13/DeepTiz-Browser/releases/tag/v1.2.0
 [1.1.6]: https://github.com/TIZZ13/DeepTiz-Browser/releases/tag/v1.1.6
 [1.1.5]: https://github.com/TIZZ13/DeepTiz-Browser/releases/tag/v1.1.5
 [1.1.4]: https://github.com/TIZZ13/DeepTiz-Browser/releases/tag/v1.1.4
