@@ -6,6 +6,8 @@ All notable changes to DeepTiz Browser are documented here. Format follows [Keep
 
 First public release for Linux and Windows 10/11.
 
+> **Project transparency:** DeepTiz Browser is an AI-assisted project. Code, UI, documentation, translations, tests, and media were created with AI coding agents. The author/maintainer (TIZZ13) is not a programmer and does not write code manually. See [AI_DISCLOSURE.md](AI_DISCLOSURE.md).
+
 ### Added
 - Standalone Qt 6 WebEngine browser with matte liquid-glass UI, 5 dark themes, and 7 muted accents.
 - Static wallpapers (8 SVG landscapes + custom images) and 7 smooth live Canvas wallpapers.

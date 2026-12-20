@@ -16,7 +16,12 @@
   <img alt="Qt" src="https://img.shields.io/badge/Qt-6.8%2B-41CD52">
   <img alt="Telemetry" src="https://img.shields.io/badge/telemetry-none-4a658e">
   <img alt="Languages" src="https://img.shields.io/badge/languages-28-7a6fa8">
+  <img alt="AI-assisted" src="https://img.shields.io/badge/AI--assisted-yes-8a63d2">
+  <img alt="Non-coder maintainer" src="https://img.shields.io/badge/maintainer-non--coder-f2a65a">
 </p>
+
+> [!IMPORTANT]
+> **AI-assisted project, built by a non-coder.** DeepTiz Browser's code, design, documentation, and translations were created with AI coding agents. The author, [TIZZ13](https://github.com/TIZZ13), does not write code or know how to program — the project is directed, tested, and used by a human, with AI doing the implementation. See [AI_DISCLOSURE.md](AI_DISCLOSURE.md).
 
 <p align="center">
   <img src="docs/media/newtab.png" alt="DeepTiz Browser new tab with live Sakura wallpaper and widgets" width="900">
@@ -40,6 +45,15 @@ DeepTiz Browser is a complete desktop browser with its own interface — not a r
 - **Speaks your language** — 28 languages with English as the default; switch any time in Settings or at the end of onboarding.
 - **Personal** — 17 bundled fonts including Terraria and Minecraft, typing animations and key sounds, smooth wheel scrolling with adjustable sensitivity, and a custom search-engine picker right in the new-tab search bar.
 - **Open source** — GPL-3.0-or-later, reproducible CMake builds, Linux + Windows CI, and unit tests.
+
+## AI Disclosure
+
+DeepTiz Browser is an **AI-assisted, non-coder-maintained** open-source project:
+
+- The code, UI design, tests, packaging, CI workflows, media, and documentation were produced with AI coding agents.
+- The repository owner **TIZZ13 is not a programmer and does not write code manually**; tasks are described, reviewed, tested in daily use, and iterated together with AI.
+- AI-generated code is not guaranteed to be bug-free or secure. Reviews, independent audits, bug reports, and pull requests from experienced developers are very welcome.
+- Full statement: [AI_DISCLOSURE.md](AI_DISCLOSURE.md).
 
 ## Screenshots
 

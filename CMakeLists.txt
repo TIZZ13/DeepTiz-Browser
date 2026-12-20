@@ -137,7 +137,7 @@ if(NOT WIN32)
     install(FILES assets/logo-256.png DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/256x256/apps RENAME deeptiz-browser.png)
     install(FILES assets/logo-512.png DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/512x512/apps RENAME deeptiz-browser.png)
     install(FILES assets/deeptiz-browser.metainfo.xml DESTINATION ${CMAKE_INSTALL_DATADIR}/metainfo)
-    install(FILES LICENSE README.md CHANGELOG.md PRIVACY.md THIRD_PARTY_NOTICES.md
+    install(FILES LICENSE README.md CHANGELOG.md PRIVACY.md THIRD_PARTY_NOTICES.md AI_DISCLOSURE.md
             DESTINATION ${CMAKE_INSTALL_DATADIR}/doc/deeptiz-browser)
 endif()
 
