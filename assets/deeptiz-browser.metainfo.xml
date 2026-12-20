@@ -20,6 +20,11 @@
     <category>WebBrowser</category>
   </categories>
   <releases>
+    <release version="1.1.2" date="2026-12-20">
+      <description>
+        <p>AppImage now also includes the Qt Wayland EGL client buffer integration plugins for accelerated rendering on Wayland-only desktops.</p>
+      </description>
+    </release>
     <release version="1.1.1" date="2026-12-20">
       <description>
         <p>Linux launch fixes: the AppImage now bundles Wayland platform plugins, is built on Ubuntu 22.04 for broader glibc compatibility, and uses a runtime that launches without FUSE/libfuse2/fusermount. Flatpak bundle embeds the Flathub runtime repository so missing runtimes can be fetched automatically.</p>

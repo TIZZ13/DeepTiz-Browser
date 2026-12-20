@@ -109,6 +109,16 @@ mkdir -p "$APPDIR/usr/bin" "$APPDIR/usr/share/icons/hicolor/512x512/apps" \
     "$APPDIR/usr/share/applications" "$APPDIR/usr/share/metainfo" \
     "$APPDIR/usr/share/doc/deeptiz-browser"
 install -m 755 "$BIN" "$APPDIR/usr/bin/deeptiz-browser"
+# Qt 6.8 splits the Wayland EGL client buffer integration into a plugin that
+# linuxdeploy-plugin-qt does not deploy automatically; copy it so Wayland
+# sessions get hardware-accelerated buffers instead of an empty integration list.
+QT_PLUGIN_SRC="${DT_QT_PLUGIN_DIR:-${PLUGIN_SRC:-}}"
+WAYLAND_EGL_PLUGIN="$QT_PLUGIN_SRC/wayland-graphics-integration-client/libqt-plugin-wayland-egl.so"
+if [ -n "$QT_PLUGIN_SRC" ] && [ -e "$WAYLAND_EGL_PLUGIN" ]; then
+    mkdir -p "$APPDIR/usr/plugins/wayland-graphics-integration-client"
+    cp -L "$WAYLAND_EGL_PLUGIN" "$APPDIR/usr/plugins/wayland-graphics-integration-client/"
+    chmod u+rw,go+r "$APPDIR/usr/plugins/wayland-graphics-integration-client/libqt-plugin-wayland-egl.so"
+fi
 install -m 644 "$ROOT/assets/logo-512.png" "$APPDIR/usr/share/icons/hicolor/512x512/apps/deeptiz-browser.png"
 install -m 644 "$ROOT/assets/logo-256.png" "$APPDIR/usr/share/icons/hicolor/256x256/apps/deeptiz-browser.png"
 install -m 644 "$ROOT/assets/deeptiz-browser.desktop" "$APPDIR/usr/share/applications/deeptiz-browser.desktop"

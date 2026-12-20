@@ -2,6 +2,11 @@
 
 All notable changes to DeepTiz Browser are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.1.2] — 2026-12-20
+
+### Fixed
+- AppImage Wayland rendering: bundle the Qt `wayland-graphics-integration-client` plugins (including `libqt-plugin-wayland-egl.so`) that Qt 6.8 ships separately; without them the Wayland platform plugin started with an empty client buffer integration list.
+
 ## [1.1.1] — 2026-12-20
 
 ### Fixed
@@ -66,6 +71,7 @@ First public release for Linux and Windows 10/11.
 - Extensions, cross-device sync, reader mode, and a password manager are planned for future releases.
 - Some locale translations beyond major terms may benefit from native-speaker review.
 
+[1.1.2]: https://github.com/TIZZ13/DeepTiz-Browser/releases/tag/v1.1.2
 [1.1.1]: https://github.com/TIZZ13/DeepTiz-Browser/releases/tag/v1.1.1
 [1.1.0]: https://github.com/TIZZ13/DeepTiz-Browser/releases/tag/v1.1.0
 [1.0.0]: https://github.com/TIZZ13/DeepTiz-Browser/releases/tag/v1.0.0
