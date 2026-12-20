@@ -164,7 +164,6 @@ private:
     void onLoadFinished(bool ok);
     void onUrlChanged(const QUrl& url);
     void handleGoogleCookieMismatch();
-    void handleGoogleSorryPage(const QUrl& url);
     static QString initialTitle(const QUrl& url);
 
     AppCore* m_core = nullptr;
@@ -192,8 +191,6 @@ private:
     QUrl m_googleAuthReturnUrl;
     bool m_googleCookieRecoveryInFlight = false;
     int m_googleCookieRecoveryAttempts = 0;
-    bool m_googleSorryInFlight = false;
-    int m_googleSorryAttempts = 0;
     int m_lastErrorDomain = 0;
     int m_lastErrorCode = 0;
     qint64 m_frozenSinceMs = 0;

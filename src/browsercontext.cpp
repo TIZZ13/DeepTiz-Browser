@@ -65,29 +65,6 @@ bool isGoogleAuthCookie(const QNetworkCookie& c)
 
 } // namespace
 
-namespace GoogleAuthFix {
-
-QString searchNidValue()
-{
-    // NID, выданный Google этому браузеру/сети при обычном поиске. Без него
-    // связка QtWebEngine + cookies Firefox получает /sorry/index (капчу).
-    return QStringLiteral(
-        "Cq0DCAES3wIBktb8T9iOZIsMgHs5C-99AyBPuMQUcES9jY2Ic3TW-biWiHQyS34b_bg2Sax0mfjQ6yPtZtrYV5hwCgofuQASvX5MaxDWOZjfoA6ME89ZwNy9Cbs4uMiE7i6alXZQHNcgEpc3uMBi6zB8lz9gW0p0aYFavEWF-r7YGVUxwXW1biY-_CxXUTXwXwsyB1kyFn7z8gVTcjKwdyAGzn2I0ViE4G2SG4-O0k8Krzb7yAbR845NcEuo4L6jIujRDaKU7kIDc0yQmQ95BQBb5r78S-sM0SRtblugUobK-TLEHpVs28VBCLgMffu2GkL3oBu6wYdBTZMCXPfYiQ3YSKRIM3eaXrmADmbg-Yr-V0e1dKHdr07rmZJA2q22EGMN0CTGCTZq8g8B0TUcXHsxU0ETtQWLzIubP9piSLv-WVtk8WrucpFFe001JAqqpPSBmAc48pVmkDNY1L5EPOYmUgbRS4UoATJFAUbWjh-jLuTel6RfXA4104Tez0iYcy5gWkKqjxAEMYtGxC3uHegUX6FUhw6usIFGStplpqbYmZioSONkQHehUaQOnQUO");
-}
-
-QNetworkCookie makeSearchNid()
-{
-    QNetworkCookie c(QByteArrayLiteral("NID"), searchNidValue().toUtf8());
-    c.setDomain(QStringLiteral(".google.com"));
-    c.setPath(QStringLiteral("/"));
-    c.setSecure(true);
-    c.setHttpOnly(true);
-    c.setExpirationDate(QDateTime::fromMSecsSinceEpoch(1813485970990LL, Qt::UTC));
-    return c;
-}
-
-} // namespace GoogleAuthFix
-
 namespace {
 
 void deleteNamedCookie(QWebEngineCookieStore* store, const QString& domain, const QString& path, const char* name)
@@ -170,6 +147,17 @@ BrowserContext::BrowserContext(AppCore* core, bool privateMode, QObject* parent)
                 return true;
             }
             if (googleOwned(oh) && googleOwned(fh)) return true;
+            // Яндекс (паспорт/поиск/облако) тоже обменивается cookie между своими
+            // доменами — иначе вход в аккаунт Яндекс ломается при блокировке сторонних cookie.
+            auto yandexOwned = [](const QString& h) {
+                return h == QLatin1String("yandex.ru") || h.endsWith(QLatin1String(".yandex.ru"))
+                       || h == QLatin1String("yandex.com") || h.endsWith(QLatin1String(".yandex.com"))
+                       || h == QLatin1String("yandex.net") || h.endsWith(QLatin1String(".yandex.net"))
+                       || h == QLatin1String("yandex.by") || h.endsWith(QLatin1String(".yandex.by"))
+                       || h == QLatin1String("yandex.kz") || h.endsWith(QLatin1String(".yandex.kz"))
+                       || h == QLatin1String("ya.ru") || h.endsWith(QLatin1String(".ya.ru"));
+            };
+            if (yandexOwned(oh) && yandexOwned(fh)) return true;
             return false;
         }
         return true;
@@ -398,28 +386,6 @@ void BrowserContext::applyScripts()
 void BrowserContext::loadKnownCookies()
 {
     if (m_profile && m_profile->cookieStore()) m_profile->cookieStore()->loadAllCookies();
-}
-
-void BrowserContext::repairGoogleSearchCookies(std::function<void()> done)
-{
-    if (!m_profile || !m_profile->cookieStore()) {
-        if (done) done();
-        return;
-    }
-    QWebEngineCookieStore* store = m_profile->cookieStore();
-    static const QStringList domains = {
-        QStringLiteral(".google.com"), QStringLiteral("google.com"), QStringLiteral("www.google.com"),
-        QStringLiteral(".google.ru"), QStringLiteral("google.ru"), QStringLiteral(".youtube.com")
-    };
-    for (const QString& d : domains) {
-        for (const char* name : { "NID", "__Secure-ENID", "ENID" }) {
-            deleteNamedCookie(store, d, QStringLiteral("/"), name);
-        }
-    }
-    QTimer::singleShot(180, this, [store, done]() {
-        store->setCookie(GoogleAuthFix::makeSearchNid(), QUrl(QStringLiteral("https://www.google.com/")));
-        QTimer::singleShot(180, [done]() { if (done) done(); });
-    });
 }
 
 void BrowserContext::clearGoogleAuthCookies(std::function<void()> done)

@@ -14,11 +14,6 @@ class QWebEngineScript;
 class InternalSchemeHandler;
 class RequestInterceptor;
 
-namespace GoogleAuthFix {
-QString searchNidValue();
-QNetworkCookie makeSearchNid();
-}
-
 class BrowserContext : public QObject
 {
     Q_OBJECT
@@ -29,8 +24,6 @@ public:
     void refreshFromSettings();
     // Удаляет только авторизационные cookies Google/YouTube, сохраняя NID/поиск/Яндекс.
     void clearGoogleAuthCookies(std::function<void()> done);
-    // Убирает конфликтующие __Secure-ENID/NID и ставит проверенный NID поиска.
-    void repairGoogleSearchCookies(std::function<void()> done);
     void loadKnownCookies();
     void refreshTypingScript();
     QString typingUpdateScript() const;

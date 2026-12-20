@@ -52,20 +52,6 @@ AppCore::AppCore(QObject* parent)
 
     m_settings = new Settings(this);
     I18n::setLanguage(m_settings->str(QStringLiteral("language")));
-    // Восстановление/подготовка cookies Google: если пользователь ещё не вошёл в
-    // аккаунт, старые остатки (в т.ч. __Host-GAPS, __Secure-ENID, _GRECAPTCHA)
-    // удаляются, чтобы импорт из Firefox дал точный рабочий набор без капчи.
-    if (!m_settings->flag(QStringLiteral("googleCaptchaCookiesRestored"))
-        && !profileHasGoogleAuthCookies()) {
-        if (clearGoogleProfileCookies()) {
-            m_settings->setValue(QStringLiteral("googleEnidCleanupDone"), true);
-        }
-    }
-    if (!m_settings->flag(QStringLiteral("googleEnidCleanupDone"))) {
-        if (cleanupStaleGoogleEnidCookie()) {
-            m_settings->setValue(QStringLiteral("googleEnidCleanupDone"), true);
-        }
-    }
     m_theme = new Theme(m_settings, this);
     m_history = new HistoryStore(this);
     m_bookmarks = new BookmarkStore(this);
@@ -138,87 +124,6 @@ void AppCore::cleanupPendingOnStart()
     }
     if (clearAll) QFile::remove(allMarker.absoluteFilePath());
     if (clearSite) QFile::remove(siteMarker.absoluteFilePath());
-}
-
-bool AppCore::clearGoogleProfileCookies()
-{
-    const QString dbPath = dt::dataDir() + QStringLiteral("/profile/Cookies");
-    if (!QFileInfo::exists(dbPath)) return true;
-    const QString conn = QStringLiteral("dt_google_reset_cookies");
-    bool ok = false;
-    {
-        QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), conn);
-        db.setDatabaseName(dbPath);
-        db.setConnectOptions(QStringLiteral("QSQLITE_BUSY_TIMEOUT=2000"));
-        if (db.open()) {
-            QSqlQuery q(db);
-            ok = q.exec(QStringLiteral(
-                "DELETE FROM cookies WHERE "
-                "host_key LIKE '%google.%' OR host_key LIKE '%youtube.%' OR host_key LIKE '%youtu.be' OR "
-                "host_key LIKE '%gstatic.%' OR host_key LIKE '%ggpht.%' OR host_key LIKE '%ytimg.%' OR "
-                "host_key LIKE '%googlevideo.%' OR host_key LIKE '%googleusercontent.%'"));
-            db.close();
-        }
-    }
-    QSqlDatabase::removeDatabase(conn);
-    return ok;
-}
-
-bool AppCore::cleanupStaleGoogleEnidCookie()
-{
-    const QString dbPath = dt::dataDir() + QStringLiteral("/profile/Cookies");
-    if (!QFileInfo::exists(dbPath)) return true;
-    const QString conn = QStringLiteral("dt_google_enid_cleanup");
-    bool ok = false;
-    {
-        QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), conn);
-        db.setDatabaseName(dbPath);
-        db.setConnectOptions(QStringLiteral("QSQLITE_BUSY_TIMEOUT=2000"));
-        if (db.open()) {
-            QSqlQuery q(db);
-            ok = q.exec(QStringLiteral(
-                "DELETE FROM cookies WHERE name IN ('__Secure-ENID','ENID') AND ("
-                "host_key LIKE '%google.%' OR host_key LIKE '%youtube.%' OR host_key LIKE '%gstatic.%')"));
-            db.close();
-        }
-    }
-    QSqlDatabase::removeDatabase(conn);
-    return ok;
-}
-
-void AppCore::seedGoogleSearchNid()
-{
-    if (!m_context || !m_context->profile()) return;
-    m_context->profile()->cookieStore()->setCookie(GoogleAuthFix::makeSearchNid(),
-                                                   QUrl(QStringLiteral("https://www.google.com/")));
-}
-
-bool AppCore::profileHasGoogleAuthCookies() const
-{
-    const QString dbPath = dt::dataDir() + QStringLiteral("/profile/Cookies");
-    if (!QFileInfo::exists(dbPath)) return false;
-    const QString conn = QStringLiteral("dt_google_auth_check");
-    bool has = false;
-    {
-        QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), conn);
-        db.setDatabaseName(dbPath);
-        db.setConnectOptions(QStringLiteral("QSQLITE_BUSY_TIMEOUT=1500"));
-        if (db.open()) {
-            QSqlQuery q(db);
-            if (q.exec(QStringLiteral(
-                    "SELECT COUNT(*) FROM cookies WHERE ("
-                    "host_key LIKE '%google.%' OR host_key LIKE '%youtube.%' OR "
-                    "host_key LIKE '%gstatic.%' OR host_key LIKE '%googleusercontent.%'"
-                    ") AND name IN ('SID','HSID','SSID','APISID','SAPISID','LSID',"
-                    "'__Secure-1PSID','__Secure-3PSID','__Secure-1PAPISID','__Secure-3PAPISID',"
-                    "'__Host-1PLSID','__Host-3PLSID','LOGIN_INFO')")) && q.next()) {
-                has = q.value(0).toInt() > 0;
-            }
-            db.close();
-        }
-    }
-    QSqlDatabase::removeDatabase(conn);
-    return has;
 }
 
 void AppCore::applyFontSettingsLive()
@@ -394,30 +299,16 @@ void AppCore::start(const QStringList& args)
         }
     }
 
-    // Однократный перенос cookies Google/Яндекса из Firefox: свежий профиль
-    // иначе получает капчу с этого IP. При входе в Google конфликтующие
-    // авторизационные cookies автоматически снимаются в BrowserTab.
-    const bool alreadyRestored = m_settings->flag(QStringLiteral("googleCaptchaCookiesRestored"));
-    bool importedFull = false;
+    // Cookies NEVER ship with the browser and are never shared between users.
+    // A fresh profile starts completely clean; Google/Yandex issue their own
+    // cookies on first visit, and if they ask for a captcha the user solves it
+    // once in the page (normal browser behaviour).
+    // If the user already has Firefox installed on this machine, offer a one-time
+    // local import of their own Firefox cookies for Google/Yandex convenience.
+    // Nothing leaves the device and no cookies are injected or overwritten.
     if (!m_settings->flag(QStringLiteral("firefoxCookieImportDone"))) {
         const int n = importFirefoxSearchCookies();
-        if (n > 0) importedFull = true;
-    }
-    // Восстановление после исправления CookieMismatch: возвращаем полный набор
-    // cookies Firefox (без __Secure-ENID), а NID поиска ставим проверенный,
-    // иначе Google в связке с QtWebEngine показывает /sorry/index (капчу).
-    if (!alreadyRestored) {
-        if (!importedFull && !profileHasGoogleAuthCookies()) {
-            const int n = importFirefoxSearchCookies();
-            if (n > 0) importedFull = true;
-        }
-        seedGoogleSearchNid();
-        QThread::msleep(350);
-        m_settings->setValue(QStringLiteral("googleCaptchaCookiesRestored"), true);
-        if (importedFull) m_settings->setValue(QStringLiteral("firefoxCookieImportDone"), true);
-    } else if (importedFull) {
-        QThread::msleep(300);
-        m_settings->setValue(QStringLiteral("firefoxCookieImportDone"), true);
+        if (n > 0) m_settings->setValue(QStringLiteral("firefoxCookieImportDone"), true);
     }
 
     QStringList urls;

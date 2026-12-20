@@ -4,6 +4,7 @@ on:
   push:
     tags:
       - 'v*'
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -14,16 +15,26 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - name: Install dependencies
+      - name: Install system dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y cmake ninja-build g++ pkg-config dpkg-dev \
-            qt6-base-dev qt6-webengine-dev qt6-webchannel-dev qt6-svg-dev \
-            qt6-declarative-dev libkf6windowsystem-dev libgl1-mesa-dev libxkbcommon-dev
+          sudo apt-get install -y cmake ninja-build g++ pkg-config dpkg-dev binutils \
+            libgl1-mesa-dev libxkbcommon-dev libxkbcommon-x11-0 libnss3 libxcomposite1 \
+            libxdamage1 libxrandr2 libxtst6 libasound2t64 libxcb-cursor0 libxcb-icccm4 \
+            libxcb-image0 libxcb-keysyms1 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 \
+            libegl1 libopengl0 libfontconfig1 libfreetype6
+      - name: Install Qt 6 with WebEngine
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.8.3'
+          arch: 'linux_gcc_64'
+          modules: 'qtwebengine qtwebchannel qtpositioning'
+          cache: true
       - name: Build & test
         run: |
-          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DDEEPTIZ_BUILD_TESTS=ON
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DDEEPTIZ_BUILD_TESTS=ON -DCMAKE_PREFIX_PATH="$QT_ROOT_DIR"
           cmake --build build -j$(nproc)
+          export QT_QPA_PLATFORM=offscreen
           ctest --test-dir build --output-on-failure
       - name: Package
         run: |
@@ -49,23 +60,42 @@ jobs:
         with:
           version: '6.8.3'
           arch: 'win64_msvc2022_64'
-          modules: 'qtwebengine'
+          modules: 'qtwebengine qtwebchannel qtpositioning'
           cache: true
       - name: Setup MSVC
         uses: ilammy/msvc-dev-cmd@v1
-      - name: Build & test
+      - name: Configure
         run: |
+          $ErrorActionPreference = 'Stop'
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DDEEPTIZ_BUILD_TESTS=ON -DCMAKE_PREFIX_PATH="$env:QT_ROOT_DIR"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Build
+        run: |
+          $ErrorActionPreference = 'Stop'
           cmake --build build --parallel
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Tests
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:QT_QPA_PLATFORM = 'offscreen'
           ctest --test-dir build --output-on-failure
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Package zip
-        run: pwsh -NoProfile -File packaging/windows/package.ps1 -BuildDir build -Configuration Release
+        run: |
+          $ErrorActionPreference = 'Stop'
+          pwsh -NoProfile -File packaging/windows/package.ps1 -BuildDir build -Configuration Release
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Build installer (Inno Setup)
         run: |
+          $ErrorActionPreference = 'Stop'
           choco install innosetup -y --no-progress
           $iscc = Get-ChildItem "C:\Program Files (x86)\Inno Setup*" -Filter ISCC.exe -Recurse | Select-Object -First 1
+          if (-not $iscc) { throw "ISCC.exe not found" }
           $ver = (Select-String -Path CMakeLists.txt -Pattern 'project\(DeepTizBrowser VERSION ([0-9.]+)' ).Matches[0].Groups[1].Value
-          & $iscc.FullName "/DMyAppVersion=$ver" "/DSourceDir=$(Resolve-Path 'dist\DeepTiz-Browser-'$ver'-win64').Path" "/DOutputDir=$(Resolve-Path dist).Path" "packaging\windows\deeptiz.iss"
+          $stage = (Resolve-Path ("dist\DeepTiz-Browser-$ver-win64")).Path
+          $out = (Resolve-Path dist).Path
+          & $iscc.FullName "/DMyAppVersion=$ver" "/DSourceDir=$stage" "/DOutputDir=$out" "packaging\windows\deeptiz.iss"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - uses: actions/upload-artifact@v4
         with:
           name: release-windows
@@ -88,6 +118,7 @@ jobs:
           ls -lh release-assets
       - uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || 'v1.0.0' }}
           generate_release_notes: true
           files: release-assets/*
           draft: false

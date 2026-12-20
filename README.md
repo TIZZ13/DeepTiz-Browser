@@ -92,7 +92,8 @@ DeepTiz Browser is a complete desktop browser with its own interface — not a r
 - Strict internal pages: isolated `deeptiz://` scheme, strict CSP, and a `QWebChannel` bridge that validates the calling page and window on every RPC.
 - Local heuristic download scanner (PE/ELF/Mach-O signatures, double extensions, MIME mismatch, Office VBA macros, active PDF content, suspicious scripts, EICAR). No file is uploaded.
 - Private windows use an isolated off-the-record profile; optional clear-on-exit; per-site adblock/JS switches.
-- One-click **local** import of Google/Yandex cookies from an installed Firefox (Windows & Linux paths) with automatic recovery for Google cookie mismatch/captcha pages.
+- **Local-only cookies**: no cookies are bundled or shared between users; each profile starts clean. Google/Yandex set their own cookies normally; if a captcha appears, solve it once in the page.
+- One-click **local** import of the user's own Google/Yandex cookies from an installed Firefox (Windows & Linux paths); files never leave the device. Only Google/YouTube and Yandex-owned cookie exchanges are exempt from third-party blocking so sign-in works.
 
 ### Localization
 - **28 languages**: English (default), Русский, Қазақша, Беларуская, Português, Deutsch, Українська, Español, Français, Italiano, Polski, Türkçe, 中文, 日本語, 한국어, العربية, हिन्दी, Bahasa Indonesia, Nederlands, Svenska, Čeština, Română, Eesti, Latviešu, Lietuvių, Tiếng Việt, فارسی, עברית.

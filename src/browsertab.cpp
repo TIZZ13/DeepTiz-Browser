@@ -586,48 +586,11 @@ void BrowserTab::onUrlChanged(const QUrl& url)
         m_googleAuthReturnUrl = url;
         m_googleCookieRecoveryAttempts = 0;
     }
-    const bool googleHost = host == QLatin1String("google.com") || host.endsWith(QLatin1String(".google.com"))
-                            || host.startsWith(QLatin1String("google."));
-    const bool sorryPage = googleHost && url.path().startsWith(QLatin1String("/sorry"));
-    if (googleHost && !sorryPage && url.path().startsWith(QLatin1String("/search"))) {
-        m_googleSorryAttempts = 0;
-    }
-
     m_url = url;
     m_pendingUrl.clear();
     emit urlChanged(m_url);
     applySiteOverrides();
     if (cookieMismatch) handleGoogleCookieMismatch();
-    if (sorryPage) handleGoogleSorryPage(url);
-}
-
-void BrowserTab::handleGoogleSorryPage(const QUrl& url)
-{
-    if (m_googleSorryInFlight || m_googleSorryAttempts >= 2) return;
-    const QString cont = QUrlQuery(url).queryItemValue(QStringLiteral("continue"), QUrl::FullyDecoded);
-    const QUrl target(cont);
-    const QString scheme = target.scheme().toLower();
-    const QString host = target.host().toLower();
-    if (!target.isValid() || (scheme != QLatin1String("http") && scheme != QLatin1String("https"))
-        || !(host == QLatin1String("google.com") || host.endsWith(QLatin1String(".google.com"))
-             || host.startsWith(QLatin1String("google.")))) {
-        return;
-    }
-    ++m_googleSorryAttempts;
-    m_googleSorryInFlight = true;
-    QPointer<BrowserTab> self(this);
-    if (!m_context) {
-        m_googleSorryInFlight = false;
-        return;
-    }
-    // Капча Google на этом IP лечится чисткой конфликтующих cookies и
-    // проверенным NID: повторяем исходный поисковый запрос без участия пользователя.
-    m_context->repairGoogleSearchCookies([self, target]() {
-        if (!self) return;
-        self->m_googleSorryInFlight = false;
-        if (!self->m_page) return;
-        self->loadUrl(target);
-    });
 }
 
 void BrowserTab::handleGoogleCookieMismatch()

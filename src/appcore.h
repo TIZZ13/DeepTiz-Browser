@@ -78,10 +78,6 @@ private slots:
 
 private:
     void cleanupPendingOnStart();
-    bool profileHasGoogleAuthCookies() const;
-    bool cleanupStaleGoogleEnidCookie();
-    bool clearGoogleProfileCookies();
-    void seedGoogleSearchNid();
     void applyThemeToApp();
     void applyTypingSettingsLive();
     void applyFontSettingsLive();
