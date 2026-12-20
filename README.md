@@ -59,6 +59,15 @@ DeepTiz Browser is an **AI-assisted, non-coder-maintained** open-source project:
 - AI-generated code is not guaranteed to be bug-free or secure. Reviews, independent audits, bug reports, and pull requests from experienced developers are very welcome.
 - Full statement: [AI_DISCLOSURE.md](AI_DISCLOSURE.md).
 
+## What's new in 1.1.0
+
+- **Chrome-like extensions, for real.** Install `.crx`/`.zip` packages or extensions by Chrome Web Store ID, manage them from the puzzle menu, pin toolbar buttons, open full extension popups and options pages. Extension pages now live on their own `deeptiz://<id>/...` origin with proper MIME types, working icons, manifest localization (`_locales` / `__MSG_*__`) and `chrome.i18n`, plus `chrome.runtime`, `chrome.storage`, `chrome.tabs`, `chrome.alarms` and related compatibility layers.
+- **Background pages and real proxy/VPN extensions.** DeepTiz now runs extension background service workers/pages, bridges runtime messages and storage updates between popup and background, supports native `fetch` for extension pages without CORS walls, and understands `chrome.proxy.settings` PAC scripts through a built-in local proxy (PAC evaluated with QJSEngine, DIRECT/HTTP/HTTPS upstream, TLS tunnels, Basic auth). **Browsec VPN works for real**: switching it on routes browser traffic through the selected Browsec server and changes the visible IP; switching it off returns to direct traffic. Free guest mode is tested; premium locations require signing in to your Browsec account in the extension popup.
+- **Captcha and cookies fixed.** Search captcha pages now load and pass correctly: reCAPTCHA, Cloudflare Turnstile/challenge-platform, hCaptcha, Arkose, GeeTest and Yandex SmartCaptcha frames are detected and excluded from anti-fingerprinting, stealth, font and typing injections; their third-party cookies are allowed; requests on challenge frames are no longer rewritten. Cookie persistence across restarts was verified end-to-end. No shared or bundled cookies were added.
+- **Visual settings apply instantly.** Theme, accent, font, wallpaper and widget choices update immediately on click or slider drag; the native window and open new-tab/settings pages receive push updates via `PageBridge::settingsChanged` instead of waiting for polling. Settings are applied before the disk save.
+- **More secure updates and packaging.** Signed/checksummed updates now recognize AppImage and Flatpak installs (Flatpak defers to `flatpak update`), plus new **Linux AppImage** and **Linux Flatpak** downloads alongside `.deb`, `.tar.gz`, Windows setup `.exe` and portable `.zip`.
+- **Performance and hardening since 1.0.0:** Farble deterministic anti-fingerprinting for Canvas/WebGL/Audio, per-language on-demand translations, adaptive low-RAM renderer limits and tab unloading, hardened update/extensions/settings code and stricter internal-page CSP.
+
 ## Screenshots
 
 | Settings drawer | Command palette |
@@ -110,8 +119,15 @@ DeepTiz Browser is an **AI-assisted, non-coder-maintained** open-source project:
 - Strict internal pages: isolated `deeptiz://` scheme, strict CSP, and a `QWebChannel` bridge that validates the calling page and window on every RPC.
 - Local heuristic download scanner (PE/ELF/Mach-O signatures, double extensions, MIME mismatch, Office VBA macros, active PDF content, suspicious scripts, EICAR). No file is uploaded.
 - Private windows use an isolated off-the-record profile; optional clear-on-exit; per-site adblock/JS switches.
-- **Local-only cookies**: no cookies are bundled or shared between users; each profile starts clean. Google/Yandex set their own cookies normally; if a captcha appears, solve it once in the page.
-- One-click **local** import of the user's own Google/Yandex cookies from an installed Firefox (Windows & Linux paths); files never leave the device. Only Google/YouTube and Yandex-owned cookie exchanges are exempt from third-party blocking so sign-in works.
+- **Local-only cookies, captcha-friendly**: no cookies are bundled or shared between users; each profile starts clean. Cookies are persisted in the profile between restarts. Captcha and challenge frames (reCAPTCHA, Turnstile/Cloudflare, hCaptcha, Arkose, GeeTest, SmartCaptcha) are detected and allowed to keep their cookies and run unmodified, so search captchas can be solved normally.
+- One-click **local** import of the user's own Google/Yandex cookies from an installed Firefox (Windows & Linux paths); files never leave the device. Only Google/YouTube, Yandex-owned and captcha/challenge domains are exempt from third-party cookie blocking so sign-in and captcha verification work.
+
+### Extensions
+- Install `.crx`/`.zip` packages or extensions by Chrome Web Store link/ID; manage them from the Chrome-like puzzle menu, pin them to the toolbar, open popups/options pages.
+- Extension pages load from `deeptiz://<extension-id>/...` with correct MIME types, icons, `_locales` manifest localization and `chrome.i18n.getMessage`.
+- Background service workers/pages run in a dedicated runtime with `chrome.runtime` messaging, `chrome.storage` updates, alarms, tabs and other compatibility APIs; `fetch` from extension pages is bridged natively without CORS blocking.
+- Proxy/VPN extensions using `chrome.proxy.settings` PAC scripts work through the built-in local proxy (DIRECT/HTTP/HTTPS upstream, TLS, Basic auth). Verified with **Browsec VPN**: free guest mode changes the external IP; premium locations require a Browsec account sign-in.
+- Still unsupported: native messaging, full Chrome `webRequest` blocking/header rewriting, dynamic `declarativeNetRequest`, `chrome.identity`/OAuth, `chrome.cookies`, offscreen documents, devtools/side panel APIs and some Chrome-only extension internals. The Extensions UI reports unsupported capabilities for installed extensions.
 
 ### Localization
 - **28 languages**: English (default), Русский, Қазақша, Беларуская, Português, Deutsch, Українська, Español, Français, Italiano, Polski, Türkçe, 中文, 日本語, 한국어, العربية, हिन्दी, Bahasa Indonesia, Nederlands, Svenska, Čeština, Română, Eesti, Latviešu, Lietuvių, Tiếng Việt, فارسی, עברית.
@@ -121,19 +137,30 @@ DeepTiz Browser is an **AI-assisted, non-coder-maintained** open-source project:
 
 ### Windows 10/11
 Download from [Releases](https://github.com/TIZZ13/DeepTiz-Browser/releases):
-- **`DeepTiz-Browser-1.0.0-win64-setup.exe`** — installer with Start Menu and Desktop shortcuts, uninstaller, and bundled Qt WebEngine runtime.
-- **`DeepTiz-Browser-1.0.0-win64.zip`** — portable build.
+- **`DeepTiz-Browser-1.1.0-win64-setup.exe`** — installer with Start Menu and Desktop shortcuts, uninstaller, and bundled Qt WebEngine runtime.
+- **`DeepTiz-Browser-1.1.0-win64.zip`** — portable build.
 
 System requirements: Windows 10/11 x64, GPU with WebGL, **2 GB RAM**. Memory usage is kept low automatically: background tabs are frozen and unloaded based on available RAM, renderer processes are capped on low-memory systems, and interface translations are loaded only for the active language.
 
 ### Linux
-Download from Releases:
-- **`DeepTiz-Browser-1.0.0-linux-amd64.deb`**
+Download from [Releases](https://github.com/TIZZ13/DeepTiz-Browser/releases):
+- **`DeepTiz-Browser-1.1.0-linux-amd64.deb`**
   ```bash
-  sudo apt install ./DeepTiz-Browser-1.0.0-linux-amd64.deb
+  sudo apt install ./DeepTiz-Browser-1.1.0-linux-amd64.deb
   ```
-  Installs `/usr/bin/deeptiz-browser`, desktop entry (application menu shortcut), hicolor icons, AppStream metadata, and docs. Dependencies include Qt 6 Widgets/WebEngine/WebChannel/Svg/Network/Concurrent/Sql.
-- **`DeepTiz-Browser-1.0.0-linux-x64.tar.gz`** — portable archive with `usr/` layout.
+  Installs `/usr/bin/deeptiz-browser`, desktop entry (application menu shortcut), hicolor icons, AppStream metadata, and docs. Dependencies include Qt 6 Widgets/WebEngine/WebChannel/Qml/Svg/Network/Concurrent/Sql.
+- **`DeepTiz-Browser-1.1.0-linux-x64.tar.gz`** — portable archive with `usr/` layout.
+- **`DeepTiz-Browser-1.1.0-linux-x64.AppImage`** — single-file portable app:
+  ```bash
+  chmod +x DeepTiz-Browser-1.1.0-linux-x64.AppImage
+  ./DeepTiz-Browser-1.1.0-linux-x64.AppImage
+  ```
+- **`DeepTiz-Browser-1.1.0-linux-x64.flatpak`** — Flatpak bundle (runtime `org.kde.Platform//6.8` + Qt WebEngine base app are installed automatically):
+  ```bash
+  flatpak install --user ./DeepTiz-Browser-1.1.0-linux-x64.flatpak
+  flatpak run io.github.tizz13.DeepTizBrowser
+  ```
+  Flatpak updates are delivered through `flatpak update` (the in-app updater shows a note instead of replacing Flatpak files).
 
 A desktop shortcut is created in the application menu; you can also copy `assets/deeptiz-browser.desktop` to `~/.local/share/applications/` for a per-user install.
 
@@ -143,7 +170,7 @@ Requirements: Linux x64, GPU with WebGL, **2 GB RAM**.
 
 Requirements:
 - CMake ≥ 3.21, Ninja, C++20 compiler
-- Qt 6.8+ with **Widgets, WebEngineWidgets, WebEngineCore, WebChannel, Svg, Network, Concurrent, Sql**
+- Qt 6.8+ with **Widgets, WebEngineWidgets, WebEngineCore, WebChannel, Qml, Svg, Network, Concurrent, Sql**
 - Linux only: `KF6WindowSystem` optional (for KDE blur/contrast); without it the app still builds and runs.
 - Windows: Visual Studio 2022 x64 with Qt 6 MSVC 2022 x64 + `qtwebengine` module.
 
@@ -157,8 +184,18 @@ ctest --test-dir build --output-on-failure
 Package:
 ```bash
 BUILD_DIR=build DIST_DIR=dist ./packaging/linux/package.sh
-# dist/DeepTiz-Browser-1.0.0-linux-x64.tar.gz
-# dist/DeepTiz-Browser-1.0.0-linux-amd64.deb
+# dist/DeepTiz-Browser-1.1.0-linux-x64.tar.gz
+# dist/DeepTiz-Browser-1.1.0-linux-amd64.deb
+
+# AppImage (downloads linuxdeploy/appimagetool into build/appimage-tools on first run)
+BUILD_DIR=build DIST_DIR=dist ./packaging/linux/appimage.sh
+# dist/DeepTiz-Browser-1.1.0-linux-x64.AppImage
+
+# Flatpak bundle (requires flatpak-builder and org.kde.Platform/org.kde.Sdk/io.qt.qtwebengine.BaseApp 6.8)
+flatpak-builder --user --force-clean --disable-rofiles-fuse --default-branch=stable \
+  --repo=flatpak-repo build-flatpak packaging/flatpak/io.github.tizz13.DeepTizBrowser.yml
+flatpak build-bundle flatpak-repo dist/DeepTiz-Browser-1.1.0-linux-x64.flatpak \
+  io.github.tizz13.DeepTizBrowser stable
 ```
 
 ### Windows
@@ -169,11 +206,11 @@ cmake --build build --config Release
 ctest --test-dir build -C Release --output-on-failure
 pwsh packaging/windows/package.ps1 -BuildDir build -Configuration Release
 ```
-The script runs `windeployqt` and creates `dist/DeepTiz-Browser-1.0.0-win64.zip`. The Inno Setup script `packaging/windows/deeptiz.iss` builds the `.exe` installer (Start Menu + Desktop shortcut).
+The script runs `windeployqt` and creates `dist/DeepTiz-Browser-1.1.0-win64.zip`. The Inno Setup script `packaging/windows/deeptiz.iss` builds the `.exe` installer (Start Menu + Desktop shortcut).
 
 ### Continuous Integration & Releases
 - `.github/workflows/ci.yml`: builds and tests Linux and Windows on every push/PR, uploads packages.
-- `.github/workflows/release.yml`: triggered by tags `v*`, builds both platforms and publishes a GitHub Release with `.deb`, `.tar.gz`, `.zip`, and `setup.exe`.
+- `.github/workflows/release.yml`: triggered by tags `v*`, builds Linux `.deb`/`.tar.gz`/`.AppImage`/`.flatpak` and Windows `.zip`/`setup.exe`, then publishes a GitHub Release with `SHA256SUMS`.
 
 ## Keyboard Shortcuts
 
@@ -203,7 +240,7 @@ The script runs `windeployqt` and creates `dist/DeepTiz-Browser-1.0.0-win64.zip`
 ```
 assets/            logos, icons, Windows .rc/.ico, desktop entry, AppStream metadata
 docs/              architecture and README media (screenshots, GIF)
-packaging/         Linux (.deb/tar.gz) and Windows (windeployqt/Inno Setup) packaging
+packaging/         Linux (.deb/tar.gz/AppImage/Flatpak) and Windows (windeployqt/Inno Setup) packaging
 resources/
   pages/           internal deeptiz:// pages (newtab, settings, history, bookmarks, downloads, welcome, error)
   scripts/         typingfx.js, livewall.js, widgets.js, fontfx.js, i18n/<lang>.js, stealth/antifp
@@ -230,18 +267,22 @@ More details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 ## Data Locations
 - **Linux**: `~/.config/deeptiz-browser/` (settings, bookmarks, history, favicons, filters) and `~/.local/share/deeptiz-browser/` (profile, cache).
 - **Windows**: `%APPDATA%\DeepTiz Browser\` and `%LOCALAPPDATA%\DeepTiz Browser\`.
+- **Flatpak**: `~/.var/app/io.github.tizz13.DeepTizBrowser/` (`config/deeptiz-browser/` and `data/deeptiz-browser/`).
 
 ## Extensions, updates and security
 
-- **Extensions (Web Store-compatible subset).** In **Settings → Extensions** you can install `.crx`/`.zip` packages or paste a Chrome Web Store link/ID. Content scripts, CSS and basic `chrome.runtime`/`chrome.storage` APIs run in an isolated world. Qt WebEngine does not support full Chrome extension APIs (background service workers, popups, native messaging), so some extensions are partially compatible — the UI reports unsupported parts.
-- **Automatic updates.** Background update checks use GitHub Releases and can be disabled in **Settings → About**. Downloads are verified with SHA-256 from the release's `SHA256SUMS`; Windows installers are checked with Authenticode when signed. The release pipeline generates checksums and, when secrets are configured, GPG signatures for Linux assets and Authenticode signatures for Windows binaries — see [docs/CODE_SIGNING.md](docs/CODE_SIGNING.md).
+- **Extensions.** In **Settings → Extensions** you can install `.crx`/`.zip` packages or paste a Chrome Web Store link/ID. Popups, options pages, icons, manifest localization, content scripts/CSS, background pages, runtime messaging, storage, native fetch bridge and `chrome.proxy` PAC routing are supported. See the Extensions feature section above for tested VPN behavior and current API limitations.
+- **Automatic updates.** Background update checks use GitHub Releases and can be disabled in **Settings → About**. Downloads are verified with SHA-256 from the release's `SHA256SUMS`; Windows installers are checked with Authenticode when signed. Windows setup, Linux system `.deb`, portable `.tar.gz` and AppImage installs are supported; Flatpak builds update via `flatpak update`. The release pipeline generates checksums and, when secrets are configured, GPG signatures for Linux assets and Authenticode signatures for Windows binaries — see [docs/CODE_SIGNING.md](docs/CODE_SIGNING.md).
 - **Chromium/Qt security updates.** `.github/qt-version` pins the Qt 6.8 LTS WebEngine/Chromium build. A weekly workflow (`.github/workflows/upstream-security.yml`) checks for newer Qt 6.8 patch releases and opens a PR after CI runs on Linux and Windows — see [docs/UPSTREAM_UPDATES.md](docs/UPSTREAM_UPDATES.md).
-- **Farble anti-fingerprinting.** Canvas, WebGL and AudioContext get deterministic per-session, per-site micro-noise instead of being blocked, so pages keep working while fingerprints cannot be linked across sites or sessions.
+- **Farble anti-fingerprinting.** Canvas, WebGL and AudioContext get deterministic per-session, per-site micro-noise instead of being blocked, so pages keep working while fingerprints cannot be linked across sites or sessions. Challenge/captcha frames are skipped so human verification keeps working.
 
 ## Known Limitations
 - Bundled third-party fonts (e.g. Terraria/Minecraft) should be reviewed for redistribution terms before broad public distribution; see `THIRD_PARTY_NOTICES.md`.
 - DRM-protected streaming (Widevine) is not bundled by Qt WebEngine.
-- Browser extensions, cross-device sync, reader mode, and a password manager are planned for future releases.
+- Chrome extension compatibility is broad but not complete: native messaging, full blocking `webRequest`/`declarativeNetRequest` rule engines, `chrome.identity` OAuth, `chrome.cookies`, offscreen documents, devtools and some Chrome-only APIs are not implemented. Extensions depending heavily on them may work partially or not at all.
+- Cross-device sync, reader mode, and a built-in password manager are not implemented yet.
+- Flatpak builds update through `flatpak update`, not the in-app updater. AppImage/portable updates find the latest GitHub Release asset matching the installation type.
+- Captcha providers can still change their verification heuristics; if a site refuses a captcha, try a private window or clear site cookies for that search engine.
 - Localizations beyond English/Russian/German major terms benefit from native-speaker review — PRs welcome!
 
 ## Contributing

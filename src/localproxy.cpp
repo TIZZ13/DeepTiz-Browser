@@ -1,3 +1,18 @@
+#include <QtGlobal>
+
+#if defined(Q_OS_WIN)
+#  ifndef WIN32_LEAN_AND_MEAN
+#    define WIN32_LEAN_AND_MEAN
+#  endif
+#  include <winsock2.h>
+#  include <ws2tcpip.h>
+#else
+#  include <arpa/inet.h>
+#  include <netinet/in.h>
+#  include <sys/socket.h>
+#  include <unistd.h>
+#endif
+
 #include "localproxy.h"
 
 #include <QCoreApplication>
@@ -15,19 +30,9 @@
 #include <algorithm>
 #include <cstdio>
 
-#if defined(Q_OS_WIN)
-#  include <winsock2.h>
-#  include <ws2tcpip.h>
-#else
-#  include <arpa/inet.h>
-#  include <netinet/in.h>
-#  include <sys/socket.h>
-#  include <unistd.h>
-#endif
-
 namespace {
 
-int g_reservedFd = -1;
+qintptr g_reservedFd = -1;
 quint16 g_reservedPort = 0;
 
 void proxyLog(const QString& msg)
@@ -560,7 +565,7 @@ void LocalProxy::reservePort()
         ::closesocket(fd);
         return;
     }
-    g_reservedFd = static_cast<int>(fd);
+    g_reservedFd = static_cast<qintptr>(fd);
     g_reservedPort = ntohs(addr.sin_port);
 #else
     int fd = ::socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0);
@@ -596,7 +601,7 @@ void LocalProxy::start()
     server = new QTcpServer(this);
     bool bound = false;
     if (g_reservedFd >= 0) {
-        bound = server->setSocketDescriptor(static_cast<qintptr>(g_reservedFd));
+        bound = server->setSocketDescriptor(g_reservedFd);
         if (bound) g_reservedFd = -1;
     }
     if (!bound && !server->listen(QHostAddress::LocalHost, g_reservedPort)) {

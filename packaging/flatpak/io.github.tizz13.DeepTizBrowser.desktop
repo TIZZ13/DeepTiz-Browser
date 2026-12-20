@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=DeepTiz Browser
+GenericName=Web Browser
+Comment=Private Chromium-based browser with a custom glass interface
+Comment[ru]=Приватный браузер на Chromium с собственным интерфейсом
+Exec=deeptiz-browser %U
+Icon=io.github.tizz13.DeepTizBrowser
+Terminal=false
+Categories=Network;WebBrowser;
+StartupNotify=true
+StartupWMClass=deeptiz-browser
+X-Flatpak=io.github.tizz13.DeepTizBrowser
+MimeType=text/html;text/xml;application/xhtml+xml;x-scheme-handler/http;x-scheme-handler/https;

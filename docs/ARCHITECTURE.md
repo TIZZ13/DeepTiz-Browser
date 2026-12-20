@@ -8,7 +8,9 @@ DeepTiz Browser is a C++20/Qt 6 desktop application built around `QWebEngineView
 | --- | --- | --- |
 | Core | `src/appcore.*`, `src/main.cpp` | Lifecycle, theme/font/language application, startup/onboarding, settings broadcast |
 | Windows & tabs | `src/browserwindow.*`, `src/browsertab.*`, `src/tabstrip.*` | Frameless glass window, tab strip/folders/pinned tabs, Split View, DevTools, screenshots/PDF, download & settings overlays, toast/zoom pills |
-| Context & networking | `src/browsercontext.*`, `src/requestinterceptor.*`, `src/adblocker.*`, `src/filterupdater.*`, `src/firefoximport.*` | Profiles, HTTP/HTTPS interception, ad/tracker rules, DoH/proxy, cookie import, injected scripts |
+| Context & networking | `src/browsercontext.*`, `src/requestinterceptor.*`, `src/adblocker.*`, `src/filterupdater.*`, `src/firefoximport.*` | Profiles, HTTP/HTTPS interception, ad/tracker rules, DoH/proxy, cookie import, challenge/captcha cookie and script handling, injected scripts |
+| Extensions | `src/extensionmanager.*`, `src/extensionruntime.*`, `src/extensionpopup.*`, `src/extensionspanel.*` | CRX/ZIP installation, manifest/icon/locale parsing, extension pages, popups/options, background page runtime, storage/messaging/fetch bridge, API shims |
+| Proxy | `src/localproxy.*` | Loopback HTTP CONNECT/HTTP proxy on a reserved port, QJSEngine PAC evaluation, DIRECT/HTTP/HTTPS upstream routing (TLS, Basic auth), retry/failure cache |
 | Internal pages | `src/internalpages.*`, `resources/pages/*` | `deeptiz://` scheme handler, CSP, assets, localization injection, `QWebChannel` bridge |
 | Bridge | `src/bridge.*` | Validated RPC for settings, bookmarks, history, downloads, files, onboarding, exports |
 | Stores | `src/stores.*` | JSON persistence for bookmarks (folders/separators/import-export) and history |
@@ -20,6 +22,8 @@ DeepTiz Browser is a C++20/Qt 6 desktop application built around `QWebEngineView
 ## Security boundaries
 - Remote websites cannot access the `deep` QWebChannel object: `PageBridge::allowed()` requires the page URL to be `deeptiz://` and either a valid internal tab or a browser-owned internal view.
 - Internal pages are served with a strict CSP and never allow framing; navigations from the settings drawer are restricted to `deeptiz://`.
+- Extension pages are isolated under `deeptiz://<extension-id>/...`; only enabled extensions' manifests/files are served, path traversal is rejected, and extension privileges are limited to the compatibility shims documented in the README.
+- Local proxy binds only to `127.0.0.1` on an ephemeral reserved port; external upstreams come from the active extension PAC script and proxy credentials are read from extension storage. Chromium's sandbox and WebRTC restrictions stay enabled.
 - Settings changed via RPC are validated against `Settings::defaults()` and internal-only keys are blocked.
 - Chromium sandbox remains enabled; background networking/telemetry switches are set in `Settings::buildChromiumFlags` before `QApplication` starts.
 
@@ -33,5 +37,7 @@ DeepTiz Browser is a C++20/Qt 6 desktop application built around `QWebEngineView
 
 ## Packaging
 - Linux: CMake install rules + `packaging/linux/package.sh` → `.tar.gz` and `.deb` (falls back to portable `ar`+`tar` if `dpkg-deb` is unavailable).
+- Linux AppImage: `packaging/linux/appimage.sh` deploys the Qt/WebEngine runtime with linuxdeploy + plugin-qt (filtering plugins with missing deps and deploying the Wayland platform plugin when available) and packs with appimagetool; strips are skipped for modern `.relr.dyn` binaries.
+- Linux Flatpak: `packaging/flatpak/io.github.tizz13.DeepTizBrowser.yml` uses `org.kde.Platform//6.8`, `org.kde.Sdk//6.8` and `io.qt.qtwebengine.BaseApp//6.8`; app-id desktop entry/metainfo and bundled icons are installed under `/app`.
 - Windows: `packaging/windows/package.ps1` runs `windeployqt` and builds a portable zip; `packaging/windows/deeptiz.iss` builds an Inno Setup installer with Desktop/Start Menu shortcuts.
-- CI: `.github/workflows/ci.yml` (Linux + Windows build/test/package); `.github/workflows/release.yml` publishes assets on `v*` tags.
+- CI: `.github/workflows/ci.yml` (Linux + Windows build/test/package); `.github/workflows/release.yml` builds Linux (`.deb`, `.tar.gz`, `.AppImage`, `.flatpak`) and Windows (`.zip`, setup `.exe`) assets on `v*` tags and publishes them with checksums.

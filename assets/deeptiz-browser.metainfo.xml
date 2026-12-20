@@ -7,7 +7,7 @@
   <summary>Private Chromium-based web browser with a calm glass interface</summary>
   <summary xml:lang="ru">Приватный браузер на Chromium со спокойным стеклянным интерфейсом</summary>
   <description>
-    <p>DeepTiz Browser is a privacy-focused Qt6/Chromium browser with zero telemetry, built-in ad and tracker blocking, live wallpapers, widgets, 28 interface languages and a customizable glass UI.</p>
+    <p>DeepTiz Browser is a privacy-focused Qt6/Chromium browser with zero telemetry, built-in ad and tracker blocking, live wallpapers, widgets, 28 interface languages, Chrome-style extensions with background pages and proxy/PAC routing, and an instantly responsive glass UI.</p>
   </description>
   <launchable type="desktop-id">deeptiz-browser.desktop</launchable>
   <url type="homepage">https://github.com/TIZZ13/DeepTiz-Browser</url>
@@ -20,6 +20,11 @@
     <category>WebBrowser</category>
   </categories>
   <releases>
+    <release version="1.1.0" date="2026-12-20">
+      <description>
+        <p>Chrome-like extensions: popups, options, localization, background service pages, runtime messaging, proxy/PAC routing and working VPN extensions (Browsec). Captcha cookies and challenge frames are no longer blocked or broken by anti-fingerprinting. Visual settings apply instantly. Added Flatpak and AppImage packages for Linux and refreshed Windows builds.</p>
+      </description>
+    </release>
     <release version="1.0.0" date="2026-12-20">
       <description>
         <p>First public release with Linux and Windows 10/11 builds, live wallpapers, new-tab widgets, 28 languages, zero telemetry, Firefox-style bookmarks and downloads, export/import, and packaging/CI.</p>

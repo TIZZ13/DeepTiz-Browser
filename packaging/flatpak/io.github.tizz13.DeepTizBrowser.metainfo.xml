@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.tizz13.DeepTizBrowser</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <name>DeepTiz Browser</name>
+  <summary>Private Chromium-based web browser with a calm glass interface</summary>
+  <summary xml:lang="ru">Приватный браузер на Chromium со спокойным стеклянным интерфейсом</summary>
+  <description>
+    <p>DeepTiz Browser is a privacy-focused Qt6/Chromium browser with zero telemetry, built-in ad and tracker blocking, live wallpapers, widgets, 28 interface languages, Chrome-style extensions with real background pages and proxy/PAC routing, and an instantly responsive glass UI.</p>
+    <p>Version 1.1.0 adds working extension popups/options, background service pages, localized extension manifests, real VPN/proxy extension support (Browsec), fixed captcha cookies and challenge frames, instant visual settings updates, Linux Flatpak and AppImage packages, and updated Windows and Linux builds.</p>
+  </description>
+  <launchable type="desktop-id">io.github.tizz13.DeepTizBrowser.desktop</launchable>
+  <url type="homepage">https://github.com/TIZZ13/DeepTiz-Browser</url>
+  <url type="bugtracker">https://github.com/TIZZ13/DeepTiz-Browser/issues</url>
+  <url type="vcs-browser">https://github.com/TIZZ13/DeepTiz-Browser</url>
+  <provides>
+    <binary>deeptiz-browser</binary>
+    <id>io.github.tizz13.DeepTizBrowser.desktop</id>
+  </provides>
+  <categories>
+    <category>Network</category>
+    <category>WebBrowser</category>
+  </categories>
+  <releases>
+    <release version="1.1.0" date="2026-12-20">
+      <description>
+        <p>Chrome-like extensions: popups, options, localization, background service pages, runtime messaging, proxy/PAC routing and working VPN extensions (Browsec). Captcha cookies and challenge frames are no longer blocked or broken by anti-fingerprinting. Visual settings apply instantly. Added Flatpak and AppImage packages for Linux and refreshed Windows builds.</p>
+      </description>
+    </release>
+    <release version="1.0.0" date="2026-12-20">
+      <description>
+        <p>First public release with Linux and Windows 10/11 builds, live wallpapers, new-tab widgets, 28 languages, zero telemetry, Firefox-style bookmarks and downloads, export/import, and packaging/CI.</p>
+      </description>
+    </release>
+  </releases>
+</component>

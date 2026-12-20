@@ -59,6 +59,15 @@ DeepTiz Browser — **проект с открытым кодом, создан�
 - Сгенерированный ИИ код не гарантированно свободен от ошибок и уязвимостей. Отзывы, независимый аудит, баг-репорты и pull request от опытных разработчиков очень приветствуются.
 - Полное заявление: [AI_DISCLOSURE.md](AI_DISCLOSURE.md).
 
+## Что нового в 1.1.0
+
+- **Расширения как в Chrome — по-настоящему.** Установка `.crx`/`.zip` и расширений по ID из Chrome Web Store, меню-пазл, закрепление кнопок на панели, полноценные popup и страницы настроек расширения. Страницы расширений теперь живут на отдельном origin `deeptiz://<id>/...` с правильными MIME-типами, иконками, локализацией manifest (`_locales` / `__MSG_*__`) и `chrome.i18n`, а также слоями совместимости `chrome.runtime`, `chrome.storage`, `chrome.tabs`, `chrome.alarms` и другими.
+- **Фоновые страницы и реальные VPN-расширения.** DeepTiz запускает фоновые service worker/страницы расширений, передаёт сообщения и изменения storage между popup и фоном, поддерживает нативный `fetch` для страниц расширений без CORS-блокировок и понимает PAC-скрипты `chrome.proxy.settings` через встроенный локальный прокси (PAC на QJSEngine, DIRECT/HTTP/HTTPS upstream, TLS-туннели, Basic auth). **Browsec VPN реально работает**: при включении трафик браузера идёт через выбранный сервер Browsec и видимый IP меняется, при выключении — снова напрямую. Бесплатный гостевой режим проверен; премиум-локации требуют входа в аккаунт Browsec в popup расширения.
+- **Капча и куки исправлены.** Капча поисковиков теперь загружается и проходится: reCAPTCHA, Cloudflare Turnstile/challenge-platform, hCaptcha, Arkose, GeeTest и Яндекс SmartCaptcha определяются и исключаются из анти-фингерпринтинга, stealth, подмены шрифтов и анимации ввода; их сторонние cookies разрешены; запросы challenge-фреймов больше не переписываются. Сохранение cookies между перезапусками проверено end-to-end. Общие или встроенные cookies не добавлялись.
+- **Визуальные настройки применяются мгновенно.** Тема, акцент, шрифт, обои и виджеты меняются сразу при клике или перетаскивании слайдера; окно браузера и открытые новая вкладка/настройки получают push-обновления через `PageBridge::settingsChanged`, не дожидаясь опроса. Настройки применяются раньше сохранения на диск.
+- **Безопасные обновления и новые форматы.** Обновления с контрольными суммами теперь распознают AppImage и Flatpak (Flatpak обновляется через `flatpak update`); добавлены **Linux AppImage** и **Linux Flatpak** вместе с `.deb`, `.tar.gz`, установщиком Windows `.exe` и портативным `.zip`.
+- **Производительность и защита по сравнению с 1.0.0:** детерминированный Farble-антифингерпринтинг для Canvas/WebGL/Audio, переводы по языкам по требованию, адаптивные лимиты рендереров и выгрузка вкладок на слабых ПК, усиленная безопасность обновлений/расширений/настроек и более строгий CSP внутренних страниц.
+
 ## Скриншоты
 
 | Боковая панель настроек | Командная палитра |
@@ -110,8 +119,15 @@ DeepTiz Browser — **проект с открытым кодом, создан�
 - Строгие внутренние страницы: изолированная схема `deeptiz://`, строгий CSP и мост `QWebChannel`, проверяющий страницу и окно при каждом RPC-вызове.
 - Локальный эвристический сканер загрузок (сигнатуры PE/ELF/Mach-O, двойные расширения, несоответствие MIME, макросы Office VBA, активный PDF, подозрительные скрипты, EICAR). Файлы никуда не отправляются.
 - Приватные окна используют отдельный off-the-record профиль; опциональная очистка при выходе; переключатели блокировки рекламы/JS для каждого сайта.
-- **Cookies только локально**: cookies не вшиваются в браузер и не передаются между пользователями; каждый профиль начинается чистым. Google/Яндекс сами выдают свои cookies; если появилась капча — решите её один раз на странице.
-- Одноклик **локальный** импорт собственных cookies Google/Яндекс из установленного Firefox (пути Windows и Linux); файлы не покидают компьютер. Для входа исключение из блокировки сторонних cookies действует только для обмена между доменами Google/YouTube и Яндекса.
+- **Cookies только локально и дружелюбно к капче**: cookies не вшиваются в браузер и не передаются между пользователями; каждый профиль начинается чистым. Cookies сохраняются в профиле между перезапусками. Капча и challenge-фреймы (reCAPTCHA, Turnstile/Cloudflare, hCaptcha, Arkose, GeeTest, SmartCaptcha) определяются и пропускаются без подмен, а их cookies разрешаются — капча поисковиков проходит нормально.
+- Одноклик **локальный** импорт собственных cookies Google/Яндекс из установленного Firefox (пути Windows и Linux); файлы не покидают компьютер. Исключение из блокировки сторонних cookies действует для доменов Google/YouTube, Яндекса и капча/challenge-провайдеров, чтобы работали вход и проверка капчи.
+
+### Расширения
+- Установка `.crx`/`.zip` и расширений по ссылке/ID Chrome Web Store; управление в меню-пазле как в Chrome, закрепление на панели, popup и настройки расширения.
+- Страницы расширений загружаются с `deeptiz://<id-расширения>/...` с правильными MIME-типами, иконками, локализацией manifest `_locales` и `chrome.i18n.getMessage`.
+- Фоновые service worker/страницы работают в отдельном runtime с обменом сообщениями `chrome.runtime`, обновлениями `chrome.storage`, будильниками, вкладками и другими API совместимости; `fetch` со страниц расширений идёт через нативный мост без CORS-ограничений.
+- Прокси/VPN-расширения на PAC-скриптах `chrome.proxy.settings` работают через встроенный локальный прокси (DIRECT/HTTP/HTTPS upstream, TLS, Basic auth). Проверено на **Browsec VPN**: бесплатный гостевой режим меняет внешний IP; премиум-локации требуют входа в аккаунт Browsec.
+- Пока не поддерживаются: native messaging, полноценный блокирующий `webRequest`/перезапись заголовков, динамический `declarativeNetRequest`, `chrome.identity`/OAuth, `chrome.cookies`, offscreen-документы, devtools/side panel и часть Chrome-специфичных внутренностей. Интерфейс расширений показывает неподдерживаемые возможности установленного расширения.
 
 ### Локализация
 - **28 языков**: English (по умолчанию), Русский, Қазақша, Беларуская, Português, Deutsch, Українська, Español, Français, Italiano, Polski, Türkçe, 中文, 日本語, 한국어, العربية, हिन्दी, Bahasa Indonesia, Nederlands, Svenska, Čeština, Română, Eesti, Latviešu, Lietuvių, Tiếng Việt, فارسی, עברית.
@@ -121,19 +137,30 @@ DeepTiz Browser — **проект с открытым кодом, создан�
 
 ### Windows 10/11
 Скачайте из [Releases](https://github.com/TIZZ13/DeepTiz-Browser/releases):
-- **`DeepTiz-Browser-1.0.0-win64-setup.exe`** — установщик с ярлыками в меню «Пуск» и на рабочем столе, деинсталлятором и встроенным Qt WebEngine.
-- **`DeepTiz-Browser-1.0.0-win64.zip`** — портативная сборка.
+- **`DeepTiz-Browser-1.1.0-win64-setup.exe`** — установщик с ярлыками в меню «Пуск» и на рабочем столе, деинсталлятором и встроенным Qt WebEngine.
+- **`DeepTiz-Browser-1.1.0-win64.zip`** — портативная сборка.
 
 Требования: Windows 10/11 x64, GPU с WebGL, **2 ГБ ОЗУ**. Потребление памяти снижается автоматически: фоновые вкладки замораживаются и выгружаются с учётом свободной памяти, число процессов-рендереров ограничивается на слабых машинах, а переводы интерфейса загружаются только для активного языка.
 
 ### Linux
 Скачайте из Releases:
-- **`DeepTiz-Browser-1.0.0-linux-amd64.deb`**
+- **`DeepTiz-Browser-1.1.0-linux-amd64.deb`**
   ```bash
-  sudo apt install ./DeepTiz-Browser-1.0.0-linux-amd64.deb
+  sudo apt install ./DeepTiz-Browser-1.1.0-linux-amd64.deb
   ```
-  Устанавливает `/usr/bin/deeptiz-browser`, ярлык в меню приложений (desktop entry), иконки hicolor, метаданные AppStream и документацию. Зависимости: Qt 6 Widgets/WebEngine/WebChannel/Svg/Network/Concurrent/Sql.
-- **`DeepTiz-Browser-1.0.0-linux-x64.tar.gz`** — портативный архив со структурой `usr/`.
+  Устанавливает `/usr/bin/deeptiz-browser`, ярлык в меню приложений (desktop entry), иконки hicolor, метаданные AppStream и документацию. Зависимости: Qt 6 Widgets/WebEngine/WebChannel/Qml/Svg/Network/Concurrent/Sql.
+- **`DeepTiz-Browser-1.1.0-linux-x64.tar.gz`** — портативный архив со структурой `usr/`.
+- **`DeepTiz-Browser-1.1.0-linux-x64.AppImage`** — портативный однофайловый запуск:
+  ```bash
+  chmod +x DeepTiz-Browser-1.1.0-linux-x64.AppImage
+  ./DeepTiz-Browser-1.1.0-linux-x64.AppImage
+  ```
+- **`DeepTiz-Browser-1.1.0-linux-x64.flatpak`** — пакет Flatpak (среда `org.kde.Platform//6.8` и BaseApp с Qt WebEngine установятся автоматически):
+  ```bash
+  flatpak install --user ./DeepTiz-Browser-1.1.0-linux-x64.flatpak
+  flatpak run io.github.tizz13.DeepTizBrowser
+  ```
+  Обновления Flatpak приходят через `flatpak update` (встроенный апдейтер показывает подсказку и не трогает файлы Flatpak).
 
 Ярлык создаётся в меню приложений; для установки только для текущего пользователя можно скопировать `assets/deeptiz-browser.desktop` в `~/.local/share/applications/`.
 
@@ -143,7 +170,7 @@ DeepTiz Browser — **проект с открытым кодом, создан�
 
 Требования:
 - CMake ≥ 3.21, Ninja, компилятор с C++20
-- Qt 6.8+ с компонентами **Widgets, WebEngineWidgets, WebEngineCore, WebChannel, Svg, Network, Concurrent, Sql**
+- Qt 6.8+ с компонентами **Widgets, WebEngineWidgets, WebEngineCore, WebChannel, Qml, Svg, Network, Concurrent, Sql**
 - Только Linux: `KF6WindowSystem` опционален (размытие/контраст KDE); без него приложение всё равно собирается и работает.
 - Windows: Visual Studio 2022 x64 с Qt 6 MSVC 2022 x64 и модулем `qtwebengine`.
 
@@ -157,8 +184,18 @@ ctest --test-dir build --output-on-failure
 Упаковка:
 ```bash
 BUILD_DIR=build DIST_DIR=dist ./packaging/linux/package.sh
-# dist/DeepTiz-Browser-1.0.0-linux-x64.tar.gz
-# dist/DeepTiz-Browser-1.0.0-linux-amd64.deb
+# dist/DeepTiz-Browser-1.1.0-linux-x64.tar.gz
+# dist/DeepTiz-Browser-1.1.0-linux-amd64.deb
+
+# AppImage (linuxdeploy/appimagetool скачаются в build/appimage-tools при первом запуске)
+BUILD_DIR=build DIST_DIR=dist ./packaging/linux/appimage.sh
+# dist/DeepTiz-Browser-1.1.0-linux-x64.AppImage
+
+# Flatpak-пакет (нужны flatpak-builder и org.kde.Platform/org.kde.Sdk/io.qt.qtwebengine.BaseApp 6.8)
+flatpak-builder --user --force-clean --disable-rofiles-fuse --default-branch=stable \
+  --repo=flatpak-repo build-flatpak packaging/flatpak/io.github.tizz13.DeepTizBrowser.yml
+flatpak build-bundle flatpak-repo dist/DeepTiz-Browser-1.1.0-linux-x64.flatpak \
+  io.github.tizz13.DeepTizBrowser stable
 ```
 
 ### Windows
@@ -169,11 +206,11 @@ cmake --build build --config Release
 ctest --test-dir build -C Release --output-on-failure
 pwsh packaging/windows/package.ps1 -BuildDir build -Configuration Release
 ```
-Скрипт запускает `windeployqt` и создаёт `dist/DeepTiz-Browser-1.0.0-win64.zip`. Скрипт Inno Setup `packaging/windows/deeptiz.iss` собирает установщик `.exe` с ярлыками в меню «Пуск» и на рабочем столе.
+Скрипт запускает `windeployqt` и создаёт `dist/DeepTiz-Browser-1.1.0-win64.zip`. Скрипт Inno Setup `packaging/windows/deeptiz.iss` собирает установщик `.exe` с ярлыками в меню «Пуск» и на рабочем столе.
 
 ### Непрерывная интеграция и релизы
 - `.github/workflows/ci.yml`: собирает и тестирует Linux и Windows на каждый push/PR, загружает пакеты.
-- `.github/workflows/release.yml`: запускается по тегам `v*`, собирает обе платформы и публикует GitHub Release с `.deb`, `.tar.gz`, `.zip` и `setup.exe`.
+- `.github/workflows/release.yml`: запускается по тегам `v*`, собирает Linux `.deb`/`.tar.gz`/`.AppImage`/`.flatpak` и Windows `.zip`/`setup.exe`, затем публикует GitHub Release с `SHA256SUMS`.
 
 ## Горячие клавиши
 
@@ -203,7 +240,7 @@ pwsh packaging/windows/package.ps1 -BuildDir build -Configuration Release
 ```
 assets/            логотипы, иконки, Windows .rc/.ico, desktop entry, метаданные AppStream
 docs/              архитектура и медиа для README (скриншоты, GIF)
-packaging/         упаковка для Linux (.deb/tar.gz) и Windows (windeployqt/Inno Setup)
+packaging/         упаковка для Linux (.deb/tar.gz/AppImage/Flatpak) и Windows (windeployqt/Inno Setup)
 resources/
   pages/           внутренние страницы deeptiz:// (newtab, settings, history, bookmarks, downloads, welcome, error)
   scripts/         typingfx.js, livewall.js, widgets.js, fontfx.js, i18n/<lang>.js, stealth/antifp
@@ -230,18 +267,22 @@ tools/             вспомогательные скрипты (build_i18n.py 
 ## Где хранятся данные
 - **Linux**: `~/.config/deeptiz-browser/` (настройки, закладки, история, favicons, фильтры) и `~/.local/share/deeptiz-browser/` (профиль, кэш).
 - **Windows**: `%APPDATA%\DeepTiz Browser\` и `%LOCALAPPDATA%\DeepTiz Browser\`.
+- **Flatpak**: `~/.var/app/io.github.tizz13.DeepTizBrowser/` (`config/deeptiz-browser/` и `data/deeptiz-browser/`).
 
 ## Расширения, обновления и безопасность
 
-- **Расширения (совместимое подмножество Web Store).** В **Настройки → Расширения** можно установить `.crx`/`.zip` или вставить ссылку/ID из Chrome Web Store. Content-скрипты, CSS и базовые API `chrome.runtime`/`chrome.storage` работают в изолированном мире. Qt WebEngine не поддерживает полный набор API Chrome-расширений (фоновые service worker, popup, native messaging), поэтому часть расширений будет работать частично — интерфейс показывает несовместимые возможности.
-- **Автообновления.** Фоновые проверки обновлений используют GitHub Releases и отключаются в **Настройки → О браузере**. Загрузки проверяются по SHA-256 из `SHA256SUMS` релиза; установщики Windows дополнительно проверяются по Authenticode. Пайплайн релиза создаёт контрольные суммы и, при настроенных секретах, GPG-подписи для Linux и Authenticode-подписи для Windows — см. [docs/CODE_SIGNING.md](docs/CODE_SIGNING.md).
+- **Расширения.** В **Настройки → Расширения** можно установить `.crx`/`.zip` или вставить ссылку/ID из Chrome Web Store. Поддерживаются popup, страницы настроек, иконки, локализация manifest, content-скрипты/CSS, фоновые страницы, обмен сообщениями, storage, нативный fetch-мост и PAC-маршрутизация `chrome.proxy`. Проверенное поведение VPN и текущие ограничения API — в разделе «Расширения» выше.
+- **Автообновления.** Фоновые проверки обновлений используют GitHub Releases и отключаются в **Настройки → О браузере**. Загрузки проверяются по SHA-256 из `SHA256SUMS` релиза; установщики Windows дополнительно проверяются по Authenticode. Поддерживаются установщик Windows, системный `.deb`, портативный `.tar.gz` и AppImage; сборки Flatpak обновляются через `flatpak update`. Пайплайн релиза создаёт контрольные суммы и, при настроенных секретах, GPG-подписи для Linux и Authenticode-подписи для Windows — см. [docs/CODE_SIGNING.md](docs/CODE_SIGNING.md).
 - **Обновления безопасности Chromium/Qt.** `.github/qt-version` фиксирует сборку Qt 6.8 LTS WebEngine/Chromium. Еженедельный workflow (`.github/workflows/upstream-security.yml`) проверяет новые патчи Qt 6.8 и открывает PR после прохождения CI на Linux и Windows — см. [docs/UPSTREAM_UPDATES.md](docs/UPSTREAM_UPDATES.md).
-- **Farble-защита от отпечатков.** Canvas, WebGL и AudioContext получают детерминированный микро-шум на сессию и сайт вместо блокировки — сайты продолжают работать, а отпечатки нельзя связать между сайтами и сессиями.
+- **Farble-защита от отпечатков.** Canvas, WebGL и AudioContext получают детерминированный микро-шум на сессию и сайт вместо блокировки — сайты продолжают работать, а отпечатки нельзя связать между сайтами и сессиями. Challenge/капча-фреймы пропускаются, чтобы ручная проверка работала.
 
 ## Известные ограничения
 - Условия распространения встроенных сторонних шрифтов (например, Terraria/Minecraft) стоит проверить перед широкой публикацией; см. `THIRD_PARTY_NOTICES.md`.
 - DRM-защищённые стримы (Widevine) не поставляются вместе с Qt WebEngine.
-- Расширения браузера, синхронизация между устройствами, режим чтения и менеджер паролей запланированы на будущие версии.
+- Совместимость с расширениями Chrome широкая, но не полная: не реализованы native messaging, полноценные блокирующие движки `webRequest`/`declarativeNetRequest`, OAuth `chrome.identity`, `chrome.cookies`, offscreen-документы, devtools и часть Chrome-специфичных API. Расширения, сильно зависящие от них, могут работать частично или не работать.
+- Синхронизация между устройствами, режим чтения и встроенный менеджер паролей пока не реализованы.
+- Flatpak-сборки обновляются через `flatpak update`, а не встроенным апдейтером. AppImage и портативные сборки находят в последнем релизе GitHub подходящий тип файла.
+- Провайдеры капчи могут менять свои проверки: если сайт не принимает капчу, попробуй приватное окно или очисти cookies поисковика.
 - Переводы помимо основных терминов на английском/русском/немецком выиграют от вычитки носителями языка — PR приветствуются!
 
 ## Участие в проекте

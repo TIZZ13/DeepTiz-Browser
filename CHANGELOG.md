@@ -2,13 +2,24 @@
 
 All notable changes to DeepTiz Browser are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [Unreleased]
+## [1.1.0] — 2026-12-20
 
 ### Added
-- Extensions manager: install `.crx`/`.zip` packages or extensions from Chrome Web Store links/IDs; content scripts and CSS run in an isolated world with basic `chrome.runtime`/`chrome.storage` compatibility. Unsupported Chrome APIs are reported in the UI.
-- Automatic update manager: checks GitHub Releases in the background (toggle in Settings → About), verifies `SHA256SUMS` and Windows Authenticode signatures, and can install/restart updates on Windows and Linux.
+- Chrome-like extensions experience: puzzle toolbar menu, pinned extension buttons, popup/options pages, icons, action titles, manifest localization (`_locales`, `__MSG_*__`), `chrome.i18n.getMessage`, and extension pages served on their own `deeptiz://<id>/...` origin with correct MIME types.
+- Extension runtime: background service worker/background pages in hidden WebEngine profiles, `chrome.runtime` messaging between popup/background/pages, `chrome.storage` change broadcasts, native `fetch` bridge for extension pages, and alarms/tabs/permissions/management/scripting/declarativeNetRequest compatibility layers.
+- Real proxy/VPN extension support: built-in loopback HTTP proxy with QJSEngine PAC evaluation, DIRECT/HTTP/HTTPS upstream routing, TLS tunnels (`QSslSocket`), Basic auth credentials from extension account storage, endpoint retry and failure caching. Browsec VPN verified changing the external IP in guest mode; premium servers use the signed-in account.
+- Automatic update manager: checks GitHub Releases in the background (toggle in Settings → About), verifies `SHA256SUMS` and Windows Authenticode signatures, and can install/restart updates on Windows and Linux. AppImage self-update replaces the file from `$APPIMAGE` atomically; Flatpak installs report that updates are managed via `flatpak update`.
+- Linux AppImage packaging (`packaging/linux/appimage.sh`) and Flatpak packaging (`packaging/flatpak/io.github.tizz13.DeepTizBrowser.yml` + desktop/metainfo) with GitHub Release jobs for both; version bumped to 1.1.0.
 - Farble anti-fingerprinting: deterministic per-session, per-site micro-noise for Canvas (including crops and `toDataURL`/`toBlob`), WebGL `readPixels`, and AudioContext buffers without accumulating changes.
 - Settings UI panels for Extensions and Updates; CLI `--install-extension <path>` for installing local `.crx`/`.zip` packages.
+- Unit tests for captcha/challenge URL detection.
+
+### Fixed
+- Captcha verification failing after several searches: reCAPTCHA, Cloudflare Turnstile/challenge-platform, hCaptcha, Arkose, GeeTest and SmartCaptcha URLs are detected centrally; their third-party cookies are allowed; request interception leaves challenge frames untouched; antifingerprint/stealth/font/typing scripts skip challenge frames. Persistent cookies survive browser restart (verified).
+- Extension popup opening white: root-relative extension resources now resolve correctly under `deeptiz://<id>/...`, popup HTML is served as `text/html`, and manifest/i18n localization works.
+- Extension popups were clipped outside the browser window and had square corners: popups and the extensions menu are clamped inside the owner window with 8 px margins, size to content, get a rounded mask/glass frame when square, and leave already-rounded pages untouched.
+- Visual settings lag: `Settings::setValue` notifies listeners before saving to disk, `PageBridge::settingsChanged` pushes full state to open pages, new-tab refreshes immediately, and settings apply optimistically (including live range sliders with throttled saves).
+- Extension background fetch failed with CORS errors; now bridged through `QNetworkAccessManager` with headers/body/status/response stream and abort support.
 
 ### Security
 - Weekly upstream security workflow (`.github/workflows/upstream-security.yml`) checks the latest Qt 6.8 LTS (Chromium) patch via `tools/check_qt_update.py` and opens a PR with `.github/qt-version` updated; CI/release read the pinned Qt version from that file.
@@ -46,4 +57,5 @@ First public release for Linux and Windows 10/11.
 - Extensions, cross-device sync, reader mode, and a password manager are planned for future releases.
 - Some locale translations beyond major terms may benefit from native-speaker review.
 
+[1.1.0]: https://github.com/TIZZ13/DeepTiz-Browser/releases/tag/v1.1.0
 [1.0.0]: https://github.com/TIZZ13/DeepTiz-Browser/releases/tag/v1.0.0

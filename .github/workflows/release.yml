@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   linux:
-    name: Linux 1.0 artifact
+    name: Linux packages
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -52,8 +52,71 @@ jobs:
             dist/DeepTiz-Browser-*.tar.gz
             dist/DeepTiz-Browser-*.deb
 
+  appimage:
+    name: Linux AppImage
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build g++ pkg-config patchelf curl \
+            libgl1-mesa-dev libxkbcommon-dev libxkbcommon-x11-0 libnss3 libxcomposite1 \
+            libxdamage1 libxrandr2 libxtst6 libasound2t64 libxcb-cursor0 libxcb-icccm4 \
+            libxcb-image0 libxcb-keysyms1 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 \
+            libegl1 libopengl0 libfontconfig1 libfreetype6
+      - name: Read Qt version
+        id: qtver
+        shell: bash
+        run: echo "version=$(cat .github/qt-version)" >> "$GITHUB_OUTPUT"
+      - name: Install Qt 6 with WebEngine
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: ${{ steps.qtver.outputs.version }}
+          arch: 'linux_gcc_64'
+          modules: 'qtwebengine qtwebchannel qtpositioning'
+          cache: true
+      - name: Build
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DDEEPTIZ_BUILD_TESTS=OFF -DCMAKE_PREFIX_PATH="$QT_ROOT_DIR"
+          cmake --build build -j$(nproc)
+      - name: Build AppImage
+        run: |
+          chmod +x packaging/linux/appimage.sh
+          BUILD_DIR=build DIST_DIR=dist ./packaging/linux/appimage.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-appimage
+          path: dist/DeepTiz-Browser-*.AppImage
+
+  flatpak:
+    name: Linux Flatpak
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Flatpak tooling
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y flatpak flatpak-builder
+          flatpak remote-add --if-not-exists --user flathub https://flathub.org/repo/flathub.flatpakrepo
+          flatpak install -y --user --noninteractive flathub org.kde.Platform//6.8 org.kde.Sdk//6.8 io.qt.qtwebengine.BaseApp//6.8
+      - name: Build Flatpak bundle
+        run: |
+          export FLATPAK_USER_DIR="$HOME/.local/share/flatpak"
+          VERSION="$(sed -n 's/^project(DeepTizBrowser VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt | head -1)"
+          flatpak-builder --user --force-clean --disable-rofiles-fuse --default-branch=stable \
+            --repo=flatpak-repo build-flatpak packaging/flatpak/io.github.tizz13.DeepTizBrowser.yml
+          mkdir -p dist
+          flatpak build-bundle flatpak-repo "dist/DeepTiz-Browser-${VERSION}-linux-x64.flatpak" \
+            io.github.tizz13.DeepTizBrowser stable
+          ls -lh dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-flatpak
+          path: dist/DeepTiz-Browser-*.flatpak
+
   windows:
-    name: Windows 1.0 artifact
+    name: Windows packages
     runs-on: windows-latest
     defaults:
       run:
@@ -129,7 +192,7 @@ jobs:
 
   publish:
     name: Publish GitHub Release
-    needs: [linux, windows]
+    needs: [linux, appimage, flatpak, windows]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/download-artifact@v4
@@ -138,7 +201,7 @@ jobs:
       - name: Collect release assets
         run: |
           mkdir -p release-assets
-          find artifacts -type f \( -name '*.deb' -o -name '*.tar.gz' -o -name '*.zip' -o -name '*setup.exe' \) -exec cp -v {} release-assets/ \;
+          find artifacts -type f \( -name '*.deb' -o -name '*.tar.gz' -o -name '*.AppImage' -o -name '*.flatpak' -o -name '*.zip' -o -name '*setup.exe' \) -exec cp -v {} release-assets/ \;
           ls -lh release-assets
       - name: Generate checksums and sign Linux assets
         env:
@@ -147,7 +210,7 @@ jobs:
         run: bash packaging/linux/sign.sh release-assets
       - uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || 'v1.0.0' }}
+          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || 'v1.1.0' }}
           generate_release_notes: true
           files: release-assets/*
           draft: false

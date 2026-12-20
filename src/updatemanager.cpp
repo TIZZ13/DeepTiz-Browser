@@ -109,6 +109,46 @@ bool isAllowedUpdateUrl(const QString& urlStr)
 }
 
 #if !defined(Q_OS_WIN)
+bool isFlatpakInstall()
+{
+    return qEnvironmentVariableIsSet("FLATPAK_ID") || QFileInfo::exists(QStringLiteral("/.flatpak-info"));
+}
+
+QString appImagePath()
+{
+    return qEnvironmentVariable("APPIMAGE").trimmed();
+}
+
+bool replaceExecutable(const QString& candidate, const QString& exePath, QString* error)
+{
+    const QString newPath = exePath + QStringLiteral(".new");
+    const QString oldPath = exePath + QStringLiteral(".old");
+    QFile::remove(newPath);
+    QFile::remove(oldPath);
+    if (!QFile::copy(candidate, newPath)) {
+        if (error) *error = QStringLiteral("Не удалось подготовить новый бинарник.");
+        return false;
+    }
+    QFile::setPermissions(newPath, QFile::permissions(exePath) | QFileDevice::ReadOwner
+        | QFileDevice::WriteOwner | QFileDevice::ExeOwner | QFileDevice::ReadUser | QFileDevice::ExeUser);
+    if (!QFile::rename(exePath, oldPath)) {
+        QFile::remove(newPath);
+        if (error) *error = QStringLiteral("Не удалось заменить файл браузера.");
+        return false;
+    }
+    if (!QFile::rename(newPath, exePath)) {
+        QFile::rename(oldPath, exePath);
+        QFile::remove(newPath);
+        if (error) *error = QStringLiteral("Не удалось заменить файл браузера.");
+        return false;
+    }
+    QFile::remove(oldPath);
+    return true;
+}
+#endif
+
+
+#if !defined(Q_OS_WIN)
 bool applyPortableLinuxUpdate(const QString& archivePath, QString* error)
 {
     const QString exePath = QFileInfo(QCoreApplication::applicationFilePath()).canonicalFilePath();
@@ -152,31 +192,31 @@ bool applyPortableLinuxUpdate(const QString& archivePath, QString* error)
         if (error) *error = QStringLiteral("В архиве обновления нет бинарника браузера.");
         return false;
     }
-    const QString newPath = exePath + QStringLiteral(".new");
-    const QString oldPath = exePath + QStringLiteral(".old");
-    QFile::remove(newPath);
-    QFile::remove(oldPath);
-    if (!QFile::copy(canonical, newPath)) {
-        if (error) *error = QStringLiteral("Не удалось подготовить новый бинарник.");
+    return replaceExecutable(canonical, exePath, error);
+}
+
+bool applyAppImageUpdate(const QString& imagePath, QString* error)
+{
+    const QString targetRaw = appImagePath();
+    const QFileInfo targetInfo(targetRaw);
+    const QString target = targetInfo.canonicalFilePath();
+    if (targetRaw.isEmpty() || target.isEmpty() || !targetInfo.exists() || !targetInfo.isFile()) {
+        if (error) *error = QStringLiteral("Не найден файл AppImage браузера.");
         return false;
     }
-    QFile::setPermissions(newPath, QFile::permissions(exePath) | QFileDevice::ReadOwner
-        | QFileDevice::WriteOwner | QFileDevice::ExeOwner | QFileDevice::ReadUser | QFileDevice::ExeUser);
-    if (!QFile::rename(exePath, oldPath)) {
-        QFile::remove(newPath);
-        if (error) *error = QStringLiteral("Не удалось заменить файл браузера.");
+    if (!QFileInfo(target).isWritable()) {
+        if (error) *error = QStringLiteral("Нет прав на запись файла AppImage.");
         return false;
     }
-    if (!QFile::rename(newPath, exePath)) {
-        QFile::rename(oldPath, exePath);
-        QFile::remove(newPath);
-        if (error) *error = QStringLiteral("Не удалось заменить файл браузера.");
+    const QFileInfo src(imagePath);
+    if (!src.exists() || !src.isFile() || src.size() < 1024 * 1024) {
+        if (error) *error = QStringLiteral("Повреждённый файл обновления AppImage.");
         return false;
     }
-    QFile::remove(oldPath);
-    return true;
+    return replaceExecutable(src.canonicalFilePath(), target, error);
 }
 #endif
+
 
 } // namespace
 
@@ -217,6 +257,12 @@ void UpdateManager::shutdown()
 
 void UpdateManager::start()
 {
+#if !defined(Q_OS_WIN)
+    if (isFlatpakInstall()) {
+        setState(Phase::Disabled, I18n::t(QStringLiteral("Обновления Flatpak устанавливаются через flatpak update.")));
+        return;
+    }
+#endif
     const bool enabled = !m_core || !m_core->settings() || m_core->settings()->flag(QStringLiteral("autoUpdate"));
     if (!enabled) {
         setState(Phase::Disabled, I18n::t(QStringLiteral("Автоматические обновления отключены.")));
@@ -262,6 +308,10 @@ QVariantMap UpdateManager::state() const
     s[QStringLiteral("progress")] = (m_total > 0) ? int((m_received * 100) / m_total) : 0;
     s[QStringLiteral("canInstall")] = (m_phase == Phase::Ready);
     s[QStringLiteral("systemInstall")] = isSystemInstall();
+#if !defined(Q_OS_WIN)
+    s[QStringLiteral("appImage")] = !appImagePath().isEmpty();
+    s[QStringLiteral("flatpak")] = isFlatpakInstall();
+#endif
     s[QStringLiteral("autoUpdate")] = m_core && m_core->settings() ? m_core->settings()->flag(QStringLiteral("autoUpdate")) : true;
     return s;
 }
@@ -276,6 +326,12 @@ void UpdateManager::setState(Phase phase, const QString& status, const QString& 
 
 void UpdateManager::checkForUpdates(bool userInitiated)
 {
+#if !defined(Q_OS_WIN)
+    if (isFlatpakInstall()) {
+        setState(Phase::Disabled, I18n::t(QStringLiteral("Обновления Flatpak устанавливаются через flatpak update.")));
+        return;
+    }
+#endif
     if (m_phase == Phase::Checking || m_downloading) return;
     if (m_phase == Phase::Ready && !userInitiated) return;
     if (!userInitiated && m_core && m_core->settings()
@@ -398,7 +454,9 @@ bool UpdateManager::selectAsset(const QJsonObject& release, QString* name, QStri
 #if defined(Q_OS_WIN)
         pick = lower.contains(QLatin1String("win64")) && lower.endsWith(QLatin1String("setup.exe"));
 #else
-        if (isSystemInstall())
+        if (!appImagePath().isEmpty())
+            pick = lower.contains(QLatin1String("linux")) && lower.endsWith(QLatin1String(".appimage"));
+        else if (isSystemInstall())
             pick = lower.contains(QLatin1String("linux")) && lower.endsWith(QLatin1String(".deb"));
         else
             pick = lower.contains(QLatin1String("linux")) && lower.endsWith(QLatin1String(".tar.gz"));
@@ -418,6 +476,7 @@ QString UpdateManager::platformAssetSuffix() const
 #if defined(Q_OS_WIN)
     return QStringLiteral("setup.exe");
 #else
+    if (!appImagePath().isEmpty()) return QStringLiteral(".AppImage");
     return isSystemInstall() ? QStringLiteral(".deb") : QStringLiteral(".tar.gz");
 #endif
 }
@@ -659,7 +718,13 @@ QVariantMap UpdateManager::installUpdate()
                                         QStringLiteral("/NORESTART"), QStringLiteral("/CLOSEAPPLICATIONS") });
     if (!started) error = I18n::t(QStringLiteral("Не удалось запустить установщик обновления."));
 #else
-    if (isSystemInstall() && m_assetName.toLower().endsWith(QLatin1String(".deb"))) {
+    if (!appImagePath().isEmpty() && m_assetName.toLower().endsWith(QLatin1String(".appimage"))) {
+        started = applyAppImageUpdate(m_downloadPath, &error);
+        if (started) {
+            QStringList args = runArgs;
+            QProcess::startDetached(appImagePath(), args);
+        }
+    } else if (isSystemInstall() && m_assetName.toLower().endsWith(QLatin1String(".deb"))) {
         const QString script = QStringLiteral("pkexec dpkg -i %1; nohup %2 >/dev/null 2>&1 &")
                                    .arg(shellQuote(m_downloadPath), shellQuote(exePath));
         started = QProcess::startDetached(QStringLiteral("/bin/sh"), { QStringLiteral("-c"), script });
