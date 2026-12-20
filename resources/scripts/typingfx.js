@@ -203,17 +203,51 @@
             || (el.classList && el.classList.contains('dtw-note-input')));
     }
 
+    function isTransparentColor(v) {
+        if (!v) return false;
+        if (v === 'transparent') return true;
+        var m = /^rgba?\(([^)]+)\)$/.exec(v);
+        if (!m) return false;
+        var parts = m[1].split(',');
+        return parts.length >= 4 && parseFloat(parts[3]) === 0;
+    }
+
+    function isMirrorTargetVisible(el) {
+        if (!el || !el.isConnected || !el.getClientRects || !el.getClientRects().length) return false;
+        if (el.getAttribute && el.getAttribute('aria-hidden') === 'true') return false;
+        var vw = window.innerWidth || document.documentElement.clientWidth || 0;
+        var vh = window.innerHeight || document.documentElement.clientHeight || 0;
+        var r = el.getBoundingClientRect();
+        if (r.width < 8 || r.height < 6) return false;
+        if (r.right <= 0 || r.bottom <= 0 || (vw > 0 && r.left >= vw) || (vh > 0 && r.top >= vh)) return false;
+        for (var p = el; p && p.nodeType === 1; p = p.parentElement) {
+            if (p.getAttribute && p.getAttribute('aria-hidden') === 'true') return false;
+            var pcs = getComputedStyle(p);
+            if (pcs.display === 'none' || pcs.visibility === 'hidden' || pcs.visibility === 'collapse') return false;
+            var op = parseFloat(pcs.opacity);
+            if (!isNaN(op) && op <= 0.01) return false;
+        }
+        var cs = getComputedStyle(el);
+        if (isTransparentColor(cs.color)) return false;
+        var fill = cs.webkitTextFillColor || cs.getPropertyValue('-webkit-text-fill-color');
+        if (isTransparentColor(fill)) return false;
+        return true;
+    }
+
     function isMirrorEligible(el) {
         if (!el || !el.tagName) return false;
         if (INTERNAL && !isInternalTypingTarget(el)) return false;
         var tag = el.tagName;
-        if (tag === 'TEXTAREA') return !el.readOnly && !el.disabled;
+        if (tag !== 'TEXTAREA' && tag !== 'INPUT') return false;
+        if (el.readOnly || el.disabled) return false;
         if (tag === 'INPUT') {
             var type = (el.type || 'text').toLowerCase();
             if (['text', 'search', 'email', 'url', 'tel'].indexOf(type) < 0) return false;
-            return !el.readOnly && !el.disabled;
         }
-        return false;
+        // Hidden/offscreen/clipboard textareas (used by rich composers such as
+        // Google AI Mode) must never get the overlay: their rect sits at the
+        // top-left of the page, making typed text appear outside the visible input.
+        return isMirrorTargetVisible(el);
     }
 
     function createCaret() {
@@ -289,9 +323,15 @@
         if (!document.contains(activeEl)) { deactivate(); return; }
         var el = activeEl;
         var r = el.getBoundingClientRect();
+        if (r.width < 8 || r.height < 6 || r.right <= 0 || r.bottom <= 0
+            || r.left >= (window.innerWidth || 0) || r.top >= (window.innerHeight || 0)) {
+            deactivate();
+            return;
+        }
         var key = r.left.toFixed(1) + ',' + r.top.toFixed(1) + ',' + r.width.toFixed(1) + ',' + r.height.toFixed(1)
                 + ',' + (el.scrollLeft || 0) + ',' + (el.scrollTop || 0);
         trackTick++;
+        if (trackTick % 15 === 0 && !isMirrorTargetVisible(el)) { deactivate(); return; }
         if (!pausedForSelection && (key !== trackKey || trackTick % 15 === 0)) {
             var scrollChanged = key !== trackKey;
             trackKey = key;

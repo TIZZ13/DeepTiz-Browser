@@ -7,7 +7,7 @@ All notable changes to DeepTiz Browser are documented here. Format follows [Keep
 ### Fixed
 - Windows automatic update failed with "The installer digital signature is invalid — installation cancelled" because release installers are unsigned while the updater required a valid Authenticode signature. The updater now distinguishes missing signatures from invalid ones: unsigned official installers are accepted after the release `SHA256SUMS` SHA-256 check succeeds, while tampered/invalid signatures are still rejected. Install 1.1.4 manually once if you are on 1.1.3 or older; subsequent updates work in-app.
 - Updated `docs/CODE_SIGNING.md` to document the unsigned-installer fallback.
-- Gemini/rich contenteditable prompt input: removed the floating duplicated ghost-glyph typing overlay on `contenteditable` editors (Gemini/Quill), which showed a trail of repeated letters floating above the prompt; typing effects remain inline for HTML inputs/textareas and key sounds still work everywhere.
+- Gemini/rich contenteditable prompt input: removed the floating duplicated ghost-glyph typing overlay on `contenteditable` editors (Gemini/Quill), which showed a trail of repeated letters floating above the prompt; also stopped attaching the typing mirror to hidden/off-screen/transparent clipboard textareas used by rich composers such as Google AI Mode, where their top-left rect made typed text appear in the top-left corner of the page. Typing effects remain inline for visible HTML inputs/textareas and key sounds still work everywhere.
 
 ## [1.1.3] — 2026-12-20
 

@@ -22,7 +22,7 @@
   <releases>
     <release version="1.1.4" date="2026-12-20">
       <description>
-        <p>Windows updater fix: unsigned official installers are accepted when their SHA-256 matches the release SHA256SUMS (invalid signatures are still rejected). One-time manual install of 1.1.4 is required for older builds; later updates work in-app. Also removes the floating duplicate ghost-glyph overlay on contenteditable editors such as Gemini.</p>
+        <p>Windows updater fix: unsigned official installers are accepted when their SHA-256 matches the release SHA256SUMS (invalid signatures are still rejected). One-time manual install of 1.1.4 is required for older builds; later updates work in-app. Also fixes AI composer/chat inputs: removes the floating duplicate ghost-glyph overlay on contenteditable editors and ignores hidden/off-screen clipboard textareas used by Google AI Mode and similar rich inputs.</p>
       </description>
     </release>
     <release version="1.1.3" date="2026-12-20">
