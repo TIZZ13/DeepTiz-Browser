@@ -7,8 +7,9 @@
 
     var host = (location.hostname || '').toLowerCase();
     var path = location.pathname || '';
-    // Captcha and "sorry" pages must never be farbled: a broken captcha locks users out.
-    if (/captcha|recaptcha/i.test(host) || /\/sorry(\/|$)/i.test(path)) return;
+    // Captcha and challenge frames must never be farbled: a broken captcha locks users out.
+    if (/(captcha|recaptcha|hcaptcha|turnstile|arkose|funcaptcha|geetest|challenge-platform|challenges\.cloudflare\.com|yandexcloud\.net)/i.test(host) ||
+        /(captcha|recaptcha|hcaptcha|turnstile|arkose|funcaptcha|geetest|challenge-platform|\/cdn-cgi\/challenge-platform|\/sorry(\/|$))/i.test(path)) return;
 
     var SEED = (CFG.seed >>> 0) || 1337;
 

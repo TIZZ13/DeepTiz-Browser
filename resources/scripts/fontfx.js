@@ -4,6 +4,13 @@
     if (window.__dtFontLoaded) return;
     window.__dtFontLoaded = true;
 
+    if (/https?:$/i.test(location.protocol)) {
+        var _h = (location.hostname || '').toLowerCase();
+        var _p = (location.pathname || '').toLowerCase();
+        if (/(captcha|recaptcha|hcaptcha|turnstile|arkose|funcaptcha|geetest|challenge-platform|challenges\.cloudflare\.com|yandexcloud\.net)/i.test(_h) ||
+            /(captcha|recaptcha|hcaptcha|turnstile|arkose|funcaptcha|geetest|challenge-platform|\/cdn-cgi\/challenge-platform|\/sorry(\/|$))/i.test(_p)) return;
+    }
+
     var cfg = /*__CONFIG__*/;
     var sheet = null;
     var styleEl = null;

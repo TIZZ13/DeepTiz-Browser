@@ -75,6 +75,7 @@ public:
     Q_INVOKABLE QVariantMap installUpdate();
 
 signals:
+    void settingsChanged(const QVariantMap& state);
     void extensionsChanged();
     void extensionInstalled(const QString& id, const QString& name);
     void extensionError(const QString& message);

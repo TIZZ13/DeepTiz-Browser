@@ -134,6 +134,11 @@ BrowserContext::BrowserContext(AppCore* core, bool privateMode, QObject* parent)
         if (req.thirdParty) {
             const QString oh = req.origin.host().toLower();
             const QString fh = req.firstPartyUrl.host().toLower();
+            // Любые капчи и challenge-фреймы (reCAPTCHA, Turnstile, hCaptcha,
+            // Arkose, GeeTest, SmartCaptcha, Cloudflare) должны получать свои
+            // cookies даже при включённой блокировке сторонних cookies.
+            if (dt::isCaptchaOrChallengeUrl(req.origin) || dt::isCaptchaOrChallengeUrl(req.firstPartyUrl))
+                return true;
             // Виджеты проверки и вход в Google/YouTube (accounts.google.com ↔
             // accounts.youtube.com) должны сохранять свои cookies, иначе Google
             // выдаёт CookieMismatch и не даёт войти в аккаунт.

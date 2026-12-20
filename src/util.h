@@ -26,6 +26,7 @@ QString formatBytes(qint64 bytes);
 QString nowIso();
 QString hostOf(const QUrl& url);
 bool isWebUrl(const QUrl& url);
+bool isCaptchaOrChallengeUrl(const QUrl& url);
 QString sanitizeFileName(const QString& name);
 QString uniquePath(const QString& dir, const QString& fileName);
 

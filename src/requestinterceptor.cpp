@@ -53,14 +53,7 @@ void RequestInterceptor::interceptRequest(QWebEngineUrlRequestInfo& info)
 
     // Verification frames/pages (reCAPTCHA, SmartCaptcha) must stay untouched by
     // privacy rules and redirects, otherwise the challenge can never complete.
-    auto isCaptchaPart = [](const QUrl& u) {
-        const QString h = u.host().toLower();
-        const QString p = u.path().toLower();
-        return h.contains(QLatin1String("captcha")) || h.contains(QLatin1String("recaptcha"))
-               || p.contains(QLatin1String("captcha")) || p.contains(QLatin1String("recaptcha"))
-               || p.contains(QLatin1String("sorry"));
-    };
-    if (isCaptchaPart(reqUrl) || isCaptchaPart(firstUrl)) return;
+    if (dt::isCaptchaOrChallengeUrl(reqUrl) || dt::isCaptchaOrChallengeUrl(firstUrl)) return;
 
     // 1. Ad / tracker blocking (top-level navigation is never blocked by ad rules)
     if (m_adblock && !m_core->isAdblockException(firstHost)

@@ -2,6 +2,12 @@
     'use strict';
     var proto = location.protocol;
     if (proto !== 'http:' && proto !== 'https:') return;
+    if (/https?:$/i.test(location.protocol)) {
+        var _h = (location.hostname || '').toLowerCase();
+        var _p = (location.pathname || '').toLowerCase();
+        if (/(captcha|recaptcha|hcaptcha|turnstile|arkose|funcaptcha|geetest|challenge-platform|challenges\.cloudflare\.com|yandexcloud\.net)/i.test(_h) ||
+            /(captcha|recaptcha|hcaptcha|turnstile|arkose|funcaptcha|geetest|challenge-platform|\/cdn-cgi\/challenge-platform|\/sorry(\/|$))/i.test(_p)) return;
+    }
     var CFG = /*__CONFIG__*/;
     var major = String(CFG.major || '140');
     var full = String(CFG.fullVersion || (major + '.0.0.0'));

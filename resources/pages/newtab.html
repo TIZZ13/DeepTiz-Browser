@@ -722,8 +722,8 @@
             form.dataset.typingStyle = s.typingStyle || 'rise';
         }
 
-        function refresh() {
-            if (!window.deep || document.hidden) return;
+        function refresh(force) {
+            if (!window.deep || (!force && document.hidden)) return;
             deep.getState().then(function (st) {
                 if (!st || !st.settings || !st.ui) return;
                 var key = JSON.stringify(st.settings) + '|' + JSON.stringify(st.ui);
@@ -764,6 +764,12 @@
                     if (document.activeElement !== input && !document.hidden) input.focus();
                 }, 60);
             }).catch(console.error);
+            if (deep.settingsChanged && deep.settingsChanged.connect) {
+                deep.settingsChanged.connect(function (st) {
+                    if (st && st.settings && st.ui) applyState(st);
+                    else refresh(true);
+                });
+            }
             setInterval(refresh, 5000);
         });
     })();

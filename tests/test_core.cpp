@@ -23,6 +23,11 @@ static void testUtil()
     const QUrl u = dt::stripTrackingParams(QUrl(QStringLiteral("https://example.com/a?utm_source=x&id=42&fbclid=abc&gclid=z")), &changed);
     CHECK(changed);
     CHECK(!u.toString().contains(QStringLiteral("utm_source")));
+    CHECK(!dt::isCaptchaOrChallengeUrl(QUrl(QStringLiteral("https://example.com/search?q=test"))));
+    CHECK(dt::isCaptchaOrChallengeUrl(QUrl(QStringLiteral("https://www.google.com/recaptcha/api.js"))));
+    CHECK(dt::isCaptchaOrChallengeUrl(QUrl(QStringLiteral("https://challenges.cloudflare.com/turnstile/v0/api.js"))));
+    CHECK(dt::isCaptchaOrChallengeUrl(QUrl(QStringLiteral("https://yandex.ru/showcaptcha"))));
+    CHECK(dt::isCaptchaOrChallengeUrl(QUrl(QStringLiteral("https://example.com/sorry/"))));
     CHECK(!u.toString().contains(QStringLiteral("fbclid")));
     CHECK(u.toString().contains(QStringLiteral("id=42")));
     CHECK(!dt::hasTrackingParams(u));

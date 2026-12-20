@@ -310,6 +310,18 @@ QString hostOf(const QUrl& url)
     return url.host().toLower();
 }
 
+bool isCaptchaOrChallengeUrl(const QUrl& url)
+{
+    if (!url.isValid()) return false;
+    const QString h = url.host().toLower();
+    const QString p = url.path().toLower();
+    static const QRegularExpression hostRe(QStringLiteral(
+        "captcha|recaptcha|hcaptcha|turnstile|arkose|funcaptcha|geetest|challenge-platform|challenges\\.cloudflare\\.com|yandexcloud\\.net"));
+    static const QRegularExpression pathRe(QStringLiteral(
+        "captcha|recaptcha|hcaptcha|turnstile|arkose|funcaptcha|geetest|challenge-platform|/cdn-cgi/challenge-platform|/sorry(/|$)"));
+    return hostRe.match(h).hasMatch() || pathRe.match(p).hasMatch();
+}
+
 bool isWebUrl(const QUrl& url)
 {
     const QString s = url.scheme().toLower();

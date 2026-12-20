@@ -420,9 +420,10 @@ void Settings::setValue(const QString& key, const QVariant& value)
         }
     }
 
-    // Автосохранение: любое изменение настройки сразу пишется на диск.
-    saveNow();
+    // Сначала уведомляем интерфейс, чтобы визуально всё менялось мгновенно,
+    // затем сразу сохраняем настройку на диск.
     emit changed(key, nv);
+    saveNow();
 }
 
 void Settings::applyPrivacyPreset(const QString& name)
@@ -464,11 +465,11 @@ void Settings::resetAll()
             || it.key() == QLatin1String("onboardingDone")) continue;
         m_values[it.key()] = it.value();
     }
-    saveNow();
-    emit bulkChanged();
     for (auto it = def.constBegin(); it != def.constEnd(); ++it) {
         if (old.value(it.key()) != m_values.value(it.key())) emit changed(it.key(), m_values.value(it.key()));
     }
+    emit bulkChanged();
+    saveNow();
 }
 
 void Settings::scheduleSave()

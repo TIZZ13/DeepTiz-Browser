@@ -72,6 +72,9 @@ PageBridge::PageBridge(AppCore* core, BrowserTab* tab, QWebEnginePage* page, QOb
     : QObject(parent), m_core(core), m_tab(tab), m_page(page), m_window(window)
 {
     if (m_core) {
+        connect(m_core->settings(), &Settings::changed, this, [this](const QString&, const QVariant&) {
+            if (allowed()) emit settingsChanged(state());
+        });
         connect(m_core->extensions(), &ExtensionManager::changed, this, &PageBridge::extensionsChanged);
         connect(m_core->extensions(), &ExtensionManager::installed, this, &PageBridge::extensionInstalled);
         connect(m_core->extensions(), &ExtensionManager::errorOccurred, this, &PageBridge::extensionError);
