@@ -36,7 +36,7 @@ If neither secret is configured, signing is skipped gracefully and the workflow 
 - The manager requests the latest release metadata from the GitHub Releases API and selects: Windows `*-win64-setup.exe`; Linux AppImage `*-linux-x64.AppImage` when running from `$APPIMAGE`; Linux `*-amd64.deb` when the browser is a system install under `/usr` or `/opt`; otherwise the portable `*-linux-x64.tar.gz`.
 - Flatpak installs (detected via `FLATPAK_ID` or `/.flatpak-info`) do not use the in-app updater; the UI reports that updates are delivered by `flatpak update`.
 - Downloads are checked against the release's `SHA256SUMS` asset (required; missing checksums reject the update).
-- On Windows the installer is also verified with Authenticode (`WinVerifyTrust`) before launch; an invalid or missing signature always rejects installation.
+- On Windows the installer is verified with Authenticode (`WinVerifyTrust`) before launch when it is signed. Official releases are currently unsigned, so an unsigned installer is accepted after the release `SHA256SUMS` SHA-256 check matches; an invalid or tampered signature always rejects installation.
 - When a verified update is ready the user is asked to install and restart. Linux portable updates replace the executable atomically; AppImage updates replace the `$APPIMAGE` file atomically; Linux system `.deb` installs use `pkexec dpkg -i`; Windows runs the setup in silent mode.
 
 Testing/override environment variables: `DEEPTIZ_UPDATE_URL` (release JSON URL; plain HTTP is accepted only for localhost/127.0.0.1/::1 tests), `DEEPTIZ_NO_UPDATE_PROMPT=1`, `DEEPTIZ_UPDATE_INITIAL_DELAY_MS`, `DEEPTIZ_UPDATE_INTERVAL_SECS`.

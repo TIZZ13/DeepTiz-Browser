@@ -66,8 +66,10 @@ QString shellQuote(const QString& s)
     return QLatin1Char('\'') + out + QLatin1Char('\'');
 }
 
+enum class AuthenticodeState { Valid, Unsigned, Invalid };
+
 #if defined(Q_OS_WIN)
-bool verifyAuthenticode(const QString& path)
+AuthenticodeState checkAuthenticode(const QString& path)
 {
     const QString nativePath = QDir::toNativeSeparators(path);
     const std::wstring wide = nativePath.toStdWString();
@@ -86,12 +88,24 @@ bool verifyAuthenticode(const QString& path)
     const LONG result = WinVerifyTrust(nullptr, &action, &data);
     data.dwStateAction = WTD_STATEACTION_CLOSE;
     WinVerifyTrust(nullptr, &action, &data);
-    return result == ERROR_SUCCESS;
+    if (result == ERROR_SUCCESS) return AuthenticodeState::Valid;
+    // Official release installers are currently unsigned; allow them after the
+    // SHA256SUMS check above. A present but tampered/invalid signature still fails.
+    // TRUST_E_NOSIGNATURE, TRUST_E_SUBJECT_FORM_UNKNOWN, TRUST_E_PROVIDER_UNKNOWN,
+    // ERROR_FILE_NOT_FOUND (no signer info) mean "no signature present".
+    const LONG r = result;
+    if (r == static_cast<LONG>(0x800B0100L)
+        || r == static_cast<LONG>(0x800B0003L)
+        || r == static_cast<LONG>(0x800B0001L)
+        || r == static_cast<LONG>(0x80070002L)) {
+        return AuthenticodeState::Unsigned;
+    }
+    return AuthenticodeState::Invalid;
 }
 #else
-bool verifyAuthenticode(const QString&)
+AuthenticodeState checkAuthenticode(const QString&)
 {
-    return true;
+    return AuthenticodeState::Valid;
 }
 #endif
 
@@ -673,7 +687,7 @@ void UpdateManager::finishDownload()
         return;
     }
 #if defined(Q_OS_WIN)
-    if (!verifyAuthenticode(m_downloadPath)) {
+    if (checkAuthenticode(m_downloadPath) == AuthenticodeState::Invalid) {
         QFile::remove(m_downloadPath);
         setState(Phase::Error, QString(),
                  I18n::t(QStringLiteral("Цифровая подпись установщика недействительна — установка отменена.")));

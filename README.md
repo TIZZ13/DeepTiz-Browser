@@ -59,10 +59,11 @@ DeepTiz Browser is an **AI-assisted, non-coder-maintained** open-source project:
 - AI-generated code is not guaranteed to be bug-free or secure. Reviews, independent audits, bug reports, and pull requests from experienced developers are very welcome.
 - Full statement: [AI_DISCLOSURE.md](AI_DISCLOSURE.md).
 
-## What's new in 1.1.3
+## What's new in 1.1.4
 
 - **Linux AppImage launch fixes.** The bundled runtime now starts without FUSE/libfuse2/fusermount by using its extract-and-run path automatically (no `--appimage-extract-and-run` needed). The AppImage bundles Qt Wayland platform plugins (`libqwayland-egl`/`libqwayland-generic`/`libqwayland`), shell/decoration plugins and the Wayland EGL client-buffer integration plugins (`wayland-graphics-integration-client`) so Wayland-only desktops work with accelerated rendering, and it is built on Ubuntu 22.04 for a lower glibc requirement (works on Debian 12, Ubuntu 22.04+ and Fedora 36+).
-- **Flatpak bundle improvement.** The `.flatpak` embeds the Flathub runtime repository URL so `flatpak install --user ./DeepTiz-Browser-1.1.3-linux-x64.flatpak` can resolve the required KDE/Qt WebEngine runtimes.
+- **Flatpak bundle improvement.** The `.flatpak` embeds the Flathub runtime repository URL so `flatpak install --user ./DeepTiz-Browser-1.1.4-linux-x64.flatpak` can resolve the required KDE/Qt WebEngine runtimes.
+- **Windows auto-update fixed:** official installers are currently unsigned; the updater now accepts an unsigned installer after the release `SHA256SUMS` hash matches (tampered or invalid signatures are still rejected). Users on 1.1.3 or older need to install 1.1.4 manually once; later updates work from the app.
 - **Faster tab/page loading on Windows:** the built-in local proxy now resolves DNS asynchronously with a cache and sets TCP_NODELAY on relay sockets, so opening tabs no longer blocks the UI thread on synchronous DNS lookups.
 - **YouTube/Google sign-in fixed:** automatic Firefox cookie import on first launch was removed (manual only), Google/YouTube auth cookies are allowed across their auth hops, stale auth cookies are cleared reliably on `CookieMismatch` without a retry loop, and `userAgentData` now matches the real platform and Chrome version on Windows and Linux.
 - **Clearer Linux install instructions** below (download directory, Flatpak vs `.deb`, AppImage permissions).
@@ -145,8 +146,8 @@ DeepTiz Browser is an **AI-assisted, non-coder-maintained** open-source project:
 
 ### Windows 10/11
 Download from [Releases](https://github.com/TIZZ13/DeepTiz-Browser/releases):
-- **`DeepTiz-Browser-1.1.3-win64-setup.exe`** — installer with Start Menu and Desktop shortcuts, uninstaller, and bundled Qt WebEngine runtime.
-- **`DeepTiz-Browser-1.1.3-win64.zip`** — portable build.
+- **`DeepTiz-Browser-1.1.4-win64-setup.exe`** — installer with Start Menu and Desktop shortcuts, uninstaller, and bundled Qt WebEngine runtime.
+- **`DeepTiz-Browser-1.1.4-win64.zip`** — portable build.
 
 System requirements: Windows 10/11 x64, GPU with WebGL, **2 GB RAM**. Memory usage is kept low automatically: background tabs are frozen and unloaded based on available RAM, renderer processes are capped on low-memory systems, and interface translations are loaded only for the active language.
 
@@ -155,22 +156,22 @@ Before running the commands below, open a terminal in the folder where you downl
 
 - **Flatpak (recommended for any distribution: Fedora, Arch, Debian, Ubuntu, openSUSE, Bazzite, SteamOS with Flatpak).**
   ```bash
-  flatpak install --user ./DeepTiz-Browser-1.1.3-linux-x64.flatpak
+  flatpak install --user ./DeepTiz-Browser-1.1.4-linux-x64.flatpak
   flatpak run io.github.tizz13.DeepTizBrowser
   ```
   The bundle embeds the Flathub runtime repo; if Flatpak asks to install the runtime, confirm it (or run `flatpak install --user flathub org.kde.Platform//6.8 io.qt.qtwebengine.BaseApp//6.8` first). Flatpak updates are delivered through `flatpak update` (the in-app updater shows a note instead of replacing Flatpak files). The error “No such file or directory” means the `.flatpak` file is not in the current folder — `cd` to your Downloads folder first.
 - **AppImage (single file, works without FUSE/libfuse2; any x64 distribution with glibc 2.35+).**
   ```bash
-  chmod +x DeepTiz-Browser-1.1.3-linux-x64.AppImage
-  ./DeepTiz-Browser-1.1.3-linux-x64.AppImage
+  chmod +x DeepTiz-Browser-1.1.4-linux-x64.AppImage
+  ./DeepTiz-Browser-1.1.4-linux-x64.AppImage
   ```
   The AppImage includes a custom runtime that extracts and starts without FUSE; if your file manager opens it in a text editor instead of running, use the terminal commands above.
 - **Debian/Ubuntu `.deb` (only for distributions that have `apt`).**
   ```bash
-  sudo apt install ./DeepTiz-Browser-1.1.3-linux-amd64.deb
+  sudo apt install ./DeepTiz-Browser-1.1.4-linux-amd64.deb
   ```
   Installs `/usr/bin/deeptiz-browser`, desktop entry (application menu shortcut), hicolor icons, AppStream metadata, and docs. Dependencies include Qt 6 Widgets/WebEngine/WebChannel/Qml/Svg/Network/Concurrent/Sql. On Fedora/Arch/openSUSE use Flatpak or AppImage instead — `apt` does not exist there.
-- **`DeepTiz-Browser-1.1.3-linux-x64.tar.gz`** — portable archive with `usr/` layout (requires system Qt 6 WebEngine installed).
+- **`DeepTiz-Browser-1.1.4-linux-x64.tar.gz`** — portable archive with `usr/` layout (requires system Qt 6 WebEngine installed).
 
 A desktop shortcut is created in the application menu; you can also copy `assets/deeptiz-browser.desktop` to `~/.local/share/applications/` for a per-user install.
 
@@ -194,18 +195,18 @@ ctest --test-dir build --output-on-failure
 Package:
 ```bash
 BUILD_DIR=build DIST_DIR=dist ./packaging/linux/package.sh
-# dist/DeepTiz-Browser-1.1.3-linux-x64.tar.gz
-# dist/DeepTiz-Browser-1.1.3-linux-amd64.deb
+# dist/DeepTiz-Browser-1.1.4-linux-x64.tar.gz
+# dist/DeepTiz-Browser-1.1.4-linux-amd64.deb
 
 # AppImage (downloads linuxdeploy/appimagetool into build/appimage-tools on first run)
 BUILD_DIR=build DIST_DIR=dist ./packaging/linux/appimage.sh
-# dist/DeepTiz-Browser-1.1.3-linux-x64.AppImage
+# dist/DeepTiz-Browser-1.1.4-linux-x64.AppImage
 
 # Flatpak bundle (requires flatpak-builder and org.kde.Platform/org.kde.Sdk/io.qt.qtwebengine.BaseApp 6.8)
 flatpak-builder --user --force-clean --disable-rofiles-fuse --default-branch=stable \
   --repo=flatpak-repo build-flatpak packaging/flatpak/io.github.tizz13.DeepTizBrowser.yml
 flatpak build-bundle --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo \
-  flatpak-repo dist/DeepTiz-Browser-1.1.3-linux-x64.flatpak \
+  flatpak-repo dist/DeepTiz-Browser-1.1.4-linux-x64.flatpak \
   io.github.tizz13.DeepTizBrowser stable
 ```
 
@@ -217,7 +218,7 @@ cmake --build build --config Release
 ctest --test-dir build -C Release --output-on-failure
 pwsh packaging/windows/package.ps1 -BuildDir build -Configuration Release
 ```
-The script runs `windeployqt` and creates `dist/DeepTiz-Browser-1.1.3-win64.zip`. The Inno Setup script `packaging/windows/deeptiz.iss` builds the `.exe` installer (Start Menu + Desktop shortcut).
+The script runs `windeployqt` and creates `dist/DeepTiz-Browser-1.1.4-win64.zip`. The Inno Setup script `packaging/windows/deeptiz.iss` builds the `.exe` installer (Start Menu + Desktop shortcut).
 
 ### Continuous Integration & Releases
 - `.github/workflows/ci.yml`: builds and tests Linux and Windows on every push/PR, uploads packages.

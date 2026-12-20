@@ -7,7 +7,7 @@ $ErrorActionPreference = "Stop"
 $Root = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
 if (-not $Version) {
     $cm = Get-Content (Join-Path $Root "CMakeLists.txt") -Raw
-    if ($cm -match 'project\(DeepTizBrowser VERSION ([0-9.]+)') { $Version = $Matches[1] } else { $Version = "1.1.3" }
+    if ($cm -match 'project\(DeepTizBrowser VERSION ([0-9.]+)') { $Version = $Matches[1] } else { $Version = "1.1.4" }
 }
 $BuildPath = Join-Path $Root $BuildDir
 $Dist = Join-Path $Root "dist"
