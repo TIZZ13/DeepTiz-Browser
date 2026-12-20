@@ -9,6 +9,7 @@
 #include <QWebEngineUrlScheme>
 #if defined(Q_OS_WIN)
 #  include <qt_windows.h>
+#  include <shobjidl.h>
 #endif
 
 int main(int argc, char** argv)

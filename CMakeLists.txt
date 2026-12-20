@@ -128,7 +128,7 @@ if(WIN32)
     if(TARGET Qt6::EntryPoint)
         target_link_libraries(deeptiz-browser PRIVATE Qt6::EntryPoint)
     endif()
-    target_link_libraries(deeptiz-browser PRIVATE dwmapi user32)
+    target_link_libraries(deeptiz-browser PRIVATE dwmapi user32 shell32)
 endif()
 
 if(NOT WIN32)
