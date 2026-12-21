@@ -45,6 +45,14 @@
         }
     }
 
+    function own(obj, name, value, enumerable) {
+        try {
+            Object.defineProperty(obj, name, {
+                value: value, writable: true, configurable: true, enumerable: !!enumerable
+            });
+        } catch (e) {}
+    }
+
     function getter(obj, name, fn) {
         try {
             markNative(fn, 'get ' + name);
@@ -73,55 +81,6 @@
             });
         } catch (e) {}
     }
-
-    /* ---------- PDF viewer plugins (Chrome ships a built-in PDF plugin) ---------- */
-    try {
-        var pluginNames = ['PDF Viewer', 'Chrome PDF Viewer', 'Chromium PDF Viewer', 'Microsoft Edge PDF Viewer', 'WebKit built-in PDF'];
-        var pluginList = [];
-        for (var i = 0; i < pluginNames.length; i++) {
-            var mime = (typeof MimeType !== 'undefined' && MimeType.prototype)
-                           ? Object.create(MimeType.prototype) : {};
-            mime.type = 'application/pdf';
-            mime.suffixes = 'pdf';
-            mime.description = 'Portable Document Format';
-            var plugin = (typeof Plugin !== 'undefined' && Plugin.prototype)
-                             ? Object.create(Plugin.prototype) : {};
-            plugin.name = pluginNames[i];
-            plugin.filename = 'internal-pdf-viewer';
-            plugin.description = 'Portable Document Format';
-            plugin.length = 1;
-            plugin[0] = mime;
-            nativeMethod(plugin, 'item', function (idx) { return idx === 0 ? this[0] : null; });
-            nativeMethod(plugin, 'namedItem', function (n) { return n === 'application/pdf' ? this[0] : null; });
-            mime.enabledPlugin = plugin;
-            pluginList.push(plugin);
-        }
-
-        var plugins = (typeof PluginArray !== 'undefined' && PluginArray.prototype)
-                          ? Object.create(PluginArray.prototype) : {};
-        plugins.length = pluginList.length;
-        for (var i2 = 0; i2 < pluginList.length; i2++) {
-            plugins[i2] = pluginList[i2];
-            plugins[pluginList[i2].name] = pluginList[i2];
-        }
-        nativeMethod(plugins, 'item', function (idx) { return this[idx] || null; });
-        nativeMethod(plugins, 'namedItem', function (n) { return this[n] || null; });
-        nativeMethod(plugins, 'refresh', function () {});
-        makeIterable(plugins, pluginList.length);
-
-        var mimes = (typeof MimeTypeArray !== 'undefined' && MimeTypeArray.prototype)
-                        ? Object.create(MimeTypeArray.prototype) : {};
-        mimes.length = 1;
-        mimes[0] = pluginList[0][0];
-        mimes['application/pdf'] = pluginList[0][0];
-        nativeMethod(mimes, 'item', function (idx) { return this[idx] || null; });
-        nativeMethod(mimes, 'namedItem', function (n) { return this[n] || null; });
-        makeIterable(mimes, 1);
-
-        getter(Navigator.prototype, 'plugins', function () { return plugins; });
-        getter(Navigator.prototype, 'mimeTypes', function () { return mimes; });
-        getter(Navigator.prototype, 'pdfViewerEnabled', function () { return true; });
-    } catch (e) {}
 
     /* ---------- window.chrome runtime object ---------- */
     try {

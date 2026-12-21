@@ -2,6 +2,15 @@
 
 All notable changes to DeepTiz Browser are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.2.1] — 2026-12-21
+
+### Added
+- Vertical tabs panel opacity setting (`verticalTabsOpacity`, 0–100%, default 100%) with a live “Прозрачность панели вкладок” slider in Settings → Appearance → Tabs and panels. The sidebar background opacity is independent of the global panel opacity and looks the same on Windows and Linux.
+
+### Fixed
+- Google/YouTube sign-in (“This browser or app may not be secure”): high-entropy client-hint headers (`Sec-CH-UA-Platform-Version`, `Sec-CH-UA-Arch`, `Sec-CH-UA-Bitness`, `Sec-CH-UA-Model`, `Sec-CH-UA-WoW64`, `Sec-CH-UA-Form-Factors`, `Sec-CH-UA-Full-Version-List`) now exactly match the JavaScript `navigator.userAgentData` values; Linux platform-version no longer includes the kernel suffix; fingerprint farbling is skipped on Google account/auth hosts; anti-fingerprinting overrides are wrapped in Proxies so patched native methods still report `[native code]`; removed the broken fake PDF-plugin override that triggered Google's rejection.
+- Internal “Страница недоступна” error page on many sites: DoH changed from secure-only to automatic fallback mode (system DNS works if the DoH provider is unavailable/blocked), the local proxy now retries every resolved IPv4/IPv6 address for a host before failing, V8 `--max-old-space-size` heap caps that crashed heavy renderers on low-RAM machines were removed, server HTTP 4xx/5xx pages (Cloudflare challenges, 404, etc.) and aborted navigations are no longer replaced by the internal error page when load-failure signals arrive late.
+
 ## [1.2.0] — 2026-12-20 — Hot Fix
 
 ### Added
@@ -119,6 +128,7 @@ First public release for Linux and Windows 10/11.
 - Extensions, cross-device sync, reader mode, and a password manager are planned for future releases.
 - Some locale translations beyond major terms may benefit from native-speaker review.
 
+[1.2.1]: https://github.com/TIZZ13/DeepTiz-Browser/releases/tag/v1.2.1
 [1.2.0]: https://github.com/TIZZ13/DeepTiz-Browser/releases/tag/v1.2.0
 [1.1.6]: https://github.com/TIZZ13/DeepTiz-Browser/releases/tag/v1.1.6
 [1.1.5]: https://github.com/TIZZ13/DeepTiz-Browser/releases/tag/v1.1.5

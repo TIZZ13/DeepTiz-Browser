@@ -4,6 +4,7 @@
 #include "settings.h"
 #include "util.h"
 
+#include <QSet>
 #include <QUrl>
 
 #include <cstdio>
@@ -26,12 +27,14 @@ void RequestInterceptor::refreshSettings()
     m_trimReferrer = s->flag(QStringLiteral("trimReferrer"));
 }
 
-void RequestInterceptor::setChromeInfo(const QByteArray& major, const QByteArray& fullVersion, const QByteArray& platform)
+void RequestInterceptor::setChromeInfo(const QByteArray& major, const QByteArray& fullVersion,
+                                       const QByteArray& platform, const QByteArray& platformVersion)
 {
     if (major.isEmpty()) return;
     m_chromeMajor = major;
     m_chromeFull = fullVersion.isEmpty() ? major + ".0.0.0" : fullVersion;
     if (!platform.isEmpty()) m_platform = platform;
+    if (!platformVersion.isEmpty()) m_platformVersion = platformVersion;
     m_secChUa = "\"Not=A?Brand\";v=\"24\", \"Google Chrome\";v=\"" + m_chromeMajor
                 + "\", \"Chromium\";v=\"" + m_chromeMajor + "\"";
     m_fullVersionList = "\"Not=A?Brand\";v=\"24.0.0.0\", \"Google Chrome\";v=\"" + m_chromeFull
@@ -115,16 +118,38 @@ void RequestInterceptor::interceptRequest(QWebEngineUrlRequestInfo& info)
         info.setHttpHeader(QByteArrayLiteral("Sec-GPC"), QByteArrayLiteral("1"));
     }
     // Client hints must match the Chrome User-Agent and the JS userAgentData.
+    // A mismatch (especially platform-version or a missing Google Chrome brand)
+    // makes Google sign-in reject the browser as "not secure".
     if (!m_secChUa.isEmpty()) {
         const QHash<QByteArray, QByteArray> hdr = info.httpHeaders();
+        QSet<QByteArray> headerNames;
+        for (auto it = hdr.constBegin(); it != hdr.constEnd(); ++it)
+            headerNames.insert(it.key().toLower());
+        auto hasHdr = [&headerNames](const char* name) {
+            return headerNames.contains(QByteArray(name).toLower());
+        };
         info.setHttpHeader(QByteArrayLiteral("sec-ch-ua"), m_secChUa);
         if (!m_platform.isEmpty())
             info.setHttpHeader(QByteArrayLiteral("sec-ch-ua-platform"), "\"" + m_platform + "\"");
-        if (hdr.contains(QByteArrayLiteral("sec-ch-ua-brand")))
+        if (hasHdr("sec-ch-ua-mobile"))
+            info.setHttpHeader(QByteArrayLiteral("sec-ch-ua-mobile"), QByteArrayLiteral("?0"));
+        if (!m_platformVersion.isEmpty() && hasHdr("sec-ch-ua-platform-version"))
+            info.setHttpHeader(QByteArrayLiteral("sec-ch-ua-platform-version"), "\"" + m_platformVersion + "\"");
+        if (hasHdr("sec-ch-ua-arch"))
+            info.setHttpHeader(QByteArrayLiteral("sec-ch-ua-arch"), QByteArrayLiteral("\"x86\""));
+        if (hasHdr("sec-ch-ua-bitness"))
+            info.setHttpHeader(QByteArrayLiteral("sec-ch-ua-bitness"), QByteArrayLiteral("\"64\""));
+        if (hasHdr("sec-ch-ua-model"))
+            info.setHttpHeader(QByteArrayLiteral("sec-ch-ua-model"), QByteArrayLiteral("\"\""));
+        if (hasHdr("sec-ch-ua-wow64"))
+            info.setHttpHeader(QByteArrayLiteral("sec-ch-ua-wow64"), QByteArrayLiteral("?0"));
+        if (hasHdr("sec-ch-ua-form-factors"))
+            info.setHttpHeader(QByteArrayLiteral("sec-ch-ua-form-factors"), QByteArrayLiteral("\"Desktop\""));
+        if (hasHdr("sec-ch-ua-brand"))
             info.setHttpHeader(QByteArrayLiteral("sec-ch-ua-brand"), QByteArrayLiteral("Google Chrome"));
-        if (hdr.contains(QByteArrayLiteral("sec-ch-ua-full-version")))
+        if (hasHdr("sec-ch-ua-full-version"))
             info.setHttpHeader(QByteArrayLiteral("sec-ch-ua-full-version"), "\"" + m_chromeFull + "\"");
-        if (hdr.contains(QByteArrayLiteral("sec-ch-ua-full-version-list")))
+        if (hasHdr("sec-ch-ua-full-version-list"))
             info.setHttpHeader(QByteArrayLiteral("sec-ch-ua-full-version-list"), m_fullVersionList);
     }
     if (m_trimReferrer && firstUrl.isValid() && !firstUrl.host().isEmpty()

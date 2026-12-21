@@ -213,9 +213,14 @@ void PanelWidget::paintEvent(QPaintEvent* event)
     const QRectF r = QRectF(rect());
     const QPainterPath path = roundedPath(r, m_tl, m_tr, m_br, m_bl);
 
-    const QColor base = m_alt ? c.surfaceAlt : c.surface;
+    QColor base = m_alt ? c.surfaceAlt : c.surface;
+    if (m_opacity < 0.999) base.setAlpha(qBound(0, int(base.alpha() * m_opacity), 255));
     p.fillPath(path, base);
-    if (m_tint.isValid()) p.fillPath(path, m_tint);
+    if (m_tint.isValid()) {
+        QColor tint = m_tint;
+        if (m_opacity < 0.999) tint.setAlpha(qBound(0, int(tint.alpha() * m_opacity), 255));
+        p.fillPath(path, tint);
+    }
 
     if (m_top || m_bottom || m_left || m_right) {
         p.setPen(QPen(c.border, 1.0));

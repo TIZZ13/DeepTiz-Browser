@@ -67,6 +67,7 @@ public:
     void setBorderEdges(bool top, bool bottom, bool left, bool right);
     void setUseSurfaceAlt(bool alt) { m_alt = alt; update(); }
     void setOverlayTint(const QColor& c) { m_tint = c; update(); }
+    void setOpacity(qreal o) { m_opacity = qBound(0.0, o, 1.0); update(); }
     Theme* theme() const { return m_theme; }
 
 protected:
@@ -77,6 +78,7 @@ private:
     qreal m_tl = 0, m_tr = 0, m_br = 0, m_bl = 0;
     bool m_top = false, m_bottom = false, m_left = false, m_right = false;
     bool m_alt = false;
+    qreal m_opacity = 1.0;
     QColor m_tint;
 };
 

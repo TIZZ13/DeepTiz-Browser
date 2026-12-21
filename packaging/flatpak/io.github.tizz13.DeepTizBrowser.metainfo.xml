@@ -23,6 +23,11 @@
     <category>WebBrowser</category>
   </categories>
   <releases>
+    <release version="1.2.1" date="2026-12-21">
+      <description>
+        <p>Fixes Google/YouTube sign-in ("This browser or app may not be secure") by aligning all client-hint headers with navigator.userAgentData and skipping intrusive fingerprint farbling on Google account/auth pages, adds a vertical tabs panel opacity setting (0–100%), and fixes internal error pages on many sites (DoH automatic fallback, local proxy multi-address retry, removed V8 heap caps that crashed heavy pages, and late HTTP status handling so real server 4xx/5xx pages are kept).</p>
+      </description>
+    </release>
     <release version="1.2.0" date="2026-12-20">
       <description>
         <p>Hot Fix 1.2.0: fixes Windows Google/YouTube sign-in (modern Chrome 140 UA/client hints plus Windows ANGLE/D3D11 WebGL renderer instead of Linux Mesa), eliminates the flash of default settings on internal pages via synchronous boot state, and speeds up launch/tabs/pages with a direct Chromium network path when no proxy extension exists, worker-thread local proxy for VPN extensions, deferred extension backgrounds, removal of the startup cookie wait, 1 s splash, lazy font registration, cached internal assets, lazy livewall loading and faster LZMA2/fast Windows installer compression.</p>

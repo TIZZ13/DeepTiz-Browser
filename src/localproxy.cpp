@@ -95,7 +95,7 @@ public:
             if (m_curEp.host.size() && !m_relay && !m_retrying) {
                 if (m_proxy) m_proxy->reportEndpointFailure(m_curEp.host, m_curEp.port);
             }
-            retryCurrent();
+            if (!tryNextAddress()) retryCurrent();
         });
         connect(m_client, &QTcpSocket::readyRead, this, [this]() { onClientData(); });
         connect(m_client, &QTcpSocket::disconnected, this, [this]() { cleanup(); });
@@ -134,6 +134,27 @@ private:
         }
         m_finished = true;
         if (m_timer) m_timer->stop();
+    }
+
+    bool tryNextAddress()
+    {
+        if (m_finished || m_relay || m_retrying) return false;
+        if (m_connectAddrIndex + 1 >= m_connectAddresses.size()) return false;
+        ++m_connectAddrIndex;
+        if (m_timer) m_timer->stop();
+        if (m_up) {
+            m_up->disconnect(this);
+            m_up->abort();
+            m_up->deleteLater();
+            m_up = nullptr;
+        }
+        m_waitingUpstreamConnect = false;
+        m_upBuf.clear();
+        const quint64 attempt = ++m_attempt;
+        proxyLog(QStringLiteral("trying next address %1 for %2")
+                     .arg(m_connectAddresses.at(m_connectAddrIndex), m_targetHost));
+        connectToAddress(attempt, m_connectAddresses.at(m_connectAddrIndex));
+        return true;
     }
 
     void retryCurrent()
@@ -191,10 +212,14 @@ private:
         m_connectHost = connectHost;
         m_connectPort = connectPort;
         m_connectTls = tls;
+        m_connectAddresses.clear();
+        m_connectAddrIndex = -1;
         if (m_timer) m_timer->start(tls ? 4000 : 12000);
 
         QHostAddress literal;
         if (literal.setAddress(connectHost)) {
+            m_connectAddresses.append(connectHost);
+            m_connectAddrIndex = 0;
             connectToAddress(attempt, connectHost);
             return;
         }
@@ -202,7 +227,9 @@ private:
         const qint64 now = QDateTime::currentMSecsSinceEpoch();
         const auto cached = g_dnsCache.constFind(key);
         if (cached != g_dnsCache.constEnd() && cached->expiryMs > now && !cached->addresses.isEmpty()) {
-            connectToAddress(attempt, cached->addresses.first());
+            m_connectAddresses = cached->addresses;
+            m_connectAddrIndex = 0;
+            connectToAddress(attempt, m_connectAddresses.first());
             return;
         }
         proxyLog(QStringLiteral("resolving %1").arg(connectHost));
@@ -236,7 +263,9 @@ private:
             entry.addresses = addrs;
             entry.expiryMs = QDateTime::currentMSecsSinceEpoch() + 5 * 60 * 1000;
             g_dnsCache.insert(key, entry);
-            connectToAddress(attempt, addrs.first());
+            m_connectAddresses = addrs;
+            m_connectAddrIndex = 0;
+            connectToAddress(attempt, m_connectAddresses.first());
         });
     }
 
@@ -261,8 +290,10 @@ private:
                     cleanup();
                 } else {
                     proxyLog(QStringLiteral("upstream TLS error for %1").arg(m_targetHost));
-                    if (m_proxy && !m_curDirect) m_proxy->reportEndpointFailure(m_curEp.host, m_curEp.port);
-                    retryCurrent();
+                    if (!tryNextAddress()) {
+                        if (m_proxy && !m_curDirect) m_proxy->reportEndpointFailure(m_curEp.host, m_curEp.port);
+                        retryCurrent();
+                    }
                 }
             });
             proxyLog(QStringLiteral("connecting %1 %2:%3 -> HTTPS %4:%5 (%6)")
@@ -285,8 +316,10 @@ private:
                     cleanup();
                 } else {
                     proxyLog(QStringLiteral("upstream error for %1").arg(m_targetHost));
-                    if (m_proxy && !m_curDirect) m_proxy->reportEndpointFailure(m_curEp.host, m_curEp.port);
-                    retryCurrent();
+                    if (!tryNextAddress()) {
+                        if (m_proxy && !m_curDirect) m_proxy->reportEndpointFailure(m_curEp.host, m_curEp.port);
+                        retryCurrent();
+                    }
                 }
             });
             proxyLog(QStringLiteral("connecting %1 %2:%3 -> %4:%5 (%6)")
@@ -554,6 +587,8 @@ private:
     QString m_connectHost;
     int m_connectPort = 0;
     bool m_connectTls = false;
+    QStringList m_connectAddresses;
+    int m_connectAddrIndex = -1;
 
     QString m_method;
     QByteArray m_version;

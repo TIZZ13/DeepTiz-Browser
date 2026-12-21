@@ -115,6 +115,7 @@ QVariantMap Settings::defaults()
     m[QStringLiteral("compactMode")] = false;
     m[QStringLiteral("verticalTabs")] = false;
     m[QStringLiteral("verticalTabsWidth")] = 244;
+    m[QStringLiteral("verticalTabsOpacity")] = 100;
     m[QStringLiteral("showBookmarksBar")] = true;
     m[QStringLiteral("showHomeButton")] = true;
     m[QStringLiteral("showFullUrl")] = false;
@@ -261,7 +262,7 @@ QStringList Settings::buildChromiumFlags(const QVariantMap& v)
         else url = QStringLiteral("https://dns.quad9.net/dns-query");
         if (!url.isEmpty()) {
             flags << QStringLiteral("--enable-features=DnsOverHttps,UseDnsHttpsSvcb")
-                  << QStringLiteral("--dns-over-https-mode=secure")
+                  << QStringLiteral("--dns-over-https-mode=automatic")
                   << QStringLiteral("--dns-over-https-templates=%1").arg(url);
         }
     }
@@ -274,15 +275,15 @@ QStringList Settings::buildChromiumFlags(const QVariantMap& v)
     // Мягкие лимиты памяти для слабых машин (2–8 ГБ ОЗУ). На системах с
     // большим объёмом памяти оставляем штатные лимиты Chromium/V8.
     const int tier = dt::memoryTier(dt::totalMemoryMb());
+    // Do not cap V8's old-space size: modern heavy pages legitimately need more
+    // than a few hundred MB and would crash the renderer (showing our error
+    // page) on low-memory machines. Tab discarding handles memory pressure.
     if (tier >= 3) {
-        flags << QStringLiteral("--renderer-process-limit=3")
-              << QStringLiteral("--js-flags=--max-old-space-size=256");
+        flags << QStringLiteral("--renderer-process-limit=3");
     } else if (tier == 2) {
-        flags << QStringLiteral("--renderer-process-limit=4")
-              << QStringLiteral("--js-flags=--max-old-space-size=384");
+        flags << QStringLiteral("--renderer-process-limit=4");
     } else if (tier == 1) {
-        flags << QStringLiteral("--renderer-process-limit=8")
-              << QStringLiteral("--js-flags=--max-old-space-size=768");
+        flags << QStringLiteral("--renderer-process-limit=8");
     }
     return flags;
 }
@@ -323,6 +324,7 @@ QVariant Settings::coerce(const QString& key, const QVariant& value) const
         if (key == QLatin1String("newTabWallpaperDim")) n = qBound(0, n, 85);
         if (key == QLatin1String("newTabWallpaperBlur")) n = qBound(0, n, 24);
         if (key == QLatin1String("verticalTabsWidth")) n = qBound(44, n, 460);
+        if (key == QLatin1String("verticalTabsOpacity")) n = qBound(0, n, 100);
         if (key == QLatin1String("typingSoundVolume")) n = qBound(0, n, 100);
         if (key == QLatin1String("blockedTotal")) n = qMax(0, n);
         return n;

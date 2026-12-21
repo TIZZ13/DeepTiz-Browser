@@ -513,6 +513,12 @@ void BrowserTab::ensureView(bool loadPending)
             m_lastErrorCode = info.errorCode();
             m_lastHttpStatusError = (info.errorDomain() == QWebEngineLoadingInfo::HttpStatusCodeDomain
                                      || info.errorDomain() == QWebEngineLoadingInfo::HttpErrorDomain);
+            if (m_pendingFailure) QTimer::singleShot(0, this, &BrowserTab::finishFailedLoad);
+        } else if (info.status() == QWebEngineLoadingInfo::LoadStoppedStatus) {
+            m_lastErrorDomain = int(info.errorDomain());
+            m_lastErrorCode = info.errorCode();
+            m_lastHttpStatusError = false;
+            if (m_pendingFailure) QTimer::singleShot(0, this, &BrowserTab::finishFailedLoad);
         }
         if (!qEnvironmentVariableIsSet("DEEPTIZ_DEBUG")) return;
         std::fprintf(stderr, "[DeepTiz] loading url=%s status=%d error=\"%s\" domain=%d code=%d\n",
@@ -717,7 +723,11 @@ void BrowserTab::onLoadFinished(bool ok)
     // оттуда известно, был ли это HTTP-ответ сервера (4xx/5xx) или сетевая ошибка.
     m_pendingFailedUrl = failed;
     m_pendingFailure = true;
-    QTimer::singleShot(0, this, &BrowserTab::finishFailedLoad);
+    // loadingChanged(LoadFailedStatus) can be delivered a bit later than
+    // loadFinished(false) on some platforms/Qt builds; wait a short while so
+    // HTTP 4xx/5xx pages (Cloudflare challenges, 404, etc.) are never replaced
+    // by our internal error page just because the signal arrived late.
+    QTimer::singleShot(180, this, &BrowserTab::finishFailedLoad);
 }
 
 void BrowserTab::finishFailedLoad()
@@ -727,6 +737,15 @@ void BrowserTab::finishFailedLoad()
     const QUrl failed = m_pendingFailedUrl;
     m_pendingFailedUrl = QUrl();
     m_requestedUrl.clear();
+
+    if (m_lastErrorCode == -3 /* net::ERR_ABORTED */) {
+        // Navigation was superseded or cancelled (redirect, new load, download).
+        // Never turn that into an internal error page.
+        m_failedUrl = QUrl();
+        m_loading = false;
+        applySiteOverrides();
+        return;
+    }
 
     if (m_lastHttpStatusError) {
         // HTTP 4xx/5xx — это настоящая страница сервера (капча, 404 и т. п.),

@@ -77,8 +77,12 @@ QString chromePlatformVersion()
 #elif defined(Q_OS_MACOS)
     return QStringLiteral("10.15.7");
 #else
-    const QStringList parts = QSysInfo::kernelVersion().split(QLatin1Char('.'), Qt::SkipEmptyParts);
+    QString kernel = QSysInfo::kernelVersion();
+    const int dash = kernel.indexOf(QLatin1Char('-'));
+    if (dash > 0) kernel = kernel.left(dash);
+    const QStringList parts = kernel.split(QLatin1Char('.'), Qt::SkipEmptyParts);
     if (parts.size() >= 3) return parts.mid(0, 3).join(QLatin1Char('.'));
+    if (!parts.isEmpty()) return parts.join(QLatin1Char('.'));
     return QStringLiteral("6.8.0");
 #endif
 }
@@ -221,7 +225,7 @@ BrowserContext::BrowserContext(AppCore* core, bool privateMode, QObject* parent)
     m_profile->installUrlSchemeHandler(QByteArrayLiteral("deeptiz"), m_handler);
 
     m_interceptor = new RequestInterceptor(m_core, this);
-    m_interceptor->setChromeInfo(m_chromeMajor.toLatin1(), m_chromeFull.toLatin1(), chromePlatformName().toLatin1());
+    m_interceptor->setChromeInfo(m_chromeMajor.toLatin1(), m_chromeFull.toLatin1(), chromePlatformName().toLatin1(), chromePlatformVersion().toLatin1());
     m_profile->setUrlRequestInterceptor(m_interceptor);
 
     connect(m_profile, &QWebEngineProfile::downloadRequested, this, [this](QWebEngineDownloadRequest* download) {
@@ -312,7 +316,7 @@ void BrowserContext::applyUserAgent()
     // string (real Chrome uses it too) but expose a realistic full version in
     // high-entropy client hints so Google sign-in does not flag the browser.
     m_chromeFull = hasNonZeroBuild ? fullMatch : realisticChromeFullVersion(major);
-    if (m_interceptor) m_interceptor->setChromeInfo(m_chromeMajor.toLatin1(), m_chromeFull.toLatin1(), chromePlatformName().toLatin1());
+    if (m_interceptor) m_interceptor->setChromeInfo(m_chromeMajor.toLatin1(), m_chromeFull.toLatin1(), chromePlatformName().toLatin1(), chromePlatformVersion().toLatin1());
 }
 
 void BrowserContext::applySettings()
