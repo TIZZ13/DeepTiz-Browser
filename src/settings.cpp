@@ -84,11 +84,13 @@ Settings::Settings(QObject* parent)
         QStringLiteral("aurora"), QStringLiteral("mountains"), QStringLiteral("forest"),
         QStringLiteral("ocean"), QStringLiteral("city"), QStringLiteral("sakura"),
         QStringLiteral("desert"), QStringLiteral("meadow"),
-        QStringLiteral("newyear-night"), QStringLiteral("winter-fairytale"), QStringLiteral("none"),
+        QStringLiteral("newyear-night"), QStringLiteral("winter-fairytale"),
+        QStringLiteral("newyear-city"), QStringLiteral("newyear-lights"), QStringLiteral("none"),
         QStringLiteral("custom"),
         QStringLiteral("live-aurora"), QStringLiteral("live-mountains"), QStringLiteral("live-forest"),
         QStringLiteral("live-ocean"), QStringLiteral("live-sakura"), QStringLiteral("live-desert"),
-        QStringLiteral("live-meadow"), QStringLiteral("live-newyear"), QStringLiteral("live-wintertale")
+        QStringLiteral("live-meadow"), QStringLiteral("live-newyear"), QStringLiteral("live-wintertale"),
+        QStringLiteral("live-newyearcity"), QStringLiteral("live-fireworks")
     };
     if (!wallpapers.contains(wall)) {
         m_values[QStringLiteral("newTabWallpaper")] = Theme::wallpaperFor(m_values.value(QStringLiteral("theme")).toString());
@@ -112,6 +114,7 @@ QVariantMap Settings::defaults()
     m[QStringLiteral("animations")] = true;
     m[QStringLiteral("compactMode")] = false;
     m[QStringLiteral("verticalTabs")] = false;
+    m[QStringLiteral("verticalTabsWidth")] = 244;
     m[QStringLiteral("showBookmarksBar")] = true;
     m[QStringLiteral("showHomeButton")] = true;
     m[QStringLiteral("showFullUrl")] = false;
@@ -319,6 +322,7 @@ QVariant Settings::coerce(const QString& key, const QVariant& value) const
         if (key == QLatin1String("proxyPort")) n = qBound(1, n, 65535);
         if (key == QLatin1String("newTabWallpaperDim")) n = qBound(0, n, 85);
         if (key == QLatin1String("newTabWallpaperBlur")) n = qBound(0, n, 24);
+        if (key == QLatin1String("verticalTabsWidth")) n = qBound(180, n, 460);
         if (key == QLatin1String("typingSoundVolume")) n = qBound(0, n, 100);
         if (key == QLatin1String("blockedTotal")) n = qMax(0, n);
         return n;

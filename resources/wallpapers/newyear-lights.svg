@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="nlBg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#090d20"/><stop offset="0.5" stop-color="#1a173c"/><stop offset="1" stop-color="#0a1228"/>
+    </linearGradient>
+    <radialGradient id="nlB1" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="#ffd27a" stop-opacity="0.85"/><stop offset="1" stop-color="#ffb347" stop-opacity="0"/></radialGradient>
+    <radialGradient id="nlB2" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="#ff8ab8" stop-opacity="0.72"/><stop offset="1" stop-color="#ff4d94" stop-opacity="0"/></radialGradient>
+    <radialGradient id="nlB3" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="#8fe7ff" stop-opacity="0.72"/><stop offset="1" stop-color="#4db8ff" stop-opacity="0"/></radialGradient>
+    <radialGradient id="nlB4" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="#b9ff9e" stop-opacity="0.62"/><stop offset="1" stop-color="#6de07a" stop-opacity="0"/></radialGradient>
+  </defs>
+  <rect width="1920" height="1080" fill="url(#nlBg)"/>
+  <!-- warm bokeh lights -->
+  <g filter="url(#nlSoft)">
+    <circle cx="220" cy="250" r="130" fill="url(#nlB1)"/>
+    <circle cx="520" cy="420" r="180" fill="url(#nlB2)"/>
+    <circle cx="870" cy="270" r="150" fill="url(#nlB3)"/>
+    <circle cx="1240" cy="430" r="200" fill="url(#nlB1)"/>
+    <circle cx="1580" cy="280" r="160" fill="url(#nlB4)"/>
+    <circle cx="1790" cy="520" r="150" fill="url(#nlB2)"/>
+    <circle cx="390" cy="700" r="170" fill="url(#nlB3)"/>
+    <circle cx="760" cy="650" r="150" fill="url(#nlB4)"/>
+    <circle cx="1120" cy="760" r="190" fill="url(#nlB2)"/>
+    <circle cx="1480" cy="720" r="170" fill="url(#nlB1)"/>
+  </g>
+  <defs><filter id="nlSoft" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="8"/></filter></defs>
+  <!-- hanging ornaments -->
+  <g>
+    <path d="M0 0 C 320 130 640 130 960 40 C 1280 -20 1560 130 1920 40" fill="none" stroke="#3a3f6b" stroke-width="4"/>
+    <line x1="300" y1="112" x2="300" y2="180" stroke="#6f78a8" stroke-width="2"/>
+    <circle cx="300" cy="216" r="36" fill="#c73a4a"/><ellipse cx="288" cy="202" rx="12" ry="8" fill="#fff" opacity="0.32"/>
+    <line x1="650" y1="116" x2="650" y2="165" stroke="#6f78a8" stroke-width="2"/>
+    <circle cx="650" cy="205" r="40" fill="#d7a33c"/><ellipse cx="636" cy="190" rx="14" ry="9" fill="#fff" opacity="0.34"/>
+    <line x1="1010" y1="48" x2="1010" y2="110" stroke="#6f78a8" stroke-width="2"/>
+    <circle cx="1010" cy="152" r="42" fill="#3c8fa8"/><ellipse cx="995" cy="136" rx="14" ry="9" fill="#fff" opacity="0.32"/>
+    <line x1="1370" y1="92" x2="1370" y2="150" stroke="#6f78a8" stroke-width="2"/>
+    <circle cx="1370" cy="192" r="38" fill="#b78bd8"/><ellipse cx="1357" cy="178" rx="12" ry="8" fill="#fff" opacity="0.34"/>
+    <line x1="1660" y1="76" x2="1660" y2="150" stroke="#6f78a8" stroke-width="2"/>
+    <circle cx="1660" cy="190" r="34" fill="#c73a4a"/><ellipse cx="1650" cy="178" rx="11" ry="7" fill="#fff" opacity="0.3"/>
+  </g>
+  <!-- string lights along bottom -->
+  <path d="M0 900 C 360 820 700 910 1040 850 C 1360 794 1640 880 1920 820" fill="none" stroke="#343b66" stroke-width="3"/>
+  <g>
+    <circle cx="170" cy="878" r="12" fill="#ffd166"/><circle cx="420" cy="858" r="11" fill="#ff8ab8"/>
+    <circle cx="660" cy="876" r="12" fill="#8fe7ff"/><circle cx="900" cy="870" r="11" fill="#b9ff9e"/>
+    <circle cx="1140" cy="836" r="12" fill="#ffd166"/><circle cx="1380" cy="832" r="11" fill="#ff8ab8"/>
+    <circle cx="1620" cy="852" r="12" fill="#8fe7ff"/><circle cx="1820" cy="826" r="11" fill="#ffd166"/>
+  </g>
+  <g opacity="0.5" filter="url(#nlSoft)">
+    <circle cx="170" cy="878" r="34" fill="#ffd166"/><circle cx="660" cy="876" r="34" fill="#8fe7ff"/>
+    <circle cx="1140" cy="836" r="34" fill="#ffd166"/><circle cx="1620" cy="852" r="34" fill="#8fe7ff"/>
+  </g>
+  <!-- pine silhouette corners -->
+  <path d="M0 1080 L0 820 L90 760 L170 840 L250 790 L360 900 L360 1080 Z" fill="#0a1528" opacity="0.78"/>
+  <path d="M1920 1080 L1920 800 L1830 740 L1740 830 L1660 780 L1550 900 L1550 1080 Z" fill="#0a1528" opacity="0.78"/>
+  <!-- snowflakes -->
+  <g stroke="#fff" stroke-width="2" stroke-linecap="round" opacity="0.46">
+    <g transform="translate(860,700)"><path d="M0 -22 V22 M-20 -11 L20 11 M-20 11 L20 -11"/><path d="M0 -22 l-6 6 M0 -22 l6 6 M0 22 l-6 -6 M0 22 l6 -6"/></g>
+    <g transform="translate(420,560)"><path d="M0 -16 V16 M-14 -8 L14 8 M-14 8 L14 -8"/></g>
+    <g transform="translate(1530,610)"><path d="M0 -18 V18 M-16 -9 L16 9 M-16 9 L16 -9"/></g>
+  </g>
+</svg>

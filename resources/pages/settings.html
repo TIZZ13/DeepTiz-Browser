@@ -624,7 +624,41 @@
         .ext-warn { font-size: 11px; color: #e7b16a; margin-top: 5px; }
         .ext-actions { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
         .ext-empty { color: var(--muted); font-size: 12.5px; }
-</style>
+
+        /* Стеклянный выпадающий список в стиле браузера (вместо системного select) */
+        .glass-select {
+            position: relative; min-width: 190px; height: 34px; padding: 0 34px 0 12px;
+            display: inline-flex; align-items: center; cursor: pointer; user-select: none;
+            border-radius: 10px; border: 1px solid var(--border);
+            background: rgba(8, 12, 18, .55); color: var(--text); font-size: 12.5px;
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, .05);
+            transition: border-color .16s var(--ease), background .16s var(--ease), box-shadow .16s var(--ease);
+        }
+        .glass-select:hover, .glass-select.open { border-color: var(--borderStrong); background: rgba(14, 19, 28, .78); }
+        .glass-select.open { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accentSoft); }
+        .glass-select .gs-value { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .glass-select .gs-chev { position: absolute; right: 11px; top: 50%; width: 14px; height: 14px; margin-top: -7px; color: var(--muted); transition: transform .18s var(--ease); pointer-events: none; }
+        .glass-select.open .gs-chev { transform: rotate(180deg); color: var(--text); }
+        .gs-menu {
+            position: absolute; top: calc(100% + 6px); right: 0; min-width: 100%; width: max-content;
+            padding: 5px; border-radius: 12px; border: 1px solid var(--borderStrong);
+            background: rgba(15, 20, 29, .96); backdrop-filter: blur(22px) saturate(150%);
+            -webkit-backdrop-filter: blur(22px) saturate(150%);
+            box-shadow: 0 16px 40px rgba(0, 0, 0, .46), inset 0 1px 0 rgba(255, 255, 255, .07);
+            z-index: 200; display: none; transform-origin: top right;
+        }
+        .glass-select.open .gs-menu { display: block; animation: gsIn .16s var(--ease); }
+        @keyframes gsIn { from { opacity: 0; transform: translateY(-4px) scale(.97); } to { opacity: 1; transform: none; } }
+        .gs-option {
+            display: flex; align-items: center; justify-content: space-between; gap: 14px; width: 100%;
+            padding: 8px 10px; border: 0; border-radius: 8px; background: transparent; color: var(--text);
+            font-size: 12.5px; text-align: left; cursor: pointer; white-space: nowrap;
+        }
+        .gs-option:hover { background: rgba(255, 255, 255, .075); }
+        .gs-option.active { background: var(--accentSoft); color: var(--accentText); }
+        .gs-option .gs-check { width: 14px; height: 14px; opacity: 0; }
+        .gs-option.active .gs-check { opacity: 1; }
+    </style>
 </head>
 <body>
 <div class="layout">
@@ -770,6 +804,14 @@
                         <span class="wall-thumb" style="background-image:url('/assets/wallpapers/winter-fairytale.svg')"></span>
                         <span class="wall-meta"><span>Зимняя сказка</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4.5 4.5L19 7"/></svg></span>
                     </button>
+                    <button type="button" class="wall-card" data-wall="newyear-city">
+                        <span class="wall-thumb" style="background-image:url('/assets/wallpapers/newyear-city.svg')"></span>
+                        <span class="wall-meta"><span>Праздничный город</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4.5 4.5L19 7"/></svg></span>
+                    </button>
+                    <button type="button" class="wall-card" data-wall="newyear-lights">
+                        <span class="wall-thumb" style="background-image:url('/assets/wallpapers/newyear-lights.svg')"></span>
+                        <span class="wall-meta"><span>Огни праздника</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4.5 4.5L19 7"/></svg></span>
+                    </button>
                     <button type="button" class="wall-card" data-wall="none">
                         <span class="wall-thumb none"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 16 5-5 4 4 3-3 6 6"/></svg></span>
                         <span class="wall-meta"><span>Без обоев</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4.5 4.5L19 7"/></svg></span>
@@ -821,6 +863,14 @@
                         <button type="button" class="wall-card" data-wall="live-wintertale">
                             <span class="wall-thumb" style="background-image:url('/assets/wallpapers/winter-fairytale.svg')"><span class="wall-live-tag">LIVE</span></span>
                             <span class="wall-meta"><span>Зимняя сказка</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4.5 4.5L19 7"/></svg></span>
+                        </button>
+                        <button type="button" class="wall-card" data-wall="live-newyearcity">
+                            <span class="wall-thumb" style="background-image:url('/assets/wallpapers/newyear-city.svg')"><span class="wall-live-tag">LIVE</span></span>
+                            <span class="wall-meta"><span>Праздничный город live</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4.5 4.5L19 7"/></svg></span>
+                        </button>
+                        <button type="button" class="wall-card" data-wall="live-fireworks">
+                            <span class="wall-thumb" style="background-image:url('/assets/wallpapers/newyear-lights.svg')"><span class="wall-live-tag">LIVE</span></span>
+                            <span class="wall-meta"><span>Новогодний фейерверк</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4.5 4.5L19 7"/></svg></span>
                         </button>
                     </div>
                     <div class="wall-live-note">Живые пейзажи рисуются плавно в реальном времени и замирают, когда вкладка не видна. Затемнение и размытие ниже действуют и на них.</div>
@@ -892,13 +942,17 @@
                         <div class="desc">Как именно появляются новые буквы: мягкий подъём, волна, пружина, печатная машинка или свечение.</div>
                     </div>
                     <div class="control">
-                        <select data-key="typingStyle" class="input w-md">
-                            <option value="rise">Подъём</option>
-                            <option value="wave">Волна</option>
-                            <option value="pop">Пружина</option>
-                            <option value="typewriter">Печатная машинка</option>
-                            <option value="glow">Свечение</option>
-                        </select>
+<div class="glass-select" data-key="typingStyle" tabindex="0" role="button" aria-haspopup="listbox" aria-label="Подъём">
+                            <span class="gs-value">Подъём</span>
+                            <svg class="gs-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+                            <div class="gs-menu" role="listbox">
+                                <button type="button" class="gs-option" data-value="rise"><span>Подъём</span><svg class="gs-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4.5 4.5L19 7"/></svg></button>
+                                <button type="button" class="gs-option" data-value="wave"><span>Волна</span><svg class="gs-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4.5 4.5L19 7"/></svg></button>
+                                <button type="button" class="gs-option" data-value="pop"><span>Пружина</span><svg class="gs-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4.5 4.5L19 7"/></svg></button>
+                                <button type="button" class="gs-option" data-value="typewriter"><span>Печатная машинка</span><svg class="gs-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4.5 4.5L19 7"/></svg></button>
+                                <button type="button" class="gs-option" data-value="glow"><span>Свечение</span><svg class="gs-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4.5 4.5L19 7"/></svg></button>
+                            </div>
+                        </div>
                     </div>
                 </div>
                 <div class="setting-row">
@@ -916,13 +970,17 @@
                         <div class="desc">Тембр нажатий: кремовый, механический, пишущая машинка, пузырёк или дерево.</div>
                     </div>
                     <div class="control">
-                        <select data-key="typingSound" class="input w-md">
-                            <option value="creamy">Кремовый</option>
-                            <option value="mechanical">Механический</option>
-                            <option value="typewriter">Печатная машинка</option>
-                            <option value="pop">Пузырёк</option>
-                            <option value="wood">Дерево</option>
-                        </select>
+<div class="glass-select" data-key="typingSound" tabindex="0" role="button" aria-haspopup="listbox" aria-label="Кремовый">
+                            <span class="gs-value">Кремовый</span>
+                            <svg class="gs-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+                            <div class="gs-menu" role="listbox">
+                                <button type="button" class="gs-option" data-value="creamy"><span>Кремовый</span><svg class="gs-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4.5 4.5L19 7"/></svg></button>
+                                <button type="button" class="gs-option" data-value="mechanical"><span>Механический</span><svg class="gs-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4.5 4.5L19 7"/></svg></button>
+                                <button type="button" class="gs-option" data-value="typewriter"><span>Печатная машинка</span><svg class="gs-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4.5 4.5L19 7"/></svg></button>
+                                <button type="button" class="gs-option" data-value="pop"><span>Пузырёк</span><svg class="gs-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4.5 4.5L19 7"/></svg></button>
+                                <button type="button" class="gs-option" data-value="wood"><span>Дерево</span><svg class="gs-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4.5 4.5L19 7"/></svg></button>
+                            </div>
+                        </div>
                     </div>
                 </div>
                 <div class="setting-row stack">
@@ -964,6 +1022,16 @@
                     </div>
                     <div class="control">
                         <label class="switch"><input type="checkbox" data-key="verticalTabs"><span class="slider"></span></label>
+                    </div>
+                </div>
+                <div class="setting-row">
+                    <div class="label">
+                        <div class="name">Ширина вертикальных вкладок</div>
+                        <div class="desc">Насколько широкой будет боковая панель вкладок: от 180 до 460 пикселей. Меняется сразу.</div>
+                    </div>
+                    <div class="control">
+                        <input type="range" min="180" max="460" step="1" data-key="verticalTabsWidth" data-output="verticalTabsWidthVal" data-unit="px">
+                        <span class="range-val" id="verticalTabsWidthVal">244px</span>
                     </div>
                 </div>
                 <div class="setting-row">
@@ -1847,6 +1915,20 @@
                 updateRangeOutput(el);
                 return;
             }
+            if (el.classList.contains('glass-select')) {
+                var active = el.querySelector('.gs-option[data-value="' + s[key] + '"]');
+                el.querySelectorAll('.gs-option').forEach(function (o) {
+                    var on = o === active;
+                    o.classList.toggle('active', on);
+                    o.setAttribute('aria-selected', on ? 'true' : 'false');
+                    if (on) {
+                        var lbl = o.querySelector('span');
+                        if (lbl) el.querySelector('.gs-value').textContent = lbl.textContent;
+                    }
+                });
+                el.setAttribute('aria-label', el.querySelector('.gs-value').textContent);
+                return;
+            }
             if (document.activeElement === el) return;
             el.value = s[key] === undefined || s[key] === null ? '' : s[key];
         });
@@ -2134,6 +2216,44 @@
         });
         document.querySelectorAll('select[data-key]').forEach(function (el) {
             el.addEventListener('change', function () { save(el.dataset.key, el.value); });
+        });
+        function closeGlassSelects(except) {
+            document.querySelectorAll('.glass-select.open').forEach(function (el) {
+                if (el !== except) el.classList.remove('open');
+            });
+        }
+        document.querySelectorAll('.glass-select[data-key]').forEach(function (el) {
+            el.addEventListener('click', function (e) {
+                var opt = e.target.closest('.gs-option');
+                if (opt) {
+                    e.stopPropagation();
+                    el.classList.remove('open');
+                    el.setAttribute('aria-expanded', 'false');
+                    save(el.dataset.key, opt.dataset.value);
+                    return;
+                }
+                var willOpen = !el.classList.contains('open');
+                closeGlassSelects(el);
+                el.classList.toggle('open', willOpen);
+                el.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+                e.stopPropagation();
+            });
+            el.addEventListener('keydown', function (e) {
+                if (e.key === 'Escape') { el.classList.remove('open'); el.setAttribute('aria-expanded', 'false'); }
+                else if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    if (document.activeElement === el) el.click();
+                } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                    e.preventDefault();
+                    var opts = Array.prototype.slice.call(el.querySelectorAll('.gs-option'));
+                    var cur = opts.findIndex(function (o) { return o.classList.contains('active'); });
+                    var next = opts[Math.max(0, Math.min(opts.length - 1, cur + (e.key === 'ArrowDown' ? 1 : -1)))];
+                    if (next) { el.classList.remove('open'); save(el.dataset.key, next.dataset.value); }
+                }
+            });
+        });
+        document.addEventListener('click', function (e) {
+            if (!e.target.closest('.glass-select')) closeGlassSelects(null);
         });
         document.querySelectorAll('input[type="range"][data-key]').forEach(function (el) {
             var timer = null;

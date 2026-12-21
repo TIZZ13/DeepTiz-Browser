@@ -228,9 +228,13 @@
             if (!isNaN(op) && op <= 0.01) return false;
         }
         var cs = getComputedStyle(el);
-        if (isTransparentColor(cs.color)) return false;
         var fill = cs.webkitTextFillColor || cs.getPropertyValue('-webkit-text-fill-color');
-        if (isTransparentColor(fill)) return false;
+        // While our own overlay is active the input's text fill is deliberately
+        // transparent (dt-typing-on) — never treat that as an invisible field.
+        if (el.classList && el.classList.contains('dt-typing-on')) {
+            return !isTransparentColor(cs.color) || !isTransparentColor(fill);
+        }
+        if (isTransparentColor(cs.color) && isTransparentColor(fill)) return false;
         return true;
     }
 

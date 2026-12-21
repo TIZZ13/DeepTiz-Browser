@@ -666,6 +666,8 @@ void BrowserWindow::applyAppearanceSettings()
     Theme* th = m_core->theme();
     const bool compact = th->compact();
     const bool vertical = s->flag(QStringLiteral("verticalTabs"));
+    const int verticalWidth = qBound(180, s->num(QStringLiteral("verticalTabsWidth"), 244), 460);
+    if (m_sidebar) m_sidebar->setFixedWidth(verticalWidth);
 
     m_titleBar->setFixedHeight(compact ? 40 : 44);
     if (auto* lay = m_titleLayout) {
@@ -830,7 +832,7 @@ void BrowserWindow::onThemeChanged()
 void BrowserWindow::onSettingsChanged(const QString& key, const QVariant& value)
 {
     Q_UNUSED(value);
-    if (key == QLatin1String("verticalTabs") || key == QLatin1String("compactMode")
+    if (key == QLatin1String("verticalTabs") || key == QLatin1String("verticalTabsWidth") || key == QLatin1String("compactMode")
         || key == QLatin1String("showHomeButton") || key == QLatin1String("showBookmarksBar")
         || key == QLatin1String("blurEnabled") || key == QLatin1String("showFullUrl")) {
         applyAppearanceSettings();
