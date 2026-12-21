@@ -377,6 +377,20 @@ void BrowserWindow::buildTitleBar()
     connect(m_tabStrip, &TabStrip::tabCloseRequested, this, [this](TabItem* item) {
         if (BrowserTab* tab = m_itemToTab.value(item)) closeTab(tab);
     });
+    connect(m_tabStrip, &TabStrip::itemsReordered, this, [this]() {
+        if (!m_tabStrip) return;
+        QList<BrowserTab*> reordered;
+        reordered.reserve(m_tabs.size());
+        for (TabItem* it : m_tabStrip->items()) {
+            BrowserTab* t = m_itemToTab.value(it, nullptr);
+            if (t && !reordered.contains(t)) reordered.append(t);
+        }
+        for (BrowserTab* t : std::as_const(m_tabs)) {
+            if (!reordered.contains(t)) reordered.append(t);
+        }
+        m_tabs = reordered;
+        if (!m_private) m_core->captureSession(this);
+    });
     connect(m_tabStrip, &TabStrip::tabContextMenuRequested, this, [this](TabItem* item, const QPoint& gp) {
         if (BrowserTab* tab = m_itemToTab.value(item)) showTabContextMenu(tab, gp);
     });
@@ -2626,6 +2640,18 @@ void BrowserWindow::showTabContextMenu(BrowserTab* tab, const QPoint& globalPos)
     if (!folders.isEmpty()) folderMenu->addSeparator();
     QAction* newFolderAct = folderMenu->addAction(Icons::icon(QStringLiteral("folder"), c.muted, c.text), I18n::t(QStringLiteral("＋ Новая папка…")));
     connect(newFolderAct, &QAction::triggered, this, [this, tab]() { createFolderWithTab(tab); });
+    if (m_tabStrip && m_tabToItem.contains(tab)) {
+        TabItem* item = m_tabToItem.value(tab);
+        const bool canLeft = m_tabStrip->canMoveItem(item, -1);
+        const bool canRight = m_tabStrip->canMoveItem(item, 1);
+        if (canLeft || canRight) {
+            menu.addSeparator();
+            add(QStringLiteral("arrow-left"), I18n::t(QStringLiteral("Сдвинуть вкладку влево")),
+                [this, item]() { if (m_tabStrip) m_tabStrip->moveItemStep(item, -1); }, canLeft);
+            add(QStringLiteral("arrow-right"), I18n::t(QStringLiteral("Сдвинуть вкладку вправо")),
+                [this, item]() { if (m_tabStrip) m_tabStrip->moveItemStep(item, 1); }, canRight);
+        }
+    }
     menu.addSeparator();
     add(QStringLiteral("x"), I18n::t(QStringLiteral("Закрыть вкладку")), [this, tab]() { closeTab(tab); });
     add(QStringLiteral("x-circle"), I18n::t(QStringLiteral("Закрыть другие вкладки")), [this, tab]() { closeOtherTabs(tab); },

@@ -2310,6 +2310,341 @@
         }
     };
 
+    /* ========================= НОВОГОДНИЕ ОБОИ ============================== */
+    function NewYearScene() {}
+    NewYearScene.prototype.init = function (w, h, dpr) {
+        this.w = w; this.h = h;
+        var horizon = h * 0.72;
+        this.horizon = horizon;
+        this.snow = [];
+        var r = mulberry32(0x4E5959);
+        var count = Math.min(190, Math.max(80, Math.floor(w * h / 9000)));
+        for (var i = 0; i < count; i++) {
+            this.snow.push({
+                x: r() * w, y: r() * h, size: 0.8 + r() * 2.4,
+                vx: -12 - r() * 22, vy: 22 + r() * 46, drift: 6 + r() * 18,
+                ph: r() * TAU, a: 0.35 + r() * 0.55
+            });
+        }
+        this.bulbs = [];
+        var bulbCols = ['#ffd166', '#ff8ab8', '#8fe7ff', '#b9ff9e', '#ffe08a'];
+        var br = mulberry32(0x9911);
+        for (var b = 0; b < 26; b++) {
+            var u = (b + 0.5) / 26;
+            var tx = w * (0.20 + u * 0.16);
+            var ty = h * (0.34 + u * 0.36) + (br() - 0.5) * 12;
+            this.bulbs.push({ x: tx, y: ty, col: bulbCols[b % bulbCols.length], ph: br() * TAU, r: 3 + br() * 2.2 });
+        }
+        for (var g = 0; g < 22; g++) {
+            var gu = (g + 0.5) / 22;
+            this.bulbs.push({
+                x: w * gu, y: h * 0.765 + Math.sin(gu * Math.PI) * h * 0.035 + (br() - 0.5) * 4,
+                col: bulbCols[g % bulbCols.length], ph: br() * TAU, r: 2.4 + br() * 1.6
+            });
+        }
+        this.base = makeLayer(w, h, dpr, function (ctx) {
+            var sky = ctx.createLinearGradient(0, 0, 0, horizon + h * 0.08);
+            sky.addColorStop(0, '#050818');
+            sky.addColorStop(0.45, '#0c1638');
+            sky.addColorStop(0.8, '#1e2352');
+            sky.addColorStop(1, '#2a2b5e');
+            ctx.fillStyle = sky; ctx.fillRect(0, 0, w, horizon + h * 0.08);
+            var sr = mulberry32(0x1234);
+            for (var i = 0; i < 180; i++) {
+                var sx = sr() * w, sy = sr() * horizon * 0.82;
+                var sa = 0.25 + sr() * 0.65;
+                ctx.fillStyle = 'rgba(232,239,255,' + sa.toFixed(2) + ')';
+                ctx.beginPath(); ctx.arc(sx, sy, 0.6 + sr() * 1.6, 0, TAU); ctx.fill();
+            }
+            // Луна
+            var mx = w * 0.79, my = h * 0.17;
+            var mg = ctx.createRadialGradient(mx, my, 0, mx, my, h * 0.22);
+            mg.addColorStop(0, 'rgba(188,208,255,0.28)');
+            mg.addColorStop(1, 'rgba(142,168,255,0)');
+            ctx.fillStyle = mg; ctx.beginPath(); ctx.arc(mx, my, h * 0.22, 0, TAU); ctx.fill();
+            ctx.fillStyle = '#eef2ff'; ctx.beginPath(); ctx.arc(mx, my, h * 0.045, 0, TAU); ctx.fill();
+            // Дальние холмы
+            var hill = ctx.createLinearGradient(0, h * 0.58, 0, h);
+            hill.addColorStop(0, '#6376ad'); hill.addColorStop(1, '#202c55');
+            ctx.fillStyle = hill;
+            ctx.beginPath(); ctx.moveTo(0, h * 0.70);
+            ctx.bezierCurveTo(w * 0.18, h * 0.58, w * 0.32, h * 0.70, w * 0.48, h * 0.68);
+            ctx.bezierCurveTo(w * 0.66, h * 0.65, w * 0.80, h * 0.56, w, h * 0.66);
+            ctx.lineTo(w, h); ctx.lineTo(0, h); ctx.closePath(); ctx.fill();
+            // Снежный передний план
+            var snowG = ctx.createLinearGradient(0, h * 0.68, 0, h);
+            snowG.addColorStop(0, '#c9d7f5'); snowG.addColorStop(0.5, '#879bd1'); snowG.addColorStop(1, '#364574');
+            ctx.fillStyle = snowG;
+            ctx.beginPath(); ctx.moveTo(0, h * 0.78);
+            ctx.bezierCurveTo(w * 0.24, h * 0.72, w * 0.44, h * 0.80, w * 0.64, h * 0.77);
+            ctx.bezierCurveTo(w * 0.82, h * 0.74, w * 0.94, h * 0.76, w, h * 0.75);
+            ctx.lineTo(w, h); ctx.lineTo(0, h); ctx.closePath(); ctx.fill();
+            // Домики
+            function house(x, y, s) {
+                ctx.fillStyle = '#1c2545'; ctx.fillRect(x, y, 90 * s, 58 * s);
+                ctx.fillStyle = '#d0ddf8';
+                ctx.beginPath(); ctx.moveTo(x - 10 * s, y); ctx.lineTo(x + 45 * s, y - 38 * s);
+                ctx.lineTo(x + 100 * s, y); ctx.closePath(); ctx.fill();
+                ctx.fillStyle = '#ffd27a';
+                ctx.fillRect(x + 18 * s, y + 18 * s, 20 * s, 20 * s);
+                ctx.fillRect(x + 54 * s, y + 18 * s, 16 * s, 20 * s);
+            }
+            house(w * 0.56, h * 0.69, Math.max(0.6, w / 1800));
+            house(w * 0.65, h * 0.72, Math.max(0.5, w / 2100));
+            // Ёлка
+            var tx = w * 0.285, baseY = h * 0.865, topY = h * 0.30, halfW = w * 0.105;
+            var tg = ctx.createLinearGradient(0, topY, 0, baseY);
+            tg.addColorStop(0, '#246b63'); tg.addColorStop(1, '#0a2832');
+            ctx.fillStyle = '#3a2a22';
+            ctx.fillRect(tx - w * 0.012, baseY - h * 0.02, w * 0.024, h * 0.09);
+            var tiers = 4;
+            for (var ti = 0; ti < tiers; ti++) {
+                var y0 = lerp(topY, baseY - h * 0.03, ti / tiers);
+                var y1 = lerp(topY, baseY - h * 0.03, (ti + 1.15) / tiers);
+                var hw = halfW * (0.32 + ti * 0.23);
+                var cx = tx + Math.sin(ti * 1.3) * w * 0.004;
+                ctx.fillStyle = tg;
+                ctx.beginPath(); ctx.moveTo(cx, y0);
+                ctx.lineTo(cx - hw, y1); ctx.lineTo(cx + hw, y1); ctx.closePath(); ctx.fill();
+                ctx.strokeStyle = 'rgba(215,232,252,0.22)'; ctx.lineWidth = 1.4;
+                ctx.beginPath(); ctx.moveTo(cx, y0 + (y1 - y0) * 0.1);
+                ctx.lineTo(cx - hw * 0.72, y1); ctx.stroke();
+            }
+            // Звезда
+            ctx.fillStyle = '#ffe08a';
+            ctx.beginPath();
+            for (var k = 0; k < 10; k++) {
+                var ang = -Math.PI / 2 + k * Math.PI / 5;
+                var rad = (k % 2 === 0) ? h * 0.036 : h * 0.015;
+                var px = tx + Math.cos(ang) * rad, py = topY + Math.sin(ang) * rad;
+                if (k === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+            }
+            ctx.closePath(); ctx.fill();
+            // Гильзы на снегу
+            ctx.strokeStyle = 'rgba(46,59,104,0.9)'; ctx.lineWidth = 2.2;
+            ctx.beginPath(); ctx.moveTo(0, h * 0.79);
+            ctx.bezierCurveTo(w * 0.26, h * 0.86, w * 0.50, h * 0.84, w * 0.72, h * 0.79);
+            ctx.bezierCurveTo(w * 0.84, h * 0.76, w * 0.94, h * 0.78, w, h * 0.80);
+            ctx.stroke();
+        });
+        this.aurora = makeSoftSprite(Math.min(600, Math.max(320, w * 0.46)), [
+            [90, 220, 190, 0.22], [120, 150, 255, 0.18], [255, 150, 210, 0.12]
+        ], 0x5151, 2.6);
+    };
+    NewYearScene.prototype.draw = function (ctx, w, h, t) {
+        ctx.drawImage(this.base, 0, 0, w, h);
+        // мягкое северное сияние
+        ctx.save();
+        ctx.globalCompositeOperation = 'screen';
+        var ax = w * 0.52 + Math.sin(t * 0.08) * w * 0.08;
+        var ay = h * 0.22 + Math.cos(t * 0.11) * h * 0.03;
+        ctx.globalAlpha = 0.55 + 0.15 * Math.sin(t * 0.4);
+        ctx.drawImage(this.aurora, ax - w * 0.34, ay - h * 0.12, w * 0.68, h * 0.34);
+        ctx.restore();
+        // вспышки фейерверков
+        function firework(cx, cy, col, phase, scale) {
+            var cycle = 3.4;
+            var life = ((t + phase) % cycle) / cycle;
+            if (life > 0.62) return;
+            var p = life / 0.62;
+            var ease = 1 - Math.pow(1 - p, 2.2);
+            var rad = h * 0.13 * scale * ease;
+            ctx.save();
+            ctx.strokeStyle = col; ctx.lineWidth = 1.8; ctx.lineCap = 'round';
+            ctx.globalAlpha = Math.max(0, 1 - p) * 0.9;
+            for (var i = 0; i < 16; i++) {
+                var ang = i * TAU / 16 + phase;
+                var r0 = rad * 0.42, r1 = rad * (0.85 + 0.12 * Math.sin(i * 2.1));
+                ctx.beginPath();
+                ctx.moveTo(cx + Math.cos(ang) * r0, cy + Math.sin(ang) * r0 * 0.9 + p * p * h * 0.02);
+                ctx.lineTo(cx + Math.cos(ang) * r1, cy + Math.sin(ang) * r1 * 0.9 + p * p * h * 0.03);
+                ctx.stroke();
+            }
+            var g = ctx.createRadialGradient(cx, cy, 0, cx, cy, rad * 0.7);
+            g.addColorStop(0, col); g.addColorStop(1, 'rgba(0,0,0,0)');
+            ctx.globalAlpha *= 0.22; ctx.fillStyle = g;
+            ctx.beginPath(); ctx.arc(cx, cy, rad * 0.7, 0, TAU); ctx.fill();
+            ctx.restore();
+        }
+        firework(w * 0.24, h * 0.24, '#ffd27a', 0.2, 0.9);
+        firework(w * 0.43, h * 0.17, '#ff8ab8', 1.5, 0.75);
+        firework(w * 0.63, h * 0.22, '#8fe7ff', 2.6, 0.85);
+        // мерцающие огоньки на ёлке и гирлянде
+        for (var b = 0; b < this.bulbs.length; b++) {
+            var bl = this.bulbs[b];
+            var pulse = 0.55 + 0.45 * Math.sin(t * 2.1 + bl.ph);
+            ctx.save();
+            ctx.globalCompositeOperation = 'screen';
+            var g2 = ctx.createRadialGradient(bl.x, bl.y, 0, bl.x, bl.y, bl.r * 4.5);
+            g2.addColorStop(0, bl.col);
+            g2.addColorStop(1, 'rgba(0,0,0,0)');
+            ctx.globalAlpha = 0.55 * pulse;
+            ctx.fillStyle = g2;
+            ctx.beginPath(); ctx.arc(bl.x, bl.y, bl.r * 4.5, 0, TAU); ctx.fill();
+            ctx.restore();
+            ctx.fillStyle = bl.col;
+            ctx.globalAlpha = 0.65 + 0.35 * pulse;
+            ctx.beginPath(); ctx.arc(bl.x, bl.y, bl.r, 0, TAU); ctx.fill();
+            ctx.globalAlpha = 1;
+        }
+        // снегопад
+        for (var i = 0; i < this.snow.length; i++) {
+            var f = this.snow[i];
+            var x = (((f.x + t * f.vx + Math.sin(t * 0.7 + f.ph) * f.drift) % (w + 30)) + (w + 30)) % (w + 30) - 15;
+            var y = (((f.y + t * f.vy) % (h + 20)) + (h + 20)) % (h + 20) - 10;
+            ctx.fillStyle = 'rgba(255,255,255,' + f.a.toFixed(2) + ')';
+            ctx.beginPath(); ctx.arc(x, y, f.size, 0, TAU); ctx.fill();
+        }
+    };
+
+    function WinterTaleScene() {}
+    WinterTaleScene.prototype.init = function (w, h, dpr) {
+        this.w = w; this.h = h;
+        this.snow = [];
+        var r = mulberry32(0xA1CE);
+        var count = Math.min(210, Math.max(90, Math.floor(w * h / 8500)));
+        for (var i = 0; i < count; i++) {
+            this.snow.push({
+                x: r() * w, y: r() * h, size: 0.7 + r() * 2.6,
+                vx: -8 - r() * 18, vy: 16 + r() * 40, drift: 5 + r() * 16,
+                ph: r() * TAU, a: 0.3 + r() * 0.55
+            });
+        }
+        this.stars = [];
+        for (var j = 0; j < 70; j++) {
+            this.stars.push({ x: r() * w, y: r() * h * 0.55, r: 0.5 + r() * 1.4, ph: r() * TAU });
+        }
+        this.base = makeLayer(w, h, dpr, function (ctx) {
+            var sky = ctx.createLinearGradient(0, 0, 0, h * 0.78);
+            sky.addColorStop(0, '#071021'); sky.addColorStop(0.48, '#12304d');
+            sky.addColorStop(0.8, '#28456e'); sky.addColorStop(1, '#0c1a30');
+            ctx.fillStyle = sky; ctx.fillRect(0, 0, w, h * 0.82);
+            // дальние горы
+            var far = ctx.createLinearGradient(0, h * 0.55, 0, h);
+            far.addColorStop(0, '#4c6294'); far.addColorStop(1, '#223253');
+            ctx.fillStyle = far;
+            ctx.beginPath(); ctx.moveTo(0, h * 0.72);
+            ctx.bezierCurveTo(w * 0.25, h * 0.60, w * 0.48, h * 0.74, w * 0.72, h * 0.68);
+            ctx.bezierCurveTo(w * 0.86, h * 0.63, w * 0.95, h * 0.70, w, h * 0.71);
+            ctx.lineTo(w, h); ctx.lineTo(0, h); ctx.closePath(); ctx.fill();
+            // снежная земля
+            var sg = ctx.createLinearGradient(0, h * 0.72, 0, h);
+            sg.addColorStop(0, '#d6e7fb'); sg.addColorStop(0.55, '#8fa9d3'); sg.addColorStop(1, '#394d7d');
+            ctx.fillStyle = sg;
+            ctx.beginPath(); ctx.moveTo(0, h * 0.80);
+            ctx.bezierCurveTo(w * 0.22, h * 0.74, w * 0.45, h * 0.83, w * 0.68, h * 0.79);
+            ctx.bezierCurveTo(w * 0.84, h * 0.76, w * 0.95, h * 0.80, w, h * 0.78);
+            ctx.lineTo(w, h); ctx.lineTo(0, h); ctx.closePath(); ctx.fill();
+            // ели
+            function pine(x, baseY, height, halfW) {
+                ctx.fillStyle = '#143d44';
+                ctx.fillRect(x - height * 0.035, baseY - height * 0.10, height * 0.07, height * 0.12);
+                var layers = 4;
+                for (var i = 0; i < layers; i++) {
+                    var top = baseY - height + i * height * 0.20;
+                    var bot = baseY - height * 0.16 - (layers - 1 - i) * height * 0.07;
+                    var hw = halfW * (0.38 + i * 0.22);
+                    ctx.fillStyle = i < 2 ? '#205556' : '#1a4a4e';
+                    ctx.beginPath(); ctx.moveTo(x, top - i * height * 0.03);
+                    ctx.lineTo(x - hw, bot); ctx.lineTo(x + hw, bot); ctx.closePath(); ctx.fill();
+                    ctx.fillStyle = 'rgba(214,231,251,0.55)';
+                    ctx.beginPath(); ctx.moveTo(x, top - i * height * 0.03);
+                    ctx.lineTo(x - hw * 0.55, bot - (bot - top) * 0.10);
+                    ctx.lineTo(x + hw * 0.05, bot - (bot - top) * 0.02); ctx.closePath(); ctx.fill();
+                }
+            }
+            pine(w * 0.12, h * 0.90, h * 0.62, w * 0.085);
+            pine(w * 0.88, h * 0.92, h * 0.58, w * 0.08);
+            pine(w * 0.37, h * 0.85, h * 0.34, w * 0.055);
+            // избушка
+            var hx = w * 0.56, hy = h * 0.70, hs = Math.max(0.72, w / 1900);
+            ctx.fillStyle = '#2a2233';
+            ctx.fillRect(hx, hy, 200 * hs, 120 * hs);
+            ctx.fillStyle = '#e6efff';
+            ctx.beginPath(); ctx.moveTo(hx - 24 * hs, hy); ctx.lineTo(hx + 100 * hs, hy - 96 * hs);
+            ctx.lineTo(hx + 224 * hs, hy); ctx.closePath(); ctx.fill();
+            ctx.fillStyle = '#b9c9eb';
+            ctx.beginPath(); ctx.moveTo(hx - 24 * hs, hy); ctx.lineTo(hx + 100 * hs, hy - 96 * hs);
+            ctx.lineTo(hx + 100 * hs, hy - 70 * hs); ctx.lineTo(hx + 4 * hs, hy); ctx.closePath(); ctx.fill();
+            ctx.fillStyle = '#ffd88a';
+            ctx.fillRect(hx + 32 * hs, hy + 34 * hs, 48 * hs, 44 * hs);
+            ctx.strokeStyle = '#2a2233'; ctx.lineWidth = 4 * hs;
+            ctx.beginPath(); ctx.moveTo(hx + 56 * hs, hy + 34 * hs); ctx.lineTo(hx + 56 * hs, hy + 78 * hs);
+            ctx.moveTo(hx + 32 * hs, hy + 56 * hs); ctx.lineTo(hx + 80 * hs, hy + 56 * hs); ctx.stroke();
+            ctx.fillStyle = '#3d2f45';
+            ctx.fillRect(hx + 128 * hs, hy + 36 * hs, 42 * hs, 84 * hs);
+            ctx.fillStyle = '#ffd88a';
+            ctx.beginPath(); ctx.arc(hx + 160 * hs, hy + 82 * hs, 3.5 * hs, 0, TAU); ctx.fill();
+            // гирлянда на карнизе
+            ctx.strokeStyle = '#5a4a6c'; ctx.lineWidth = 2 * hs;
+            ctx.beginPath(); ctx.moveTo(hx - 10 * hs, hy + 2 * hs);
+            ctx.quadraticCurveTo(hx + 100 * hs, hy + 34 * hs, hx + 212 * hs, hy + 2 * hs); ctx.stroke();
+            var gc = ['#ffd166', '#ff8ab8', '#8fe7ff', '#b9ff9e'];
+            for (var g = 0; g < 9; g++) {
+                var gu = (g + 0.5) / 9;
+                var gx = hx - 10 * hs + gu * 222 * hs;
+                var gy = hy + 2 * hs + Math.sin(gu * Math.PI) * 22 * hs;
+                ctx.fillStyle = gc[g % gc.length];
+                ctx.beginPath(); ctx.arc(gx, gy, 4.2 * hs, 0, TAU); ctx.fill();
+            }
+        });
+        this.auroraSprite = makeSoftSprite(Math.min(620, Math.max(320, w * 0.5)), [
+            [100, 235, 205, 0.24], [140, 170, 255, 0.2], [255, 150, 210, 0.14]
+        ], 0x77AA, 2.8);
+    };
+    WinterTaleScene.prototype.draw = function (ctx, w, h, t) {
+        ctx.drawImage(this.base, 0, 0, w, h);
+        // северное сияние
+        ctx.save();
+        ctx.globalCompositeOperation = 'screen';
+        var ax = w * 0.46 + Math.sin(t * 0.06) * w * 0.10;
+        var ay = h * 0.17 + Math.cos(t * 0.09) * h * 0.03;
+        ctx.globalAlpha = 0.6 + 0.2 * Math.sin(t * 0.36 + 1.2);
+        ctx.drawImage(this.auroraSprite, ax - w * 0.38, ay - h * 0.13, w * 0.76, h * 0.38);
+        var ax2 = w * 0.66 + Math.cos(t * 0.05 + 1.1) * w * 0.09;
+        ctx.globalAlpha = 0.36 + 0.14 * Math.sin(t * 0.28 + 2.4);
+        ctx.drawImage(this.auroraSprite, ax2 - w * 0.32, h * 0.10, w * 0.64, h * 0.30);
+        ctx.restore();
+        // мерцающие звёзды
+        for (var i = 0; i < this.stars.length; i++) {
+            var st = this.stars[i];
+            var a = 0.35 + 0.55 * (0.5 + 0.5 * Math.sin(t * 1.4 + st.ph));
+            ctx.fillStyle = 'rgba(238,244,255,' + a.toFixed(2) + ')';
+            ctx.beginPath(); ctx.arc(st.x, st.y, st.r, 0, TAU); ctx.fill();
+        }
+        // тёплое свечение окна избушки
+        var hx = w * 0.56, hy = h * 0.70, hs = Math.max(0.72, w / 1900);
+        var wx = hx + 58 * hs, wy = hy + 56 * hs;
+        var pulse = 0.72 + 0.16 * Math.sin(t * 1.3) + 0.08 * Math.sin(t * 3.7);
+        var glow = ctx.createRadialGradient(wx, wy, 0, wx, wy, 190 * hs);
+        glow.addColorStop(0, 'rgba(255,226,162,' + (0.32 * pulse).toFixed(3) + ')');
+        glow.addColorStop(0.5, 'rgba(255,179,71,' + (0.12 * pulse).toFixed(3) + ')');
+        glow.addColorStop(1, 'rgba(255,179,71,0)');
+        ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(wx, wy, 190 * hs, 0, TAU); ctx.fill();
+        // гирлянда мигает
+        var gc = ['#ffd166', '#ff8ab8', '#8fe7ff', '#b9ff9e'];
+        for (var g = 0; g < 9; g++) {
+            var gu = (g + 0.5) / 9;
+            var gx = hx - 10 * hs + gu * 222 * hs;
+            var gy = hy + 2 * hs + Math.sin(gu * Math.PI) * 22 * hs;
+            var tp = 0.45 + 0.55 * Math.sin(t * 2.4 + g * 1.7);
+            ctx.save();
+            var bg = ctx.createRadialGradient(gx, gy, 0, gx, gy, 22 * hs);
+            bg.addColorStop(0, gc[g % gc.length]); bg.addColorStop(1, 'rgba(0,0,0,0)');
+            ctx.globalAlpha = 0.42 * tp; ctx.fillStyle = bg;
+            ctx.beginPath(); ctx.arc(gx, gy, 22 * hs, 0, TAU); ctx.fill();
+            ctx.restore();
+        }
+        // снегопад
+        for (var i2 = 0; i2 < this.snow.length; i2++) {
+            var f = this.snow[i2];
+            var x = (((f.x + t * f.vx + Math.sin(t * 0.65 + f.ph) * f.drift) % (w + 30)) + (w + 30)) % (w + 30) - 15;
+            var y = (((f.y + t * f.vy) % (h + 20)) + (h + 20)) % (h + 20) - 10;
+            ctx.fillStyle = 'rgba(255,255,255,' + f.a.toFixed(2) + ')';
+            ctx.beginPath(); ctx.arc(x, y, f.size, 0, TAU); ctx.fill();
+        }
+    };
+
     /* ================================ ДВИЖОК =================================== */
     var sceneFactories = {
         'aurora': function () { return new AuroraScene(); },
@@ -2318,7 +2653,9 @@
         'ocean': function () { return new OceanScene(); },
         'sakura': function () { return new SakuraScene(); },
         'desert': function () { return new DesertScene(); },
-        'meadow': function () { return new MeadowScene(); }
+        'meadow': function () { return new MeadowScene(); },
+        'newyear': function () { return new NewYearScene(); },
+        'wintertale': function () { return new WinterTaleScene(); }
     };
 
     var canvas = null, ctx = null;

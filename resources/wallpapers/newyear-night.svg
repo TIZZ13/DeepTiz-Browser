@@ -1,0 +1,142 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="nySky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#050818"/>
+      <stop offset="0.42" stop-color="#0c1638"/>
+      <stop offset="0.74" stop-color="#1e2352"/>
+      <stop offset="1" stop-color="#0b1026"/>
+    </linearGradient>
+    <radialGradient id="nyMoon" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#17224f"/>
+      <stop offset="1" stop-color="#0d1538"/>
+    </radialGradient>
+    <radialGradient id="nyHalo" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#bcd0ff" stop-opacity="0.34"/>
+      <stop offset="0.5" stop-color="#8ea8ff" stop-opacity="0.10"/>
+      <stop offset="1" stop-color="#8ea8ff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="nySnow" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#c9d7f5"/>
+      <stop offset="0.45" stop-color="#879bd1"/>
+      <stop offset="1" stop-color="#364574"/>
+    </linearGradient>
+    <linearGradient id="nySnowFar" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#6376ad"/>
+      <stop offset="1" stop-color="#202c55"/>
+    </linearGradient>
+    <linearGradient id="nyTree" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1f6a64"/>
+      <stop offset="1" stop-color="#0b2b36"/>
+    </linearGradient>
+    <radialGradient id="nyGlow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#ffd88a" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#ffb84a" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="nyPink" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#ff9bc4" stop-opacity="0.5"/>
+      <stop offset="1" stop-color="#ff5a9a" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="nyBlur" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="16"/></filter>
+    <filter id="nySoft" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="5"/></filter>
+  </defs>
+  <rect width="1920" height="1080" fill="url(#nySky)"/>
+  <!-- stars -->
+  <g fill="#e8efff">
+    <circle cx="120" cy="90" r="2" opacity="0.9"/><circle cx="240" cy="210" r="1.4" opacity="0.7"/>
+    <circle cx="330" cy="80" r="1.8" opacity="0.85"/><circle cx="470" cy="180" r="1.1" opacity="0.6"/>
+    <circle cx="610" cy="60" r="1.6" opacity="0.8"/><circle cx="720" cy="230" r="1.9" opacity="0.9"/>
+    <circle cx="860" cy="120" r="1.3" opacity="0.7"/><circle cx="980" cy="50" r="1.7" opacity="0.85"/>
+    <circle cx="1120" cy="190" r="1.2" opacity="0.65"/><circle cx="1260" cy="90" r="2" opacity="0.9"/>
+    <circle cx="1390" cy="230" r="1.4" opacity="0.7"/><circle cx="1520" cy="70" r="1.8" opacity="0.85"/>
+    <circle cx="1640" cy="170" r="1.2" opacity="0.65"/><circle cx="1760" cy="110" r="1.6" opacity="0.8"/>
+    <circle cx="1850" cy="260" r="1.3" opacity="0.7"/><circle cx="540" cy="310" r="1" opacity="0.5"/>
+    <circle cx="1040" cy="300" r="1.1" opacity="0.5"/><circle cx="1450" cy="330" r="1" opacity="0.5"/>
+    <circle cx="80" cy="330" r="1" opacity="0.45"/><circle cx="1890" cy="60" r="1.2" opacity="0.6"/>
+  </g>
+  <!-- moon -->
+  <circle cx="1510" cy="205" r="170" fill="url(#nyHalo)"/>
+  <circle cx="1510" cy="205" r="54" fill="#eef2ff"/>
+  <circle cx="1490" cy="190" r="50" fill="url(#nyMoon)" opacity="0.34"/>
+  <circle cx="1510" cy="205" r="54" fill="#f6f8ff" opacity="0.16"/>
+  <!-- fireworks -->
+  <g opacity="0.86">
+    <g stroke="#ffd27a" stroke-width="2.2" stroke-linecap="round">
+      <path d="M420 230 L420 150 M420 230 L462 166 M420 230 L497 225 M420 230 L458 283 M420 230 L401 292 M420 230 L365 270 M420 230 L342 216 M420 230 L370 174"/>
+    </g>
+    <g stroke="#ff8ab8" stroke-width="1.8" stroke-linecap="round" opacity="0.9">
+      <path d="M735 180 L735 122 M735 180 L771 132 M735 180 L794 170 M735 180 L785 215 M735 180 L750 238 M735 180 L706 230 M735 180 L682 166 M735 180 L696 130"/>
+    </g>
+    <g stroke="#8fe7ff" stroke-width="1.7" stroke-linecap="round" opacity="0.85">
+      <path d="M1080 170 L1080 112 M1080 170 L1117 120 M1080 170 L1140 160 M1080 170 L1128 206 M1080 170 L1094 230 M1080 170 L1051 220 M1080 170 L1026 156 M1080 170 L1041 118"/>
+    </g>
+    <circle cx="420" cy="230" r="28" fill="#ffd27a" opacity="0.16" filter="url(#nySoft)"/>
+    <circle cx="735" cy="180" r="24" fill="#ff8ab8" opacity="0.16" filter="url(#nySoft)"/>
+    <circle cx="1080" cy="170" r="24" fill="#8fe7ff" opacity="0.16" filter="url(#nySoft)"/>
+  </g>
+  <!-- distant hills -->
+  <path d="M0 720 C240 620 430 700 640 670 C860 638 1040 560 1280 630 C1500 694 1720 600 1920 660 L1920 1080 L0 1080 Z" fill="url(#nySnowFar)" opacity="0.8"/>
+  <path d="M0 790 C280 710 510 780 760 740 C1020 700 1240 650 1510 730 C1700 786 1830 742 1920 760 L1920 1080 L0 1080 Z" fill="url(#nySnow)"/>
+  <!-- village houses -->
+  <g>
+    <rect x="1150" y="700" width="150" height="96" rx="4" fill="#1c2545"/>
+    <path d="M1134 704 L1225 646 L1316 704 Z" fill="#d7e2fa"/>
+    <rect x="1192" y="736" width="34" height="34" rx="3" fill="#ffcf7a"/>
+    <rect x="1250" y="736" width="28" height="34" rx="3" fill="#243156"/>
+    <rect x="1370" y="732" width="110" height="80" rx="4" fill="#1b2342"/>
+    <path d="M1354 736 L1425 684 L1496 736 Z" fill="#cbd8f4"/>
+    <rect x="1404" y="762" width="26" height="28" rx="3" fill="#ffd58a"/>
+    <rect x="1280" y="792" width="340" height="8" rx="4" fill="#26345c" opacity="0.6"/>
+  </g>
+  <!-- big decorated tree -->
+  <g>
+    <circle cx="480" cy="700" r="190" fill="url(#nyGlow)"/>
+    <rect x="464" y="850" width="34" height="90" rx="8" fill="#3a2a22"/>
+    <path d="M480 520 L370 690 L430 690 L330 830 L630 830 L530 690 L590 690 Z" fill="url(#nyTree)"/>
+    <path d="M480 520 L370 690 L430 690 L330 830 L400 830 L480 690 Z" fill="#2b7c70" opacity="0.35"/>
+    <path d="M480 520 L480 830" stroke="#ffd88a" stroke-width="2" opacity="0.35" stroke-dasharray="4 8"/>
+    <g fill="#ffd166">
+      <circle cx="450" cy="640" r="8"/><circle cx="515" cy="668" r="7"/><circle cx="404" cy="742" r="8"/>
+      <circle cx="552" cy="752" r="7"/><circle cx="462" cy="790" r="8"/><circle cx="348" cy="810" r="6"/>
+      <circle cx="602" cy="808" r="6"/>
+    </g>
+    <g fill="#ff7eae">
+      <circle cx="493" cy="598" r="7"/><circle cx="390" cy="690" r="7"/><circle cx="578" cy="704" r="8"/>
+      <circle cx="490" cy="738" r="7"/><circle cx="414" cy="804" r="7"/><circle cx="540" cy="800" r="6"/>
+    </g>
+    <g fill="#89e6ff">
+      <circle cx="436" cy="716" r="6"/><circle cx="524" cy="638" r="6"/><circle cx="458" cy="676" r="5"/>
+      <circle cx="616" cy="778" r="5"/><circle cx="342" cy="772" r="5"/>
+    </g>
+    <polygon points="480,492 488,512 509,512 492,523 499,543 480,531 461,543 468,523 451,512 472,512" fill="#ffe08a"/>
+    <circle cx="480" cy="510" r="30" fill="#ffe08a" opacity="0.25" filter="url(#nySoft)"/>
+  </g>
+  <!-- small trees -->
+  <g fill="#133c46">
+    <path d="M1650 760 L1590 872 L1710 872 Z"/><path d="M1650 720 L1606 802 L1694 802 Z"/>
+    <path d="M760 810 L710 902 L810 902 Z"/><path d="M760 778 L724 842 L796 842 Z"/>
+    <path d="M1726 838 L1690 912 L1762 912 Z"/>
+    <rect x="1642" y="870" width="16" height="30" fill="#3a2a22"/>
+    <rect x="752" y="900" width="16" height="26" fill="#3a2a22"/>
+  </g>
+  <!-- garland across foreground -->
+  <path d="M0 905 C300 990 620 960 960 900 C1300 840 1620 900 1920 980" fill="none" stroke="#2e3b68" stroke-width="3"/>
+  <g>
+    <circle cx="150" cy="943" r="9" fill="#ffd166"/><circle cx="320" cy="965" r="8" fill="#ff8ab8"/>
+    <circle cx="500" cy="963" r="9" fill="#8fe7ff"/><circle cx="680" cy="940" r="8" fill="#b9ff9e"/>
+    <circle cx="860" cy="908" r="9" fill="#ffd166"/><circle cx="1040" cy="881" r="8" fill="#ff8ab8"/>
+    <circle cx="1220" cy="868" r="9" fill="#8fe7ff"/><circle cx="1400" cy="880" r="8" fill="#ffd166"/>
+    <circle cx="1580" cy="912" r="9" fill="#b9ff9e"/><circle cx="1760" cy="952" r="8" fill="#ff8ab8"/>
+  </g>
+  <g opacity="0.42" filter="url(#nyBlur)">
+    <circle cx="150" cy="943" r="22" fill="#ffd166"/><circle cx="500" cy="963" r="20" fill="#8fe7ff"/>
+    <circle cx="860" cy="908" r="22" fill="#ffd166"/><circle cx="1220" cy="868" r="20" fill="#8fe7ff"/>
+    <circle cx="1580" cy="912" r="22" fill="#b9ff9e"/>
+  </g>
+  <!-- snowflakes -->
+  <g fill="#ffffff" opacity="0.75">
+    <circle cx="200" cy="420" r="3"/><circle cx="600" cy="480" r="2.4"/><circle cx="900" cy="380" r="3.2"/>
+    <circle cx="1320" cy="470" r="2.6"/><circle cx="1700" cy="410" r="3"/><circle cx="760" cy="560" r="2.2"/>
+    <circle cx="1140" cy="520" r="2.5"/><circle cx="1560" cy="580" r="2.4"/><circle cx="360" cy="570" r="2.2"/>
+    <circle cx="1820" cy="620" r="2.6"/><circle cx="100" cy="640" r="2.2"/>
+  </g>
+</svg>

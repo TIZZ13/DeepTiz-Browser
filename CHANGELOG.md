@@ -4,6 +4,13 @@ All notable changes to DeepTiz Browser are documented here. Format follows [Keep
 
 ## [1.2.0] — 2026-12-20 — Hot Fix
 
+### Added
+- Drag-and-drop tab reordering for running tabs (horizontal and vertical tab strip) with insertion indicator, animated slide, pinned/folder-aware sibling reordering, context-menu “Move tab left/right” actions, and session order sync.
+- Smooth new-tab entrance animation (fade/slide) with animated layout shift of existing tabs.
+- “Минимал + Новый год” widget style: festive minimal cards with twinkling garlands, corner Christmas trees, falling snow and warm gold accents.
+- Two static New Year wallpapers (`newyear-night.svg`, `winter-fairytale.svg`) and two live Canvas New Year wallpapers (`newyear`, `wintertale`) with snowfall, garlands, fireworks, cabin glow and aurora.
+- Startup splash set to 1 second.
+
 ### Fixed
 - Windows 11 Google/YouTube sign-in ("This browser or app may not be secure"): Google rejected the browser because Windows antifingerprinting exposed Linux Mesa WebGL vendor/renderer strings alongside a Windows platform, and Qt 6.8.3 WebEngine reports Chromium 122. WebGL now exposes realistic Windows ANGLE/D3D11 renderers, effective Chrome versions below 140 are normalized to a reduced Chrome 140 UA with realistic `140.0.7339.264` full-version high-entropy client hints, and `Sec-CH-UA-Platform` follows the effective platform. Verified against Google's sign-in flow with a Windows/Chromium-122 UA profile.
 - Flash of default settings when loading tabs/settings: internal `deeptiz://` pages now receive the current full state synchronously in HTML (`window.__DT_BOOT_STATE`); `common.js`, newtab and settings apply theme, wallpaper, font, language and control values before first paint, with the async QWebChannel state kept as a live-update fallback.

@@ -755,7 +755,7 @@
     function applyConfig(s, ui) {
         if (!s) return;
         var style = s.newTabWidgetStyle || 'deep';
-        if (['deep', 'apple', 'minimal'].indexOf(style) < 0) style = 'deep';
+        if (['deep', 'apple', 'minimal', 'minimalny'].indexOf(style) < 0) style = 'deep';
         if (layer.dataset.style !== style) layer.dataset.style = style;
         var enabled = s.newTabWidgetsEnabled !== false;
         layer.classList.toggle('dtw-off', !enabled);

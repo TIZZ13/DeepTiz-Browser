@@ -83,11 +83,12 @@ Settings::Settings(QObject* parent)
     static const QStringList wallpapers = {
         QStringLiteral("aurora"), QStringLiteral("mountains"), QStringLiteral("forest"),
         QStringLiteral("ocean"), QStringLiteral("city"), QStringLiteral("sakura"),
-        QStringLiteral("desert"), QStringLiteral("meadow"), QStringLiteral("none"),
+        QStringLiteral("desert"), QStringLiteral("meadow"),
+        QStringLiteral("newyear-night"), QStringLiteral("winter-fairytale"), QStringLiteral("none"),
         QStringLiteral("custom"),
         QStringLiteral("live-aurora"), QStringLiteral("live-mountains"), QStringLiteral("live-forest"),
         QStringLiteral("live-ocean"), QStringLiteral("live-sakura"), QStringLiteral("live-desert"),
-        QStringLiteral("live-meadow")
+        QStringLiteral("live-meadow"), QStringLiteral("live-newyear"), QStringLiteral("live-wintertale")
     };
     if (!wallpapers.contains(wall)) {
         m_values[QStringLiteral("newTabWallpaper")] = Theme::wallpaperFor(m_values.value(QStringLiteral("theme")).toString());
@@ -337,7 +338,7 @@ QVariant Settings::coerce(const QString& key, const QVariant& value) const
             return sounds.contains(sv) ? sv : QStringLiteral("creamy");
         }
         if (key == QLatin1String("newTabWidgetStyle")) {
-            static const QStringList styles = { QStringLiteral("deep"), QStringLiteral("apple"), QStringLiteral("minimal") };
+            static const QStringList styles = { QStringLiteral("deep"), QStringLiteral("apple"), QStringLiteral("minimal"), QStringLiteral("minimalny") };
             return styles.contains(sv) ? sv : QStringLiteral("deep");
         }
         if (key == QLatin1String("newTabWidgetsLayout")) return sv.left(16384);

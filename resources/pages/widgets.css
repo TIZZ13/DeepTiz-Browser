@@ -46,6 +46,30 @@
     --dtw-sheen: none;
     --dtw-sheen-op: 0;
 }
+.widgets-layer[data-style="minimalny"] {
+    --dtw-radius: 15px;
+    --dtw-bg: rgba(11, 14, 22, .46);
+    --dtw-border: rgba(255, 219, 140, .18);
+    --dtw-shadow: 0 8px 26px rgba(0, 0, 0, .24), 0 0 0 1px rgba(255, 215, 130, .04);
+    --dtw-shadow-hover: 0 14px 34px rgba(0, 0, 0, .30), 0 0 22px rgba(255, 200, 110, .12);
+    --dtw-blur: blur(10px) saturate(118%);
+    --dtw-sheen: radial-gradient(120% 80% at 50% -18%, rgba(255, 220, 140, .22), transparent 62%);
+    --dtw-sheen-op: .65;
+}
+.widgets-layer[data-style="minimalny"] .widget {
+    border-color: var(--dtw-border);
+    background-image: linear-gradient(180deg, rgba(255, 220, 140, .05), transparent 38%);
+}
+.widgets-layer[data-style="minimalny"] .dtw-cap {
+    color: #f4dca4;
+    letter-spacing: .11em;
+}
+.widgets-layer[data-style="minimalny"] .dtw-pill.accent,
+.widgets-layer[data-style="minimalny"] .dtw-btn.primary {
+    background: linear-gradient(135deg, #b23a48, #d9913a);
+    border-color: rgba(255, 228, 170, .35);
+    color: #fff8e8;
+}
 
 .widgets-layer.dtw-off { opacity: 0; }
 .widgets-layer.dtw-off .widget { pointer-events: none; opacity: 0 !important; animation: none !important; transform: translateY(10px) scale(.96) !important; }

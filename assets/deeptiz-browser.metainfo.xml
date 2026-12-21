@@ -22,7 +22,7 @@
   <releases>
     <release version="1.2.0" date="2026-12-20">
       <description>
-        <p>Hot Fix 1.2.0: fixes Windows Google/YouTube sign-in (modern Chrome 140 UA/client hints plus Windows ANGLE/D3D11 WebGL renderer instead of Linux Mesa), eliminates the flash of default settings on internal pages via synchronous boot state, and speeds up launch/tabs/pages with a direct Chromium network path when no proxy extension exists, worker-thread local proxy for VPN extensions, deferred extension backgrounds, removal of the startup cookie wait, 0.56 s splash, lazy font registration, cached internal assets, lazy livewall loading and faster LZMA2/fast Windows installer compression.</p>
+        <p>Hot Fix 1.2.0: fixes Windows Google/YouTube sign-in (modern Chrome 140 UA/client hints plus Windows ANGLE/D3D11 WebGL renderer instead of Linux Mesa), eliminates the flash of default settings on internal pages via synchronous boot state, and speeds up launch/tabs/pages with a direct Chromium network path when no proxy extension exists, worker-thread local proxy for VPN extensions, deferred extension backgrounds, removal of the startup cookie wait, 1 s splash, lazy font registration, cached internal assets, lazy livewall loading and faster LZMA2/fast Windows installer compression.</p>
       </description>
     </release>
     <release version="1.1.6" date="2026-12-20">

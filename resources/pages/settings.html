@@ -408,7 +408,7 @@
         .feature b { color: var(--text); font-weight: 500; }
 
         /* ---- Выбор стиля виджетов и галерея предпросмотра ---- */
-        .widget-style-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 4px; }
+        .widget-style-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; margin-top: 4px; }
         .wstyle-card {
             display: flex; flex-direction: column; align-items: stretch; text-align: left;
             padding: 0; border: 1px solid var(--border); border-radius: 14px;
@@ -439,6 +439,14 @@
         .wstyle-card[data-wstyle="minimal"] .ws-chip {
             border-radius: 9px; border-color: rgba(255, 255, 255, .075);
             background: rgba(10, 13, 18, .46); box-shadow: 0 4px 12px rgba(0, 0, 0, .18);
+        }
+        .wstyle-card[data-wstyle="minimalny"] .ws-chip {
+            border-radius: 9px; border-color: rgba(255, 219, 140, .28);
+            background: linear-gradient(180deg, rgba(255, 220, 140, .10), rgba(11, 14, 22, .50));
+            box-shadow: 0 4px 14px rgba(0, 0, 0, .20), 0 0 14px rgba(255, 200, 110, .12);
+        }
+        .wstyle-card[data-wstyle="minimalny"] .wstyle-prev {
+            background: radial-gradient(90% 130% at 50% -25%, rgba(255, 214, 120, .22), transparent 55%), rgba(0, 0, 0, .24);
         }
         .ws-dial { position: relative; width: 26px; height: 26px; border-radius: 50%; border: 1.5px solid rgba(255, 255, 255, .55); }
         .ws-hand { position: absolute; left: 50%; top: 50%; width: 1.5px; background: #fff; border-radius: 1px; transform-origin: 50% 100%; }
@@ -479,6 +487,14 @@
             --pv-shadow: 0 5px 14px rgba(0, 0, 0, .18);
             --pv-blur: blur(10px) saturate(115%);
             --pv-sheen: none;
+        }
+        .widget-preview-grid[data-wstyle="minimalny"] {
+            --pv-radius: 14px;
+            --pv-bg: linear-gradient(180deg, rgba(255, 220, 140, .08), rgba(11, 14, 22, .50));
+            --pv-border: rgba(255, 219, 140, .22);
+            --pv-shadow: 0 5px 16px rgba(0, 0, 0, .20), 0 0 14px rgba(255, 200, 110, .10);
+            --pv-blur: blur(10px) saturate(118%);
+            --pv-sheen: radial-gradient(120% 80% at 50% -18%, rgba(255, 220, 140, .22), transparent 62%);
         }
         .wcard {
             display: flex; flex-direction: column; align-items: stretch; text-align: left;
@@ -746,6 +762,14 @@
                         <span class="wall-thumb" style="background-image:url('/assets/wallpapers/meadow.svg')"></span>
                         <span class="wall-meta"><span>Весенний луг</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4.5 4.5L19 7"/></svg></span>
                     </button>
+                    <button type="button" class="wall-card" data-wall="newyear-night">
+                        <span class="wall-thumb" style="background-image:url('/assets/wallpapers/newyear-night.svg')"></span>
+                        <span class="wall-meta"><span>Новогодняя ночь</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4.5 4.5L19 7"/></svg></span>
+                    </button>
+                    <button type="button" class="wall-card" data-wall="winter-fairytale">
+                        <span class="wall-thumb" style="background-image:url('/assets/wallpapers/winter-fairytale.svg')"></span>
+                        <span class="wall-meta"><span>Зимняя сказка</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4.5 4.5L19 7"/></svg></span>
+                    </button>
                     <button type="button" class="wall-card" data-wall="none">
                         <span class="wall-thumb none"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 16 5-5 4 4 3-3 6 6"/></svg></span>
                         <span class="wall-meta"><span>Без обоев</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4.5 4.5L19 7"/></svg></span>
@@ -789,6 +813,14 @@
                         <button type="button" class="wall-card" data-wall="live-meadow">
                             <span class="wall-thumb" style="background-image:url('/assets/wallpapers/meadow.svg')"><span class="wall-live-tag">LIVE</span></span>
                             <span class="wall-meta"><span>Летний луг</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4.5 4.5L19 7"/></svg></span>
+                        </button>
+                        <button type="button" class="wall-card" data-wall="live-newyear">
+                            <span class="wall-thumb" style="background-image:url('/assets/wallpapers/newyear-night.svg')"><span class="wall-live-tag">LIVE</span></span>
+                            <span class="wall-meta"><span>Новогодний снегопад</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4.5 4.5L19 7"/></svg></span>
+                        </button>
+                        <button type="button" class="wall-card" data-wall="live-wintertale">
+                            <span class="wall-thumb" style="background-image:url('/assets/wallpapers/winter-fairytale.svg')"><span class="wall-live-tag">LIVE</span></span>
+                            <span class="wall-meta"><span>Зимняя сказка</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4.5 4.5L19 7"/></svg></span>
                         </button>
                     </div>
                     <div class="wall-live-note">Живые пейзажи рисуются плавно в реальном времени и замирают, когда вкладка не видна. Затемнение и размытие ниже действуют и на них.</div>
@@ -1013,7 +1045,7 @@
                 <div class="setting-row stack">
                     <div class="label">
                         <div class="name">Стиль виджетов</div>
-                        <div class="desc">DeepTiz — матовое тёмное стекло в тон браузера; Apple Glass — прозрачное стекло с крупным скруглением и бликом; Минимал — лёгкие полупрозрачные карточки. Стиль сразу виден в предпросмотре ниже.</div>
+                        <div class="desc">DeepTiz — матовое тёмное стекло в тон браузера; Apple Glass — прозрачное стекло с крупным скруглением и бликом; Минимал — лёгкие полупрозрачные карточки; Минимал + Новый год — те же лёгкие карточки с праздничными гирляндами, ёлочками и снегом. Стиль сразу виден в предпросмотре ниже.</div>
                     </div>
                     <div class="widget-style-grid" id="widgetStyleGrid">
                         <button type="button" class="wstyle-card" data-wstyle="deep">
@@ -1030,6 +1062,11 @@
                             <span class="wstyle-prev"><span class="ws-chip ws-clock"><span class="ws-dial"><span class="ws-hand h"></span><span class="ws-hand m"></span></span></span><span class="ws-chip ws-cal"><span class="ws-cal-grid"><i></i><i></i><i></i><i></i><i></i><i class="on"></i><i></i><i></i><i></i><i></i><i></i><i></i></span></span></span>
                             <span class="wstyle-title"><span>Минимал</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4.5 4.5L19 7"/></svg></span>
                             <span class="wstyle-desc">Лёгкие полупрозрачные карточки</span>
+                        </button>
+                        <button type="button" class="wstyle-card" data-wstyle="minimalny">
+                            <span class="wstyle-prev"><span class="ws-chip ws-clock"><span class="ws-dial"><span class="ws-hand h"></span><span class="ws-hand m"></span></span></span><span class="ws-chip ws-cal"><span class="ws-cal-grid"><i></i><i></i><i></i><i></i><i></i><i class="on"></i><i></i><i></i><i></i><i></i><i></i><i></i></span></span></span>
+                            <span class="wstyle-title"><span>Минимал + Новый год</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4.5 4.5L19 7"/></svg></span>
+                            <span class="wstyle-desc">Лёгкие карточки с гирляндами и ёлочками</span>
                         </button>
                     </div>
                 </div>
@@ -1752,7 +1789,7 @@
 
     function syncWidgetPickers(s) {
         var style = s.newTabWidgetStyle || 'deep';
-        if (['deep', 'apple', 'minimal'].indexOf(style) < 0) style = 'deep';
+        if (['deep', 'apple', 'minimal', 'minimalny'].indexOf(style) < 0) style = 'deep';
         document.querySelectorAll('.wstyle-card').forEach(function (el) {
             el.classList.toggle('active', el.dataset.wstyle === style);
         });

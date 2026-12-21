@@ -3,13 +3,17 @@
 #include "theme.h"
 #include "widgets.h"
 
+#include <QApplication>
 #include <QContextMenuEvent>
+#include <QCursor>
+#include <QEasingCurve>
 #include <QEnterEvent>
 #include <QFontMetrics>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QSet>
 #include <QPainterPath>
+#include <QPointer>
 #include <QWindow>
 #include "i18n.h"
 
@@ -66,6 +70,36 @@ TabItem::TabItem(Theme* theme, QWidget* parent)
         m_closeT = v.toReal();
         update();
     });
+
+    m_appearAnim = new QVariantAnimation(this);
+    m_appearAnim->setDuration(210);
+    m_appearAnim->setEasingCurve(QEasingCurve::OutCubic);
+    connect(m_appearAnim, &QVariantAnimation::valueChanged, this, [this](const QVariant& v) {
+        m_appearT = qBound(0.0, v.toReal(), 1.0);
+        update();
+    });
+}
+
+void TabItem::playAppear()
+{
+    if (!m_theme || !m_theme->animations()) {
+        m_appearT = 1.0;
+        update();
+        return;
+    }
+    m_appearAnim->stop();
+    m_appearT = 0.0;
+    m_appearAnim->setStartValue(0.0);
+    m_appearAnim->setEndValue(1.0);
+    m_appearAnim->start();
+    update();
+}
+
+void TabItem::setDragVisual(bool dragging)
+{
+    if (m_dragVisual == dragging) return;
+    m_dragVisual = dragging;
+    update();
 }
 
 void TabItem::setTitle(const QString& title)
@@ -157,6 +191,14 @@ void TabItem::paintEvent(QPaintEvent* event)
     QPainter p(this);
     p.setRenderHint(QPainter::Antialiasing, true);
     p.setRenderHint(QPainter::SmoothPixmapTransform, true);
+    if (m_appearT < 0.999) {
+        p.setOpacity(qBound(0.0, m_appearT, 1.0));
+        p.translate((1.0 - m_appearT) * 10.0, 0.0);
+    }
+    if (m_dragVisual) {
+        p.setOpacity(p.opacity() * 0.86);
+        p.translate(0.0, -2.0);
+    }
 
     const QRectF r = QRectF(rect()).adjusted(2.0, 0.5, -2.0, -0.5);
     const QPainterPath path = roundedPath(r, 9.0, 9.0, 9.0, 9.0);
@@ -281,10 +323,14 @@ void TabItem::mousePressEvent(QMouseEvent* event)
     if (event->button() == Qt::LeftButton) {
         if (closeVisible() && closeRect().contains(event->position())) {
             m_pressedOnClose = true;
+            m_pressPending = false;
         } else {
             m_pressedOnClose = false;
-            emit activateRequested();
+            m_pressPending = true;
+            m_dragging = false;
+            m_pressGlobal = event->globalPosition().toPoint();
         }
+        emit activateRequested();
         event->accept();
         return;
     }
@@ -298,6 +344,15 @@ void TabItem::mousePressEvent(QMouseEvent* event)
 
 void TabItem::mouseReleaseEvent(QMouseEvent* event)
 {
+    if (event->button() == Qt::LeftButton && m_dragging) {
+        m_dragging = false;
+        m_pressPending = false;
+        setCursor(Qt::PointingHandCursor);
+        emit dragFinished(this, event->globalPosition().toPoint());
+        event->accept();
+        return;
+    }
+    m_pressPending = false;
     if (event->button() == Qt::LeftButton && m_pressedOnClose) {
         m_pressedOnClose = false;
         if (closeVisible() && closeRect().contains(event->position())) {
@@ -323,13 +378,29 @@ void TabItem::mouseDoubleClickEvent(QMouseEvent* event)
 
 void TabItem::mouseMoveEvent(QMouseEvent* event)
 {
+    const QPoint gp = event->globalPosition().toPoint();
+    if ((event->buttons() & Qt::LeftButton) && m_pressPending && !m_pressedOnClose) {
+        if ((gp - m_pressGlobal).manhattanLength() >= QApplication::startDragDistance()) {
+            m_pressPending = false;
+            m_dragging = true;
+            setCursor(Qt::ClosedHandCursor);
+            emit dragStarted(this);
+            emit dragMoved(this, gp);
+            event->accept();
+            return;
+        }
+    }
+    if (m_dragging) {
+        emit dragMoved(this, gp);
+        event->accept();
+        return;
+    }
     const bool over = closeVisible() && closeRect().contains(event->position());
     if (over != m_closeHover) {
         m_closeHover = over;
         animateTo(m_closeAnim, over ? 1.0 : 0.0);
         update();
     }
-    Q_UNUSED(event);
 }
 
 void TabItem::enterEvent(QEnterEvent* event)
@@ -654,10 +725,57 @@ TabItem* TabStrip::addItem(const QString& title, const QIcon& icon, bool loading
     connect(item, &TabItem::contextMenuRequested, this, [this, item](const QPoint& gp) {
         if (m_items.contains(item)) emit tabContextMenuRequested(item, gp);
     });
-    item->show();
+    connect(item, &TabItem::dragStarted, this, [this](TabItem* it) { onItemDragStarted(it); });
+    connect(item, &TabItem::dragMoved, this, [this](TabItem* it, const QPoint& gp) { onItemDragMoved(it, gp); });
+    connect(item, &TabItem::dragFinished, this, [this](TabItem* it, const QPoint& gp) { onItemDragFinished(it, gp); });
+    m_animateLayout = true;
     relayout();
+    m_animateLayout = false;
+    item->playAppear();
     updateGeometry();
     return item;
+}
+
+bool TabStrip::canMoveItem(TabItem* item, int delta) const
+{
+    if (!item || !m_items.contains(item) || delta == 0) return false;
+    const QList<TabItem*> sibs = siblingsOf(item);
+    if (sibs.isEmpty()) return false;
+    int idx = 0;
+    for (TabItem* s : m_items) {
+        if (s == item) break;
+        if (sibs.contains(s)) ++idx;
+    }
+    const int target = idx + delta;
+    return target >= 0 && target < sibs.size();
+}
+
+void TabStrip::moveItemStep(TabItem* item, int delta)
+{
+    if (!canMoveItem(item, delta)) return;
+    const QList<TabItem*> sibs = siblingsOf(item);
+    int idx = 0;
+    for (TabItem* s : m_items) {
+        if (s == item) break;
+        if (sibs.contains(s)) ++idx;
+    }
+    const int target = idx + delta;
+    const QList<TabItem*> beforeOrder = m_items;
+    m_items.removeOne(item);
+    if (target < sibs.size()) {
+        const int pos = m_items.indexOf(sibs.at(target));
+        m_items.insert(pos < 0 ? m_items.size() : pos, item);
+    } else {
+        const int pos = m_items.indexOf(sibs.last());
+        m_items.insert(pos < 0 ? m_items.size() : pos + 1, item);
+    }
+    if (beforeOrder == m_items) return;
+    m_animateLayout = true;
+    relayout();
+    m_animateLayout = false;
+    updateGeometry();
+    update();
+    emit itemsReordered();
 }
 
 void TabStrip::removeItem(TabItem* item)
@@ -868,6 +986,16 @@ void TabStrip::relayout()
         if (!placed.contains(f)) entries.append({ f, true, nullptr });
     }
 
+    QHash<QWidget*, QRect> oldGeos;
+    if (m_animateLayout) {
+        for (const Entry& e : entries) {
+            if (e.w != m_dragItem && e.w->isVisible()
+                && e.w->width() > 0 && e.w->height() > 0) {
+                oldGeos.insert(e.w, e.w->geometry());
+            }
+        }
+    }
+
     for (TabItem* item : std::as_const(m_items)) item->hide();
     for (FolderItem* f : std::as_const(m_folders)) f->hide();
     for (const Entry& e : entries) e.w->show();
@@ -876,13 +1004,15 @@ void TabStrip::relayout()
         const int w = qMax(0, width() - 8);
         int y = 6;
         for (const Entry& e : entries) {
+            QRect target;
             if (e.folder) {
-                e.w->setGeometry(4, y, w, 36);
+                target = QRect(4, y, w, 36);
             } else {
                 const bool member = m_itemFolders.value(e.item, nullptr) != nullptr;
                 const int indent = member ? 14 : 0;
-                e.w->setGeometry(4 + indent, y, qMax(40, w - indent), 36);
+                target = QRect(4 + indent, y, qMax(40, w - indent), 36);
             }
+            setAnimatedGeometry(e.w, target, oldGeos);
             y += 40;
         }
         m_newButton->setGeometry(4, y, w, 36);
@@ -912,7 +1042,7 @@ void TabStrip::relayout()
         else if (e.folder) w = qBound(84, qMin(168, w), 168);
         else w = qBound(28, qMin(228, w), 228);
         if (x + w > width() - 34) w = qMax(0, width() - 34 - x);
-        if (w > 0) e.w->setGeometry(x, y, w, itemH);
+        if (w > 0) setAnimatedGeometry(e.w, QRect(x, y, w, itemH), oldGeos);
         x += w;
     }
     const int nb = 28;
@@ -921,6 +1051,174 @@ void TabStrip::relayout()
     m_newButton->setGeometry(nbx, (h - nb) / 2, nb, nb);
     m_newButton->raise();
     if (minimumHeight() != 0) setMinimumHeight(0);
+}
+
+void TabStrip::setAnimatedGeometry(QWidget* w, const QRect& target, const QHash<QWidget*, QRect>& oldGeos)
+{
+    if (!w) return;
+    auto it = m_geomAnims.find(w);
+    if (it != m_geomAnims.end()) {
+        if (it.value()) {
+            it.value()->stop();
+            it.value()->deleteLater();
+        }
+        m_geomAnims.erase(it);
+    }
+    const bool hasOld = oldGeos.contains(w);
+    const QRect start = hasOld ? oldGeos.value(w) : QRect();
+    const bool canAnimate = m_animateLayout && m_theme && m_theme->animations()
+        && hasOld && start.isValid() && start != target
+        && w != m_dragItem && target.width() > 0 && target.height() > 0;
+    if (!canAnimate) {
+        w->setGeometry(target);
+        return;
+    }
+    w->setGeometry(start);
+    auto* anim = new QVariantAnimation(this);
+    anim->setDuration(190);
+    anim->setEasingCurve(QEasingCurve::OutCubic);
+    anim->setStartValue(start);
+    anim->setEndValue(target);
+    QPointer<QWidget> guard(w);
+    connect(anim, &QVariantAnimation::valueChanged, this, [guard](const QVariant& v) {
+        if (guard) guard->setGeometry(v.toRect());
+    });
+    connect(anim, &QVariantAnimation::finished, this, [this, anim]() {
+        for (auto it = m_geomAnims.begin(); it != m_geomAnims.end(); ++it) {
+            if (it.value() == anim) {
+                m_geomAnims.erase(it);
+                break;
+            }
+        }
+        anim->deleteLater();
+    });
+    m_geomAnims.insert(w, anim);
+    anim->start();
+}
+
+QList<TabItem*> TabStrip::siblingsOf(TabItem* item) const
+{
+    QList<TabItem*> out;
+    if (!item || !m_items.contains(item)) return out;
+    const bool pinned = m_pinned.contains(item);
+    FolderItem* folder = m_itemFolders.value(item, nullptr);
+    for (TabItem* it : m_items) {
+        if (it == item) continue;
+        if (m_pinned.contains(it) != pinned) continue;
+        if (m_itemFolders.value(it, nullptr) != folder) continue;
+        if (!it->isVisible() || it->width() < 2) continue;
+        out.append(it);
+    }
+    return out;
+}
+
+int TabStrip::insertionIndexAt(TabItem* item, const QPoint& localCenter, QRectF* indicator) const
+{
+    if (indicator) *indicator = QRectF();
+    const QList<TabItem*> sibs = siblingsOf(item);
+    if (sibs.isEmpty()) return 0;
+    int idx = 0;
+    if (m_vertical) {
+        for (TabItem* s : sibs) {
+            if (localCenter.y() > s->geometry().center().y()) ++idx;
+        }
+        if (indicator) {
+            const int y = idx < sibs.size() ? sibs.at(idx)->geometry().top()
+                                            : sibs.last()->geometry().bottom() + 1;
+            *indicator = QRectF(10.0, y - 1.5, qMax(20, width() - 20), 3.0);
+        }
+    } else {
+        for (TabItem* s : sibs) {
+            if (localCenter.x() > s->geometry().center().x()) ++idx;
+        }
+        if (indicator) {
+            const int x = idx < sibs.size() ? sibs.at(idx)->geometry().left()
+                                            : sibs.last()->geometry().right() + 1;
+            const int top = qMax(3, sibs.first()->geometry().top() + 2);
+            const int bottom = qMin(height() - 3, sibs.first()->geometry().bottom() - 2);
+            *indicator = QRectF(x - 1.5, top, 3.0, qMax(8, bottom - top));
+        }
+    }
+    return idx;
+}
+
+void TabStrip::onItemDragStarted(TabItem* item)
+{
+    if (!item || !m_items.contains(item) || m_dragItem) return;
+    m_dragItem = item;
+    m_dragGrab = QCursor::pos() - item->mapToGlobal(QPoint(0, 0));
+    m_dragInsertIndex = -1;
+    m_dragIndicator = QRectF();
+    item->setDragVisual(true);
+    item->raise();
+    m_animateLayout = false;
+    update();
+}
+
+void TabStrip::onItemDragMoved(TabItem* item, const QPoint& globalPos)
+{
+    if (!item || item != m_dragItem) return;
+    const QPoint local = mapFromGlobal(globalPos);
+    QRect target = item->geometry();
+    if (m_vertical) {
+        const int maxY = qMax(4, height() - target.height() - 4);
+        target.moveTop(qBound(4, local.y() - m_dragGrab.y(), maxY));
+    } else {
+        const int maxX = qMax(0, width() - target.width());
+        target.moveLeft(qBound(0, local.x() - m_dragGrab.x(), maxX));
+    }
+    item->setGeometry(target);
+    QRectF ind;
+    m_dragInsertIndex = insertionIndexAt(item, target.center(), &ind);
+    m_dragIndicator = ind;
+    update();
+}
+
+void TabStrip::onItemDragFinished(TabItem* item, const QPoint& globalPos)
+{
+    Q_UNUSED(globalPos);
+    if (!item || item != m_dragItem) return;
+    QRectF ind;
+    const int insert = insertionIndexAt(item, item->geometry().center(), &ind);
+    m_dragInsertIndex = insert;
+    m_dragIndicator = ind;
+
+    const QList<TabItem*> sibs = siblingsOf(item);
+    const QList<TabItem*> beforeOrder = m_items;
+    if (!sibs.isEmpty()) {
+        m_items.removeOne(item);
+        if (insert < sibs.size()) {
+            const int pos = m_items.indexOf(sibs.at(insert));
+            m_items.insert(pos < 0 ? m_items.size() : pos, item);
+        } else {
+            const int pos = m_items.indexOf(sibs.last());
+            m_items.insert(pos < 0 ? m_items.size() : pos + 1, item);
+        }
+    }
+    const bool changed = (beforeOrder != m_items);
+    item->setDragVisual(false);
+    m_dragItem = nullptr;
+    m_dragInsertIndex = -1;
+    m_dragIndicator = QRectF();
+    m_animateLayout = true;
+    relayout();
+    m_animateLayout = false;
+    updateGeometry();
+    update();
+    if (changed) emit itemsReordered();
+}
+
+void TabStrip::paintEvent(QPaintEvent* event)
+{
+    QWidget::paintEvent(event);
+    if (!m_dragItem || m_dragInsertIndex < 0 || m_dragIndicator.isNull() || !m_theme) return;
+    QPainter p(this);
+    p.setRenderHint(QPainter::Antialiasing, true);
+    QColor col = m_theme->colors().accent;
+    col.setAlpha(235);
+    p.setPen(Qt::NoPen);
+    p.setBrush(col);
+    p.drawRoundedRect(m_dragIndicator, 2.0, 2.0);
 }
 
 void TabStrip::mousePressEvent(QMouseEvent* event)

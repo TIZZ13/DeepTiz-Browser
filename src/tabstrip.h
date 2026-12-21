@@ -26,6 +26,8 @@ public:
     bool isSplit() const { return m_split; }
     void setPinned(bool pinned);
     bool isPinned() const { return m_pinned; }
+    void playAppear();
+    void setDragVisual(bool dragging);
 
     QSize sizeHint() const override { return QSize(180, 36); }
     QSize minimumSizeHint() const override { return QSize(26, 36); }
@@ -34,6 +36,9 @@ signals:
     void activateRequested();
     void closeRequested();
     void contextMenuRequested(const QPoint& globalPos);
+    void dragStarted(TabItem* item);
+    void dragMoved(TabItem* item, const QPoint& globalPos);
+    void dragFinished(TabItem* item, const QPoint& globalPos);
 
 protected:
     void paintEvent(QPaintEvent* event) override;
@@ -60,6 +65,12 @@ private:
     bool m_hover = false;
     bool m_closeHover = false;
     bool m_pressedOnClose = false;
+    bool m_pressPending = false;
+    bool m_dragging = false;
+    bool m_dragVisual = false;
+    QPoint m_pressGlobal;
+    qreal m_appearT = 1.0;
+    QVariantAnimation* m_appearAnim = nullptr;
     qreal m_hoverT = 0.0;
     qreal m_activeT = 0.0;
     qreal m_closeT = 0.0;
@@ -144,6 +155,9 @@ public:
     TabItem* addItem(const QString& title, const QIcon& icon = QIcon(), bool loading = false);
     void removeItem(TabItem* item);
     TabItem* itemAt(int index) const;
+    const QList<TabItem*>& items() const { return m_items; }
+    bool canMoveItem(TabItem* item, int delta) const;
+    void moveItemStep(TabItem* item, int delta);
     int count() const { return m_items.size(); }
     int currentIndex() const { return m_currentIndex; }
     void setCurrentIndex(int index);
@@ -166,6 +180,7 @@ signals:
     void newTabRequested();
     void tabActivated(TabItem* item);
     void tabCloseRequested(TabItem* item);
+    void itemsReordered();
     void tabContextMenuRequested(TabItem* item, const QPoint& globalPos);
     void folderContextMenuRequested(FolderItem* folder, const QPoint& globalPos);
     void folderToggled(FolderItem* folder);
@@ -174,10 +189,17 @@ protected:
     void resizeEvent(QResizeEvent* event) override;
     void mousePressEvent(QMouseEvent* event) override;
     void mouseDoubleClickEvent(QMouseEvent* event) override;
+    void paintEvent(QPaintEvent* event) override;
 
 private:
     void relayout();
     int verticalRequiredHeight() const;
+    QList<TabItem*> siblingsOf(TabItem* item) const;
+    int insertionIndexAt(TabItem* item, const QPoint& localCenter, QRectF* indicator) const;
+    void setAnimatedGeometry(QWidget* w, const QRect& target, const QHash<QWidget*, QRect>& oldGeos);
+    void onItemDragStarted(TabItem* item);
+    void onItemDragMoved(TabItem* item, const QPoint& globalPos);
+    void onItemDragFinished(TabItem* item, const QPoint& globalPos);
 
     Theme* m_theme = nullptr;
     bool m_vertical = false;
@@ -187,4 +209,11 @@ private:
     QSet<TabItem*> m_pinned;
     int m_currentIndex = -1;
     NewTabButton* m_newButton = nullptr;
+    QList<int> m_layoutSlots;
+    TabItem* m_dragItem = nullptr;
+    QPoint m_dragGrab;
+    int m_dragInsertIndex = -1;
+    QRectF m_dragIndicator;
+    bool m_animateLayout = false;
+    QHash<QWidget*, QVariantAnimation*> m_geomAnims;
 };
