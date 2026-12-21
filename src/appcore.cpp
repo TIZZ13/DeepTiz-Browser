@@ -192,6 +192,7 @@ void AppCore::applyTypingSettingsLive()
         for (BrowserTab* tab : w->tabs()) {
             if (tab && tab->page()) tab->page()->runJavaScript(js);
         }
+        w->updateTypingPanel(js);
     }
 }
 

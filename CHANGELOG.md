@@ -11,11 +11,11 @@ All notable changes to DeepTiz Browser are documented here. Format follows [Keep
 - Two static New Year wallpapers (`newyear-night.svg`, `winter-fairytale.svg`) and two live Canvas New Year wallpapers (`newyear`, `wintertale`) with snowfall, garlands, fireworks, cabin glow and aurora.
 - Startup splash set to 1 second.
 - Two more static New Year wallpapers (`newyear-city.svg`, `newyear-lights.svg`) and two more live scenes (`newyearcity`, `fireworks`) — 4 static + 4 live New Year wallpapers total.
-- Adjustable vertical tabs width (`verticalTabsWidth`, 180–460 px) with live slider in Settings → Appearance.
+- Adjustable vertical tabs width (`verticalTabsWidth`, 72–460 px) with live slider in Settings → Appearance; compact icon-only tabs when narrowed below ~100 px.
 - Glass in-browser dropdowns for typing style and typing sound selection (replacing native OS selects).
 
 ### Fixed
-- Typing animations stopped after ~250 ms because the visibility guard treated the overlay's own transparent `-webkit-text-fill-color` (`dt-typing-on`) as invisible and deactivated the mirror; fixed for settings preview, new-tab search and website inputs.
+- Typing animations stopped after ~250 ms because the visibility guard treated the overlay's own transparent `-webkit-text-fill-color` (`dt-typing-on`) as invisible and deactivated the mirror; fixed for settings preview, new-tab search and website inputs; also fixed live typing-style changes in the built-in Settings side panel (its separate web page now receives `__dtTypingSet` updates too).
 - Windows 11 Google/YouTube sign-in ("This browser or app may not be secure"): Google rejected the browser because Windows antifingerprinting exposed Linux Mesa WebGL vendor/renderer strings alongside a Windows platform, and Qt 6.8.3 WebEngine reports Chromium 122. WebGL now exposes realistic Windows ANGLE/D3D11 renderers, effective Chrome versions below 140 are normalized to a reduced Chrome 140 UA with realistic `140.0.7339.264` full-version high-entropy client hints, and `Sec-CH-UA-Platform` follows the effective platform. Verified against Google's sign-in flow with a Windows/Chromium-122 UA profile.
 - Flash of default settings when loading tabs/settings: internal `deeptiz://` pages now receive the current full state synchronously in HTML (`window.__DT_BOOT_STATE`); `common.js`, newtab and settings apply theme, wallpaper, font, language and control values before first paint, with the async QWebChannel state kept as a live-update fallback.
 

@@ -659,17 +659,25 @@ void NewTabButton::paintEvent(QPaintEvent* event)
             p.drawPath(roundedPath(r, 8.0, 8.0, 8.0, 8.0));
         }
         const QPixmap pm = Icons::pixmap(QStringLiteral("plus"), 16, fg);
-        if (!pm.isNull()) {
-            const QSize lg = pm.size() / pm.devicePixelRatio();
-            p.drawPixmap(QPointF(r.left() + 12.0, r.center().y() - lg.height() / 2.0), pm);
+        if (width() < 132) {
+            if (!pm.isNull()) {
+                const QSize lg = pm.size() / pm.devicePixelRatio();
+                p.drawPixmap(QPointF(r.center().x() - lg.width() / 2.0,
+                                     r.center().y() - lg.height() / 2.0), pm);
+            }
+        } else {
+            if (!pm.isNull()) {
+                const QSize lg = pm.size() / pm.devicePixelRatio();
+                p.drawPixmap(QPointF(r.left() + 12.0, r.center().y() - lg.height() / 2.0), pm);
+            }
+            QFont f = font();
+            f.setPixelSize(12);
+            f.setWeight(QFont::Normal);
+            p.setFont(f);
+            p.setPen(fg);
+            p.drawText(QRectF(r.left() + 38.0, r.top(), r.width() - 44.0, r.height()),
+                       Qt::AlignVCenter | Qt::AlignLeft, I18n::t(QStringLiteral("Новая вкладка")));
         }
-        QFont f = font();
-        f.setPixelSize(12);
-        f.setWeight(QFont::Normal);
-        p.setFont(f);
-        p.setPen(fg);
-        p.drawText(QRectF(r.left() + 38.0, r.top(), r.width() - 44.0, r.height()),
-                   Qt::AlignVCenter | Qt::AlignLeft, I18n::t(QStringLiteral("Новая вкладка")));
     } else {
         const QRectF r = QRectF(rect()).adjusted(2.0, 2.0, -2.0, -2.0);
         if (hov > 0.001) {
@@ -944,7 +952,7 @@ QSize TabStrip::sizeHint() const
 
 QSize TabStrip::minimumSizeHint() const
 {
-    if (m_vertical) return QSize(120, verticalRequiredHeight());
+    if (m_vertical) return QSize(56, verticalRequiredHeight());
     return QSize(72, 34);
 }
 

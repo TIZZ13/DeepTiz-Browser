@@ -29,6 +29,7 @@ public:
     void refreshTheme();
     void refreshLanguage();
     void applyFontUpdate(const QString& js);
+    void applyTypingUpdate(const QString& js);
     void syncGeometry(bool animate = false);
 
 signals:

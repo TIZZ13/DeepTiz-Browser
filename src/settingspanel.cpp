@@ -174,6 +174,11 @@ void SettingsPanel::applyFontUpdate(const QString& js)
     if (m_page && !js.isEmpty()) m_page->runJavaScript(js);
 }
 
+void SettingsPanel::applyTypingUpdate(const QString& js)
+{
+    if (m_page && !js.isEmpty()) m_page->runJavaScript(js);
+}
+
 void SettingsPanel::syncGeometry(bool animate)
 {
     QWidget* host = parentWidget();

@@ -69,6 +69,7 @@ public:
     bool isSplitActive() const { return m_splitRight != nullptr; }
     void activatePaneForTab(BrowserTab* tab);
     void updateFontPanel(const QString& js);
+    void updateTypingPanel(const QString& js);
     void showPageContextMenu(BrowserTab* tab, const QPoint& globalPos, const ContextMenuData& data);
 
 protected:

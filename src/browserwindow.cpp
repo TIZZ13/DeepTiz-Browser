@@ -666,7 +666,7 @@ void BrowserWindow::applyAppearanceSettings()
     Theme* th = m_core->theme();
     const bool compact = th->compact();
     const bool vertical = s->flag(QStringLiteral("verticalTabs"));
-    const int verticalWidth = qBound(180, s->num(QStringLiteral("verticalTabsWidth"), 244), 460);
+    const int verticalWidth = qBound(72, s->num(QStringLiteral("verticalTabsWidth"), 244), 460);
     if (m_sidebar) m_sidebar->setFixedWidth(verticalWidth);
 
     m_titleBar->setFixedHeight(compact ? 40 : 44);
@@ -1545,6 +1545,11 @@ bool BrowserWindow::isSettingsPanelOpen() const
 void BrowserWindow::updateFontPanel(const QString& js)
 {
     if (m_settingsPanel) m_settingsPanel->applyFontUpdate(js);
+}
+
+void BrowserWindow::updateTypingPanel(const QString& js)
+{
+    if (m_settingsPanel) m_settingsPanel->applyTypingUpdate(js);
 }
 
 void BrowserWindow::updateDownloadsButton()
