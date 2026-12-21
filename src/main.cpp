@@ -103,7 +103,6 @@ int main(int argc, char** argv)
     app.setWindowIcon(QIcon(QStringLiteral(":/images/logo-64.png")));
 
     // Встроенные шрифты: Inter (DeepTiz), Terraria, Minecraft и коллекция OFL.
-    Fonts::ensureLoaded();
     const QString bootFont = Fonts::normalizeId(Settings::peek().value(QStringLiteral("uiFont")).toString());
     QFont font = Fonts::makeFont(bootFont, 13);
     font.setHintingPreference(QFont::PreferNoHinting);

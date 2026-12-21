@@ -88,6 +88,11 @@ QByteArray InternalSchemeHandler::page(const QString& host) const
 
 QByteArray InternalSchemeHandler::asset(const QString& path, QByteArray* mime) const
 {
+    const auto cached = m_assetCache.constFind(path);
+    if (cached != m_assetCache.constEnd()) {
+        if (mime) *mime = m_assetCacheMimes.value(path);
+        return cached.value();
+    }
     // path starts with "/assets/"
     const QString a = path.mid(8);
     QString res;
@@ -102,6 +107,12 @@ QByteArray InternalSchemeHandler::asset(const QString& path, QByteArray* mime) c
         const QString fn = a.mid(5);
         static const QRegularExpression re(QStringLiteral("^[a-z]{2,3}\\.js$"));
         if (!re.match(fn).hasMatch()) return QByteArray();
+        if (fn == QLatin1String("ru.js")) {
+            // Russian is the source language of all internal pages; common.js
+            // never uses the ru dictionary, so skip fetching/parsing 127 KB.
+            if (mime) *mime = "application/javascript; charset=utf-8";
+            return QByteArrayLiteral("/* Russian is the source language */");
+        }
         res = QStringLiteral(":/scripts/i18n/%1").arg(fn);
         if (!QFileInfo::exists(res)) return QByteArray();
         m = "application/javascript; charset=utf-8";
@@ -139,8 +150,15 @@ QByteArray InternalSchemeHandler::asset(const QString& path, QByteArray* mime) c
     }
     QFile f(res);
     if (!f.open(QIODevice::ReadOnly)) return QByteArray();
+    const QByteArray data = f.readAll();
     if (mime) *mime = m;
-    return f.readAll();
+    if (!data.isEmpty() && data.size() <= 2 * 1024 * 1024
+        && m_assetCacheBytes + data.size() <= 12 * 1024 * 1024) {
+        m_assetCache.insert(path, data);
+        m_assetCacheMimes.insert(path, m);
+        m_assetCacheBytes += data.size();
+    }
+    return data;
 }
 
 void InternalSchemeHandler::requestStarted(QWebEngineUrlRequestJob* job)

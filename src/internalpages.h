@@ -22,4 +22,7 @@ private:
     std::function<QByteArray()> m_bootState;
     QByteArray m_qwebchannel;
     mutable QHash<QString, QByteArray> m_pages;
+    mutable QHash<QString, QByteArray> m_assetCache;
+    mutable QHash<QString, QByteArray> m_assetCacheMimes;
+    mutable qsizetype m_assetCacheBytes = 0;
 };

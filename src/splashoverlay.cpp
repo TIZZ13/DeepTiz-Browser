@@ -14,9 +14,9 @@
 
 namespace {
 
-constexpr double kTotalMs = 2920.0;
-constexpr double kOutroStartMs = 2340.0;
-constexpr double kStaticHoldMs = 1150.0;
+constexpr double kTotalMs = 560.0;
+constexpr double kOutroStartMs = 360.0;
+constexpr double kStaticHoldMs = 320.0;
 
 double clamp01(double v) { return v < 0.0 ? 0.0 : (v > 1.0 ? 1.0 : v); }
 double easeOutCubic(double t) { t = clamp01(t); const double u = 1.0 - t; return 1.0 - u * u * u; }
@@ -237,9 +237,9 @@ void SplashOverlay::paintEvent(QPaintEvent* event)
         const double t = m_t;
         const double outro = easeInOutCubic((t - kOutroStartMs) / (kTotalMs - kOutroStartMs));
         master = 1.0 - outro;
-        bgA = easeOutCubic(t / 240.0) * master;
-        logoP = easeOutCubic((t - 110.0) / 760.0);
-        greetP = easeOutCubic((t - 560.0) / 760.0);
+        bgA = easeOutCubic(t / 90.0) * master;
+        logoP = easeOutCubic((t - 16.0) / 190.0);
+        greetP = easeOutCubic((t - 110.0) / 190.0);
     }
     const double time = m_animations ? m_t / 1000.0 : 0.8;
 
@@ -495,7 +495,7 @@ void SplashOverlay::paintEvent(QPaintEvent* event)
         p.setPen(Qt::NoPen);
         p.setBrush(QColor(255, 255, 255, 22));
         p.drawRoundedRect(track, 1.25, 1.25);
-        const double frac = m_animations ? clamp01((m_t - 180.0) / (kOutroStartMs - 180.0)) : 1.0;
+        const double frac = m_animations ? clamp01((m_t - 50.0) / (kOutroStartMs - 50.0)) : 1.0;
         if (frac > 0.005) {
             QColor acc = mood.glow;
             acc.setAlphaF(0.85f);

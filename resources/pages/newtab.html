@@ -9,7 +9,6 @@
     <link rel="stylesheet" href="/assets/widgets.css">
     <script>//__QWEBCHANNEL__</script>
     <script src="/assets/common.js"></script>
-    <script src="/assets/livewall.js"></script>
     <script src="/assets/widgets.js"></script>
     <script>if (window.top !== window.self) { document.documentElement.innerHTML = ''; }</script>
     <style>
@@ -575,6 +574,24 @@
             }).catch(function () { renderQuick(DEFAULT_LINKS, true); });
         }
 
+        var liveWallLoading = null;
+        function loadLiveWall(done) {
+            if (window.LiveWall) { done(); return; }
+            if (!liveWallLoading) {
+                liveWallLoading = new Promise(function (resolve) {
+                    var sc = document.createElement('script');
+                    sc.src = '/assets/livewall.js';
+                    sc.onload = resolve;
+                    sc.onerror = resolve;
+                    (document.head || document.documentElement).appendChild(sc);
+                });
+            }
+            liveWallLoading.then(function () {
+                if (window.LiveWall) LiveWall.setMotion(liveMotionAllowed);
+                done();
+            });
+        }
+
         function applyWallpaper(s) {
             var root = document.documentElement;
             var dim = Math.max(0, Math.min(85, Number(s.newTabWallpaperDim)));
@@ -594,9 +611,17 @@
                 return;
             }
             wallEl.classList.remove('plain');
-            if (w.indexOf('live-') === 0 && window.LiveWall && LiveWall.names.indexOf(w.slice(5)) >= 0) {
+            if (w.indexOf('live-') === 0) {
                 wallEl.classList.add('live');
-                LiveWall.start(w.slice(5), liveMotionAllowed);
+                var liveName = w.slice(5);
+                if (window.LiveWall && LiveWall.names && LiveWall.names.indexOf(liveName) >= 0) {
+                    LiveWall.start(liveName, liveMotionAllowed);
+                    return;
+                }
+                loadLiveWall(function () {
+                    if (state && state.settings && (state.settings.newTabWallpaper || '').indexOf('live-' + liveName) === 0)
+                        applyWallpaper(state.settings);
+                });
                 return;
             }
             wallEl.classList.remove('live');

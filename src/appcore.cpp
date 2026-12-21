@@ -121,7 +121,6 @@ void AppCore::applyThemeToApp()
     pal.setColor(QPalette::Disabled, QPalette::Text, c.faint);
     pal.setColor(QPalette::Disabled, QPalette::ButtonText, c.faint);
     qApp->setPalette(pal);
-    Fonts::ensureLoaded();
     const QString fontId = Fonts::normalizeId(m_settings ? m_settings->str(QStringLiteral("uiFont")) : QStringLiteral("inter"));
     QFont uiFont = Fonts::makeFont(fontId, 13);
     uiFont.setHintingPreference(QFont::PreferNoHinting);

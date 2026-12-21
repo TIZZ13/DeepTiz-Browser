@@ -10,6 +10,7 @@ All notable changes to DeepTiz Browser are documented here. Format follows [Keep
 
 ### Changed
 - Windows performance: local proxy only runs when an installed extension declares `proxy` permission; the proxy now runs in its own worker QThread (no UI-thread relaying), extension background pages initialize after the first window is shown, and the blocking startup cookie-load wait was removed. Normal browsing uses Chromium's direct network stack.
+- Launch and new-tab speed (Linux and Windows): startup splash reduced from 2.92 s to 0.56 s; fonts register lazily (only the selected UI font instead of all 17); internal page assets are cached per profile; the unused Russian i18n dictionary is skipped; `livewall.js` loads only when a live wallpaper is selected; Windows Inno Setup installer switched from `lzma2/max` to `lzma2/fast` for faster setup.
 - Consolidated as a larger Hot Fix release so 1.1.4+ apps update automatically via Check for updates.
 
 ## [1.1.6] — 2026-12-20

@@ -98,36 +98,45 @@ QString Fonts::normalizeId(const QString& id)
     return find(id) ? id : QStringLiteral("inter");
 }
 
+namespace {
+void ensureFontRegistered(const QString& idIn)
+{
+    const QString id = Fonts::normalizeId(idIn);
+    if (families().contains(id)) return;
+    // Mark early so recursive lookups cannot loop.
+    families().insert(id, QString());
+    const FontChoice* c = Fonts::find(id);
+    if (!c) { families().insert(id, QStringLiteral("Inter")); return; }
+    QString fam;
+    for (const QString& fn : c->files) {
+        const int fid = QFontDatabase::addApplicationFont(QStringLiteral(":/fonts/%1").arg(fn));
+        if (fid < 0) continue;
+        if (fam.isEmpty()) {
+            const QStringList fams = QFontDatabase::applicationFontFamilies(fid);
+            if (!fams.isEmpty()) fam = fams.first();
+        }
+    }
+    if (fam.isEmpty()) {
+        fam = (c->id == QLatin1String("inter")) ? QStringLiteral("Inter")
+              : (c->id == QLatin1String("terraria")) ? QStringLiteral("Andy")
+              : (c->id == QLatin1String("minecraft")) ? QStringLiteral("Minecraft Rus")
+              : c->title;
+    }
+    families().insert(id, fam);
+}
+} // namespace
+
 void Fonts::ensureLoaded()
 {
-    static bool loaded = false;
-    if (loaded) return;
-    loaded = true;
-    for (const FontChoice& c : registry()) {
-        QString fam;
-        for (const QString& fn : c.files) {
-            const int fid = QFontDatabase::addApplicationFont(QStringLiteral(":/fonts/%1").arg(fn));
-            if (fid < 0) continue;
-            if (fam.isEmpty()) {
-                const QStringList fams = QFontDatabase::applicationFontFamilies(fid);
-                if (!fams.isEmpty()) fam = fams.first();
-            }
-        }
-        if (fam.isEmpty()) {
-            fam = (c.id == QLatin1String("inter")) ? QStringLiteral("Inter")
-                  : (c.id == QLatin1String("terraria")) ? QStringLiteral("Andy")
-                  : (c.id == QLatin1String("minecraft")) ? QStringLiteral("Minecraft Rus")
-                  : c.title;
-        }
-        families().insert(c.id, fam);
-    }
+    for (const FontChoice& c : registry()) ensureFontRegistered(c.id);
 }
 
 QString Fonts::family(const QString& id)
 {
-    ensureLoaded();
     const QString norm = normalizeId(id);
-    return families().value(norm, families().value(QStringLiteral("inter"), QStringLiteral("Inter")));
+    ensureFontRegistered(norm);
+    const QString fam = families().value(norm);
+    return fam.isEmpty() ? QStringLiteral("Inter") : fam;
 }
 
 QString Fonts::cssFamily(const QString& id)
