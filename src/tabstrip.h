@@ -28,6 +28,7 @@ public:
     bool isPinned() const { return m_pinned; }
     void playAppear();
     void setDragVisual(bool dragging);
+    void setVertical(bool vertical);
 
     QSize sizeHint() const override { return QSize(180, 36); }
     QSize minimumSizeHint() const override { return QSize(26, 36); }
@@ -68,6 +69,7 @@ private:
     bool m_pressPending = false;
     bool m_dragging = false;
     bool m_dragVisual = false;
+    bool m_vertical = false;
     QPoint m_pressGlobal;
     qreal m_appearT = 1.0;
     QVariantAnimation* m_appearAnim = nullptr;

@@ -322,7 +322,7 @@ QVariant Settings::coerce(const QString& key, const QVariant& value) const
         if (key == QLatin1String("proxyPort")) n = qBound(1, n, 65535);
         if (key == QLatin1String("newTabWallpaperDim")) n = qBound(0, n, 85);
         if (key == QLatin1String("newTabWallpaperBlur")) n = qBound(0, n, 24);
-        if (key == QLatin1String("verticalTabsWidth")) n = qBound(72, n, 460);
+        if (key == QLatin1String("verticalTabsWidth")) n = qBound(44, n, 460);
         if (key == QLatin1String("typingSoundVolume")) n = qBound(0, n, 100);
         if (key == QLatin1String("blockedTotal")) n = qMax(0, n);
         return n;

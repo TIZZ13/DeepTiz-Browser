@@ -31,6 +31,7 @@
 #  include <dwmapi.h>
 #endif
 
+#include <QAbstractAnimation>
 #include <QAction>
 #include <QApplication>
 #include <QClipboard>
@@ -82,6 +83,7 @@
 #include <QWebEngineView>
 #include <QWindow>
 
+#include <cstdio>
 #include <memory>
 #include "i18n.h"
 
@@ -449,12 +451,11 @@ void BrowserWindow::buildBody()
     m_bodyLayout->setContentsMargins(0, 0, 0, 0);
     m_bodyLayout->setSpacing(0);
 
-    // Sidebar for vertical tabs
+    // Sidebar for vertical tabs (auto-hiding overlay on the left edge)
     m_sidebar = new PanelWidget(th, m_body);
     m_sidebar->setUseSurfaceAlt(false);
     m_sidebar->setCorners(0, 0, 0, 16);
     m_sidebar->setBorderEdges(false, false, false, true);
-    m_sidebar->setFixedWidth(244);
     auto* sideLay = new QVBoxLayout(m_sidebar);
     sideLay->setContentsMargins(0, 0, 0, 0);
     sideLay->setSpacing(0);
@@ -469,8 +470,19 @@ void BrowserWindow::buildBody()
         "QScrollArea { background: transparent; border: none; }"
         "QScrollArea > QWidget > QWidget { background: transparent; }"));
     m_sidebarScroll->viewport()->setStyleSheet(QStringLiteral("background: transparent;"));
+    m_sidebarScroll->setMinimumWidth(0);
     sideLay->addWidget(m_sidebarScroll);
-    m_bodyLayout->addWidget(m_sidebar);
+    m_sidebar->setMinimumWidth(0);
+    m_sidebar->hide();
+    m_sidebarAnim = new QPropertyAnimation(m_sidebar, "pos", this);
+    m_sidebarAnim->setDuration(190);
+    m_sidebarAnim->setEasingCurve(QEasingCurve::OutCubic);
+    connect(m_sidebarAnim, &QPropertyAnimation::finished, this, [this]() {
+        if (m_sidebar && !m_sidebarShown) m_sidebar->hide();
+    });
+    m_sidebarTimer = new QTimer(this);
+    m_sidebarTimer->setInterval(35);
+    connect(m_sidebarTimer, &QTimer::timeout, this, &BrowserWindow::updateSidebarAutoHide);
 
     // Main area
     m_mainArea = new QWidget(m_body);
@@ -666,8 +678,8 @@ void BrowserWindow::applyAppearanceSettings()
     Theme* th = m_core->theme();
     const bool compact = th->compact();
     const bool vertical = s->flag(QStringLiteral("verticalTabs"));
-    const int verticalWidth = qBound(72, s->num(QStringLiteral("verticalTabsWidth"), 244), 460);
-    if (m_sidebar) m_sidebar->setFixedWidth(verticalWidth);
+    const int verticalWidth = qBound(44, s->num(QStringLiteral("verticalTabsWidth"), 244), 460);
+    m_sidebarWidth = verticalWidth;
 
     m_titleBar->setFixedHeight(compact ? 40 : 44);
     if (auto* lay = m_titleLayout) {
@@ -714,6 +726,7 @@ void BrowserWindow::applyAppearanceSettings()
     m_toolbar->setShowFullUrl(s->flag(QStringLiteral("showFullUrl")));
     m_titleBar->update();
     m_sidebar->update();
+    updateSidebarGeometry();
     applyChromeVisibility();
 }
 
@@ -786,13 +799,128 @@ void BrowserWindow::applyThemeEverywhere()
     update();
 }
 
+void BrowserWindow::updateSidebarGeometry()
+{
+    if (!m_sidebar || !m_body) return;
+    const int w = qMax(44, m_sidebarWidth);
+    const int h = qMax(0, m_body->height());
+    m_sidebar->resize(w, h);
+    m_sidebar->setFixedWidth(w);
+    const bool running = m_sidebarAnim && m_sidebarAnim->state() == QAbstractAnimation::Running;
+    if (!running) {
+        if (m_sidebarShown) m_sidebar->move(0, 0);
+        else m_sidebar->move(-w, 0);
+    }
+    if (m_sidebarShown) m_sidebar->raise();
+}
+
+void BrowserWindow::showSidebarAnimated()
+{
+    if (!m_sidebar || !m_body || m_sidebarShown) return;
+    m_sidebarShown = true;
+    const int w = qMax(44, m_sidebarWidth);
+    const int h = qMax(0, m_body->height());
+    m_sidebar->setFixedWidth(w);
+    m_sidebar->resize(w, h);
+    if (!m_sidebar->isVisible()) m_sidebar->move(-w, 0);
+    m_sidebar->show();
+    m_sidebar->raise();
+    if (qEnvironmentVariableIsSet("DEEPTIZ_DEBUG"))
+        std::fprintf(stderr, "[DeepTiz] sidebar shown width=%d\n", w);
+    const bool anim = m_core && m_core->theme() && m_core->theme()->animations();
+    if (!anim || !m_sidebarAnim) {
+        if (m_sidebarAnim) m_sidebarAnim->stop();
+        m_sidebar->move(0, 0);
+        return;
+    }
+    m_sidebarAnim->stop();
+    m_sidebarAnim->setStartValue(QPoint(qBound(-w, m_sidebar->x(), 0), 0));
+    m_sidebarAnim->setEndValue(QPoint(0, 0));
+    m_sidebarAnim->start();
+}
+
+void BrowserWindow::hideSidebarAnimated()
+{
+    if (!m_sidebar || !m_sidebarShown) return;
+    m_sidebarShown = false;
+    m_sidebarHideAt = 0;
+    if (qEnvironmentVariableIsSet("DEEPTIZ_DEBUG")) std::fprintf(stderr, "[DeepTiz] sidebar hidden\n");
+    const int w = qMax(44, m_sidebarWidth);
+    const bool anim = m_core && m_core->theme() && m_core->theme()->animations();
+    if (!anim || !m_sidebarAnim) {
+        if (m_sidebarAnim) m_sidebarAnim->stop();
+        m_sidebar->move(-w, 0);
+        m_sidebar->hide();
+        return;
+    }
+    m_sidebarAnim->stop();
+    m_sidebarAnim->setStartValue(m_sidebar->pos());
+    m_sidebarAnim->setEndValue(QPoint(-w, 0));
+    m_sidebarAnim->start();
+}
+
+void BrowserWindow::updateSidebarAutoHide()
+{
+    if (!m_sidebar || !m_body || !m_core || !m_core->settings()) return;
+    if (!m_core->settings()->flag(QStringLiteral("verticalTabs"))) return;
+    if (!isVisible() || isMinimized()) {
+        if (m_sidebarShown) hideSidebarAnimated();
+        return;
+    }
+    if (QApplication::activePopupWidget()) return;
+    if (!isActiveWindow()) {
+        if (m_sidebarShown) hideSidebarAnimated();
+        return;
+    }
+    const QPoint local = m_body->mapFromGlobal(QCursor::pos());
+    const int w = qMax(44, m_sidebarWidth);
+    const bool inBody = local.x() >= 0 && local.x() <= m_body->width()
+                        && local.y() >= 0 && local.y() <= m_body->height();
+    const bool edge = inBody && local.x() <= 10;
+    if (!m_sidebarShown) {
+        if (edge) {
+            m_sidebarHideAt = 0;
+            showSidebarAnimated();
+        }
+        return;
+    }
+    const bool inZone = inBody && local.x() <= w + 8;
+    const bool dragging = (QApplication::mouseButtons() & Qt::LeftButton) != 0;
+    if (inZone || dragging) {
+        m_sidebarHideAt = 0;
+        return;
+    }
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    if (m_sidebarHideAt == 0) m_sidebarHideAt = now + 260;
+    else if (now >= m_sidebarHideAt) {
+        m_sidebarHideAt = 0;
+        hideSidebarAnimated();
+    }
+}
+
 void BrowserWindow::applyChromeVisibility()
 {
     if (!m_titleBar) return;
     const Settings* s = m_core->settings();
     const bool showChrome = !m_mediaFullScreen && !isFullScreen();
     m_titleBar->setVisible(showChrome);
-    m_sidebar->setVisible(showChrome && s->flag(QStringLiteral("verticalTabs")));
+    const bool verticalTabs = showChrome && s->flag(QStringLiteral("verticalTabs"));
+    if (m_sidebar) {
+        if (!verticalTabs) {
+            if (m_sidebarTimer) m_sidebarTimer->stop();
+            if (m_sidebarAnim) m_sidebarAnim->stop();
+            m_sidebarShown = false;
+            m_sidebarHideAt = 0;
+            m_sidebar->hide();
+        } else {
+            updateSidebarGeometry();
+            if (m_sidebarShown) {
+                m_sidebar->show();
+                m_sidebar->raise();
+            }
+            if (m_sidebarTimer && !m_sidebarTimer->isActive()) m_sidebarTimer->start();
+        }
+    }
     m_toolbar->setVisible(showChrome);
     m_bookmarksBar->setVisible(showChrome && s->flag(QStringLiteral("showBookmarksBar")));
     m_findBar->setVisible(showChrome && m_findOpen);
@@ -887,6 +1015,7 @@ void BrowserWindow::resizeEvent(QResizeEvent* event)
 {
     QWidget::resizeEvent(event);
     repositionResizeHandles();
+    updateSidebarGeometry();
     if (m_toast && m_toast->isVisible()) {
         m_toast->adjustSize();
         m_toast->move((width() - m_toast->width()) / 2, height() - m_toast->height() - 30);

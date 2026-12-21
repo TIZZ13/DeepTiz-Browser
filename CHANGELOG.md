@@ -11,7 +11,7 @@ All notable changes to DeepTiz Browser are documented here. Format follows [Keep
 - Two static New Year wallpapers (`newyear-night.svg`, `winter-fairytale.svg`) and two live Canvas New Year wallpapers (`newyear`, `wintertale`) with snowfall, garlands, fireworks, cabin glow and aurora.
 - Startup splash set to 1 second.
 - Two more static New Year wallpapers (`newyear-city.svg`, `newyear-lights.svg`) and two more live scenes (`newyearcity`, `fireworks`) — 4 static + 4 live New Year wallpapers total.
-- Adjustable vertical tabs width (`verticalTabsWidth`, 72–460 px) with live slider in Settings → Appearance; compact icon-only tabs when narrowed below ~100 px.
+- Auto-hiding vertical tabs sidebar: hidden by default, slides in smoothly when hovering the left edge of the browser window and slides out when the pointer leaves; width slider range extended to 44–460 px; compact icon-only tabs when narrow; small close × button appears on tab hover (including icon-only mode) for one-click closing.
 - Glass in-browser dropdowns for typing style and typing sound selection (replacing native OS selects).
 
 ### Fixed

@@ -102,6 +102,13 @@ void TabItem::setDragVisual(bool dragging)
     update();
 }
 
+void TabItem::setVertical(bool vertical)
+{
+    if (m_vertical == vertical) return;
+    m_vertical = vertical;
+    update();
+}
+
 void TabItem::setTitle(const QString& title)
 {
     const QString t = title.trimmed().isEmpty() ? I18n::t(QStringLiteral("Без названия")) : title.trimmed();
@@ -174,13 +181,18 @@ void TabItem::setPinned(bool pinned)
 
 QRectF TabItem::closeRect() const
 {
+    if (m_vertical && width() < 104) {
+        return QRectF(width() - 18.0, 3.0, 15.0, 15.0);
+    }
     const qreal cy = height() / 2.0;
     return QRectF(width() - 26.0, cy - 9.0, 18.0, 18.0);
 }
 
 bool TabItem::closeVisible() const
 {
-    return !m_pinned && width() >= 76;
+    if (m_pinned) return false;
+    if (m_vertical) return width() >= 26;
+    return width() >= 76;
 }
 
 void TabItem::paintEvent(QPaintEvent* event)
@@ -219,7 +231,7 @@ void TabItem::paintEvent(QPaintEvent* event)
         p.restore();
     }
 
-    const bool narrow = (m_pinned && width() < 78) || width() < 88;
+    const bool narrow = m_vertical ? width() < 104 : ((m_pinned && width() < 78) || width() < 88);
     const bool showClose = closeVisible();
     if (m_pinned) {
         p.save();
@@ -296,6 +308,14 @@ void TabItem::paintEvent(QPaintEvent* event)
         const qreal vis = qMax(m_activeT, qMax(m_hoverT * 0.75, m_closeT));
         if (vis > 0.02) {
             const QRectF cr = closeRect();
+            if (m_vertical && width() < 104) {
+                p.save();
+                p.setOpacity(qBound(0.0, vis, 1.0));
+                p.setPen(QPen(QColor(255, 255, 255, m_closeHover ? 70 : 36), 1.0));
+                p.setBrush(QColor(12, 16, 24, m_closeHover ? 220 : 170));
+                p.drawEllipse(cr.adjusted(0.5, 0.5, -0.5, -0.5));
+                p.restore();
+            }
             if (m_closeHover) {
                 QColor hb(255, 255, 255, int(24 * m_closeT));
                 p.setPen(Qt::NoPen);
@@ -303,7 +323,8 @@ void TabItem::paintEvent(QPaintEvent* event)
                 p.drawEllipse(cr.adjusted(0.5, 0.5, -0.5, -0.5));
             }
             const QColor xColor = m_closeHover ? c.text : c.muted;
-            const QPixmap xpm = Icons::pixmap(QStringLiteral("close"), 12, xColor);
+            const int xIcon = (m_vertical && width() < 104) ? 9 : 12;
+            const QPixmap xpm = Icons::pixmap(QStringLiteral("close"), xIcon, xColor);
             if (!xpm.isNull()) {
                 const QSize logical = xpm.size() / xpm.devicePixelRatio();
                 const QRectF target(cr.center().x() - logical.width() / 2.0,
@@ -711,6 +732,7 @@ void TabStrip::setVertical(bool vertical)
 {
     if (m_vertical == vertical) return;
     m_vertical = vertical;
+    for (TabItem* item : std::as_const(m_items)) item->setVertical(vertical);
     m_newButton->setVertical(vertical);
     relayout();
     updateGeometry();
@@ -720,6 +742,7 @@ void TabStrip::setVertical(bool vertical)
 TabItem* TabStrip::addItem(const QString& title, const QIcon& icon, bool loading)
 {
     auto* item = new TabItem(m_theme, this);
+    item->setVertical(m_vertical);
     item->setTitle(title);
     item->setIcon(icon);
     item->setLoading(loading);
@@ -952,7 +975,7 @@ QSize TabStrip::sizeHint() const
 
 QSize TabStrip::minimumSizeHint() const
 {
-    if (m_vertical) return QSize(56, verticalRequiredHeight());
+    if (m_vertical) return QSize(30, verticalRequiredHeight());
     return QSize(72, 34);
 }
 
@@ -1010,6 +1033,7 @@ void TabStrip::relayout()
 
     if (m_vertical) {
         const int w = qMax(0, width() - 8);
+        const bool compactRail = w < 96;
         int y = 6;
         for (const Entry& e : entries) {
             QRect target;
@@ -1017,8 +1041,8 @@ void TabStrip::relayout()
                 target = QRect(4, y, w, 36);
             } else {
                 const bool member = m_itemFolders.value(e.item, nullptr) != nullptr;
-                const int indent = member ? 14 : 0;
-                target = QRect(4 + indent, y, qMax(40, w - indent), 36);
+                const int indent = (!compactRail && member) ? 14 : 0;
+                target = QRect(4 + indent, y, qMax(22, w - indent), 36);
             }
             setAnimatedGeometry(e.w, target, oldGeos);
             y += 40;
