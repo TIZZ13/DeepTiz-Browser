@@ -28,13 +28,16 @@ jobs:
         shell: bash
         run: echo "version=$(cat .github/qt-version)" >> "$GITHUB_OUTPUT"
 
-      - name: Install Qt 6 with WebEngine
+      - name: Install Qt 6 (base + modules)
         uses: jurplel/install-qt-action@v4
         with:
           version: ${{ steps.qtver.outputs.version }}
           arch: 'linux_gcc_64'
-          modules: 'qtwebengine qtwebchannel qtpositioning'
+          modules: 'qtwebchannel qtpositioning'
           cache: true
+
+      - name: Install Qt WebEngine extension
+        run: python3 tools/install_qt_webengine.py --version "${{ steps.qtver.outputs.version }}" --target "$QT_ROOT_DIR"
       - name: Configure
         run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DDEEPTIZ_BUILD_TESTS=ON -DCMAKE_PREFIX_PATH="$QT_ROOT_DIR"
       - name: Build
@@ -65,13 +68,19 @@ jobs:
         shell: bash
         run: echo "version=$(cat .github/qt-version)" >> "$GITHUB_OUTPUT"
 
-      - name: Install Qt 6 with WebEngine
+      - name: Install Qt 6 (base + modules)
         uses: jurplel/install-qt-action@v4
         with:
           version: ${{ steps.qtver.outputs.version }}
           arch: 'win64_msvc2022_64'
-          modules: 'qtwebengine qtwebchannel qtpositioning'
+          modules: 'qtwebchannel qtpositioning'
           cache: true
+
+      - name: Install Qt WebEngine extension
+        run: |
+          $ErrorActionPreference = 'Stop'
+          python tools/install_qt_webengine.py --version "${{ steps.qtver.outputs.version }}" --target "$env:QT_ROOT_DIR"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Setup MSVC
         uses: ilammy/msvc-dev-cmd@v1
       - name: Configure

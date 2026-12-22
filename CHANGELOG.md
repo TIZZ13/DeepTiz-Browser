@@ -9,7 +9,7 @@ All notable changes to DeepTiz Browser are documented here. Format follows [Keep
 - Accurate `PRIVACY.md`, `SECURITY.md`, README, architecture, signing and upstream-update docs: project maturity/no independent audit disclosure, honest unsigned-release and updater trust model, exact extension API scope and limitations, Chromium engine lag, and removal of the false claim that Qt WebEngine cannot run extension background pages/popups.
 
 ### Changed
-- Qt engine bumped from 6.8.3 (Chromium 122) to **Qt 6.12.1 WebEngine (Chromium 140)** in `.github/qt-version`, CI/release builds and docs; local Linux/Windows builds verified on 6.12.1.
+- Qt engine bumped from 6.8.3 (Chromium 122) to **Qt 6.12.1 WebEngine (Chromium 140)** in `.github/qt-version`, CI/release builds and docs; local Linux/Windows builds verified on 6.12.1. Because `aqtinstall` 3.3.0 does not yet resolve the new Qt 6.12 WebEngine extension repository layout, CI installs base Qt via `install-qt-action` and fetches/verifies the official WebEngine extension archives with `tools/install_qt_webengine.py`.
 - Flatpak manifest and release pipeline moved from Flathub `org.kde.Platform` / `org.kde.Sdk` / `io.qt.qtwebengine.BaseApp` 6.8 to **6.11** (the newest BaseApp branch available on Flathub).
 - Chromium now starts with `--disable-gpu-vsync --disable-frame-rate-limit` by default so high-refresh displays and games are no longer capped at 60 Hz; set `DEEPTIZ_LOCK_FPS=1` to restore the old vsync/frame-rate cap.
 - Extension UI diagnostics no longer falsely report background pages, `chrome.proxy` or `chrome.alarms` as unsupported; remaining unsupported APIs are still reported accurately.
