@@ -2,6 +2,15 @@
 
 All notable changes to DeepTiz Browser are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.2.5] — 2026-12-23
+
+### Fixed
+- **Restored the v1.2.0 startup order around the splash:** the persistent Qt WebEngine profile/context is again prepared before the window is shown, the window opens the initial tab, and only then the unchanged 1-second splash from 1.2.0 starts. Removed the 1.2.4 60 ms early-window experiment, where Chromium profile/tab initialization could block the UI thread after the splash timer had started and make the animation freeze, skip or jump.
+- Deferred local-start work (extension state/content-script wrappers, background extension pages, cookie refresh and external adblock filter reload) now runs after `splashFinished` (or after first page load plus 250 ms / 2 s fallback when the splash is skipped). External start URLs still initialize proxy/VPN extensions before networking.
+
+### Kept
+- Lazy `ExtensionManager` loading, refresh on deferred load, cached proxy-extension detection keyed to installed extension manifests, and all 1.2.3 wallpapers and memory/startup improvements.
+
 ## [1.2.4] — 2026-12-23
 
 ### Changed

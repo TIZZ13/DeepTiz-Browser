@@ -126,7 +126,7 @@ int main(int argc, char** argv)
 #ifdef DEEPTIZ_VERSION
     QCoreApplication::setApplicationVersion(QStringLiteral(DEEPTIZ_VERSION));
 #else
-    QCoreApplication::setApplicationVersion(QStringLiteral("1.2.4"));
+    QCoreApplication::setApplicationVersion(QStringLiteral("1.2.5"));
 #endif
 #if defined(Q_OS_WIN)
     SetCurrentProcessExplicitAppUserModelID(L"DeepTiz.Browser.1");

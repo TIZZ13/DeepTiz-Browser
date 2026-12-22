@@ -52,6 +52,7 @@ public:
 
     void openInitial(const QStringList& urls);
     void showSplash();
+    bool isSplashActive() const { return m_splash != nullptr; }
     QStringList sessionUrls() const;
     bool isPrivate() const { return m_private; }
     BrowserContext* context() const { return m_context; }
@@ -76,6 +77,7 @@ public:
 
 signals:
     void firstPageLoaded();
+    void splashFinished();
 
 protected:
     void paintEvent(QPaintEvent* event) override;

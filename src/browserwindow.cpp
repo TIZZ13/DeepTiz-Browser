@@ -2972,6 +2972,7 @@ void BrowserWindow::showSplash()
             m_splash = nullptr;
         }
         if (m_current && m_current->view()) m_current->view()->setFocus(Qt::OtherFocusReason);
+        emit splashFinished();
     });
     m_splash->start();
 }

@@ -20,6 +20,11 @@
     <category>WebBrowser</category>
   </categories>
   <releases>
+    <release version="1.2.5" date="2026-12-23">
+      <description>
+        <p>Restores the v1.2.0 startup splash ordering: Qt WebEngine profile/context preparation finishes before the window appears, the initial tab opens, then the original 1-second splash animates without the 1.2.4 early-window freeze/jump. Heavy extension state loading, background pages, cookie refresh and external filter reload run after the splash (or after the first page when skipped), keeping lazy extension loading and cached proxy checks from 1.2.4.</p>
+      </description>
+    </release>
     <release version="1.2.4" date="2026-12-23">
       <description>
         <p>Restores the original 1-second startup splash, shows the native browser window and splash before creating the Qt WebEngine profile/context (60 ms deferred initialization), loads extension state and content-script wrappers lazily after the first local page, and caches the early proxy-extension check so Windows cold starts reach a visible window sooner. Qt WebEngine still initializes Chromium asynchronously and remains multi-process with hundreds of MB RAM usage.</p>

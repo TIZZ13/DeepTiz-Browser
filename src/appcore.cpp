@@ -390,33 +390,40 @@ void AppCore::start(const QStringList& args)
         }
     }
 
-    // Show the native window and splash immediately: creating QWebEngineProfile
-    // (Chromium startup) and parsing extension state used to happen before the
-    // first frame, which is what made the Windows executable feel slow to open.
-    BrowserWindow* win = openWindow(initial, privateFlag, true);
+    // Keep the v1.2.0 startup order around the splash: finish the heavy engine
+    // and profile preparation before the window/splash are shown, so the splash
+    // animation never freezes or skips while Chromium initializes.
+    if (networkStartup && m_extensions) m_extensions->ensureLoaded();
+    if (!privateFlag) ensurePersistentContext();
+
+    BrowserWindow* win = openWindow(initial, privateFlag);
     if (!win) return;
     win->showSplash();
 
+    if (networkStartup) {
+        // External start page: extension proxy/VPN and adblock filters must be
+        // ready before the first network request, so start them immediately.
+        runStartupWork();
+        return;
+    }
+
+    // Local start page (new tab, welcome, restored internal tab): keep the
+    // splash smooth and only load extension state/background pages/filters
+    // after it finishes (or after the first page, when the splash is skipped).
     QPointer<BrowserWindow> winPtr(win);
-    QTimer::singleShot(60, this, [this, winPtr, initial, networkStartup, privateFlag]() {
-        if (!winPtr) return;
-        if (networkStartup && m_extensions) m_extensions->ensureLoaded();
-        if (!privateFlag) ensurePersistentContext();
-        winPtr->createContextIfNeeded();
-        winPtr->openInitial(initial);
-
-        if (networkStartup) {
-            // External start page: extension proxy/VPN and adblock filters must be
-            // ready before the first network request, so start them immediately.
+    QPointer<QTimer> fallback = new QTimer(this);
+    fallback->setSingleShot(true);
+    connect(fallback, &QTimer::timeout, this, [this]() { runStartupWork(); });
+    fallback->start(2000);
+    if (winPtr->isSplashActive()) {
+        connect(winPtr.data(), &BrowserWindow::splashFinished, this, [this, fallback]() {
+            if (fallback) {
+                fallback->stop();
+                fallback->deleteLater();
+            }
             runStartupWork();
-            return;
-        }
-
-        // Local start page (new tab, welcome, restored internal tab): let the
-        // first page settle, then load extension state/background pages/filters.
-        QPointer<QTimer> fallback = new QTimer(this);
-        fallback->setSingleShot(true);
-        connect(fallback, &QTimer::timeout, this, [this]() { runStartupWork(); });
+        });
+    } else {
         connect(winPtr.data(), &BrowserWindow::firstPageLoaded, this, [this, fallback]() {
             if (fallback) {
                 fallback->stop();
@@ -424,8 +431,7 @@ void AppCore::start(const QStringList& args)
             }
             QTimer::singleShot(250, this, [this]() { runStartupWork(); });
         });
-        fallback->start(2000);
-    });
+    }
 }
 
 void AppCore::ensurePersistentContext()
