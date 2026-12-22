@@ -73,6 +73,9 @@ public:
     void updateTypingPanel(const QString& js);
     void showPageContextMenu(BrowserTab* tab, const QPoint& globalPos, const ContextMenuData& data);
 
+signals:
+    void firstPageLoaded();
+
 protected:
     void paintEvent(QPaintEvent* event) override;
     void resizeEvent(QResizeEvent* event) override;
@@ -189,6 +192,7 @@ private:
     AppCore* m_core = nullptr;
     bool m_private = false;
     bool m_ownsContext = false;
+    bool m_firstPageLoaded = false;
 
     QList<BrowserTab*> m_tabs;
     BrowserTab* m_current = nullptr;

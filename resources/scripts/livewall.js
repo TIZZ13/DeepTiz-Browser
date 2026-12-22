@@ -2905,7 +2905,7 @@
     var canvas = null, ctx = null;
     var activeName = '', scene = null;
     var w = 0, h = 0, dpr = 1;
-    var raf = 0, lastNow = 0, startAt = 0, elapsed = 0;
+    var raf = 0, lastNow = 0, lastDraw = 0, startAt = 0, elapsed = 0;
     var motionOn = true;
     var resizeTimer = 0;
     var vignette = null;
@@ -2936,7 +2936,7 @@
         var ch = Math.max(240, c.clientHeight || window.innerHeight);
         var d = Math.min(window.devicePixelRatio || 1, 2);
         // Ограничиваем число пикселей для стабильных 60 fps на больших экранах
-        var maxPixels = 3600 * 2200;
+        var maxPixels = 2560 * 1600;
         if (cw * ch * d * d > maxPixels) d = Math.max(1, Math.sqrt(maxPixels / (cw * ch)));
         w = cw; h = ch; dpr = d;
         c.width = Math.max(1, Math.round(w * dpr));
@@ -2969,17 +2969,22 @@
     function loop(now) {
         raf = 0;
         if (!activeName || !motionOn || document.hidden) return;
+        raf = requestAnimationFrame(loop);
+        // Browser runs without vsync cap (for games/high-refresh screens), so
+        // throttle the ambient canvas to ~60-70 fps instead of 144+/uncapped.
+        if (lastDraw && now - lastDraw < 14) return;
         if (!lastNow) lastNow = now;
         var dt = Math.min(0.05, Math.max(0, (now - lastNow) / 1000));
         lastNow = now;
+        lastDraw = now;
         elapsed += dt;
         drawFrame(elapsed, dt);
-        raf = requestAnimationFrame(loop);
     }
 
     function startLoop() {
         if (raf || !activeName || !motionOn || document.hidden) return;
         lastNow = 0;
+        lastDraw = 0;
         raf = requestAnimationFrame(loop);
     }
     function stopLoop() {
@@ -3043,14 +3048,14 @@
             var keep = elapsed;
             resizeScene();
             elapsed = keep;
-            if (motionOn) { lastNow = 0; startLoop(); } else drawFrame(elapsed, 0);
+            if (motionOn) { lastNow = 0; lastDraw = 0; startLoop(); } else drawFrame(elapsed, 0);
         }, 120);
     }
 
     document.addEventListener('visibilitychange', function () {
         if (!activeName) return;
         if (document.hidden) { stopLoop(); }
-        else if (motionOn) { lastNow = 0; startLoop(); }
+        else if (motionOn) { lastNow = 0; lastDraw = 0; startLoop(); }
         else drawFrame(elapsed, 0);
     });
     window.addEventListener('resize', onResize, { passive: true });

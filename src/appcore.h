@@ -90,6 +90,7 @@ private:
     void applyLanguageSettingsLive();
     bool isPrivacyKey(const QString& key) const;
     void scheduleRuntimeRefresh();
+    void runStartupWork();
     void runRuntimeRefresh();
     QString faviconHost(const QString& pageUrl) const;
     QString faviconPath(const QString& host) const;
@@ -113,6 +114,7 @@ private:
     QStringList m_restoreUrls;
     bool m_restarting = false;
     bool m_started = false;
+    bool m_startupWorkStarted = false;
     bool m_runtimeRefreshQueued = false;
     bool m_needContextRefresh = false;
     bool m_needAdblockReload = false;

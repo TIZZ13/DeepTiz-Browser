@@ -71,7 +71,7 @@ signals:
 
 private:
     void applyRuleSet(const QSharedPointer<RuleSet>& rules);
-    void startParse(const QStringList& lines);
+    void startParse(const QString& customFilters, bool includeExternal);
     static QStringList collectLines(const QString& customFilters, bool includeExternal);
 
     mutable QMutex m_mutex;

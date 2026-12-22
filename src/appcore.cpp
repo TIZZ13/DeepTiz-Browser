@@ -31,6 +31,7 @@
 #include <QSaveFile>
 #include <QNetworkProxyFactory>
 #include <QPalette>
+#include <QPointer>
 #include <QProcess>
 #include <QRegularExpression>
 #include <QSaveFile>
@@ -319,14 +320,7 @@ void AppCore::start(const QStringList& args)
 {
     if (m_started) return;
     m_started = true;
-    // Start extension background pages after the first window is shown so
-    // heavy extension backgrounds (e.g. VPN extensions) do not delay launch.
-    QTimer::singleShot(0, this, [this]() { if (m_runtime) m_runtime->initialize(); });
     if (m_updates) m_updates->start();
-
-    // Load existing cookies asynchronously; cookieAdded fills knownCookies while
-    // the window opens, so startup does not block for up to 450 ms.
-    if (m_context) m_context->loadKnownCookies();
 
     // Cookies NEVER ship with the browser and are never shared between users.
     // A fresh profile starts completely clean; Google/Yandex issue their own
@@ -360,43 +354,82 @@ void AppCore::start(const QStringList& args)
         if (m_extensions) m_extensions->installFromFile(path);
     }
 
+    QStringList initial;
+    if (!urls.isEmpty()) {
+        for (const QString& u : urls) initial << urlFromInput(u).toString();
+    } else {
+        const QString mode = m_settings->str(QStringLiteral("startupMode"));
+        // Первый запуск: спокойное знакомство с браузером в отдельной вкладке.
+        // Его можно пропустить кнопкой справа внизу; после «Готово»/«Пропустить»
+        // открывается новая вкладка и onboardingDone сохраняется.
+        const bool languageChosenBefore = Settings::peek().contains(QStringLiteral("language"));
+        if (!privateFlag && (!m_settings->flag(QStringLiteral("onboardingDone")) || !languageChosenBefore)) {
+            initial << QStringLiteral("deeptiz://welcome");
+            if (mode == QLatin1String("restore") && !m_restoreUrls.isEmpty()) {
+                initial += m_restoreUrls;
+            } else if (mode == QLatin1String("homepage") && !m_settings->str(QStringLiteral("homepage")).trimmed().isEmpty()) {
+                initial << urlFromInput(m_settings->str(QStringLiteral("homepage"))).toString();
+            }
+        } else if (mode == QLatin1String("restore") && !m_restoreUrls.isEmpty()) {
+            initial = m_restoreUrls;
+        } else if (mode == QLatin1String("homepage") && !m_settings->str(QStringLiteral("homepage")).trimmed().isEmpty()) {
+            initial << urlFromInput(m_settings->str(QStringLiteral("homepage"))).toString();
+        } else {
+            initial << QStringLiteral("deeptiz://newtab");
+        }
+    }
+
+    bool networkStartup = false;
+    for (const QString& u : initial) {
+        const QString scheme = QUrl(u).scheme().toLower();
+        if (scheme == QLatin1String("http") || scheme == QLatin1String("https")
+            || scheme == QLatin1String("ftp")) {
+            networkStartup = true;
+            break;
+        }
+    }
+
+    BrowserWindow* win = openWindow(initial, privateFlag);
+    if (!win) return;
+    win->showSplash();
+
+    if (networkStartup) {
+        // External start page: extension proxy/VPN and adblock filters must be
+        // ready before the first network request, so start them immediately.
+        runStartupWork();
+        return;
+    }
+
+    // Local start page (new tab, welcome, restored internal tab): show it as
+    // fast as possible. Extension background pages and external filter lists
+    // are heavy, so start them shortly after the first page is painted.
+    QPointer<QTimer> fallback = new QTimer(this);
+    fallback->setSingleShot(true);
+    connect(fallback, &QTimer::timeout, this, [this]() { runStartupWork(); });
+    connect(win, &BrowserWindow::firstPageLoaded, this, [this, fallback]() {
+        if (fallback) {
+            fallback->stop();
+            fallback->deleteLater();
+        }
+        // Give the compositor a moment to present the first frame.
+        QTimer::singleShot(250, this, [this]() { runStartupWork(); });
+    });
+    fallback->start(2000);
+}
+
+void AppCore::runStartupWork()
+{
+    if (m_startupWorkStarted) return;
+    m_startupWorkStarted = true;
+    if (m_runtime) m_runtime->initialize();
+    if (m_context) m_context->loadKnownCookies();
     if (m_settings->flag(QStringLiteral("adblock"))) {
         m_adBlocker->reloadAsync(m_settings->str(QStringLiteral("customFilters")),
                                  m_settings->flag(QStringLiteral("filterLists")));
     }
-    QTimer::singleShot(1500, this, [this]() { m_filterUpdater->maybeAutoUpdate(); });
-
-    QStringList initial;
-    if (!urls.isEmpty()) {
-        for (const QString& u : urls) initial << urlFromInput(u).toString();
-        if (BrowserWindow* w = openWindow(initial, privateFlag)) w->showSplash();
-        return;
-    }
-
-    const QString mode = m_settings->str(QStringLiteral("startupMode"));
-    // Первый запуск: спокойное знакомство с браузером в отдельной вкладке.
-    // Его можно пропустить кнопкой справа внизу; после «Готово»/«Пропустить»
-    // открывается новая вкладка и onboardingDone сохраняется.
-    const bool languageChosenBefore = Settings::peek().contains(QStringLiteral("language"));
-    if (!privateFlag && (!m_settings->flag(QStringLiteral("onboardingDone")) || !languageChosenBefore)) {
-        QStringList first{QStringLiteral("deeptiz://welcome")};
-        if (mode == QLatin1String("restore") && !m_restoreUrls.isEmpty()) {
-            first += m_restoreUrls;
-        } else if (mode == QLatin1String("homepage") && !m_settings->str(QStringLiteral("homepage")).trimmed().isEmpty()) {
-            first << urlFromInput(m_settings->str(QStringLiteral("homepage"))).toString();
-        }
-        if (BrowserWindow* w = openWindow(first, false)) w->showSplash();
-        return;
-    }
-    BrowserWindow* win = nullptr;
-    if (mode == QLatin1String("restore") && !m_restoreUrls.isEmpty()) {
-        win = openWindow(m_restoreUrls, false);
-    } else if (mode == QLatin1String("homepage") && !m_settings->str(QStringLiteral("homepage")).trimmed().isEmpty()) {
-        win = openWindow({ urlFromInput(m_settings->str(QStringLiteral("homepage"))).toString() }, false);
-    } else {
-        win = openWindow({ QStringLiteral("deeptiz://newtab") }, false);
-    }
-    if (win) win->showSplash();
+    QTimer::singleShot(1500, this, [this]() {
+        if (m_filterUpdater) m_filterUpdater->maybeAutoUpdate();
+    });
 }
 
 void AppCore::shutdown()

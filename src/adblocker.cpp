@@ -561,7 +561,7 @@ QStringList AdBlocker::collectLines(const QString& customFilters, bool includeEx
     return lines;
 }
 
-void AdBlocker::startParse(const QStringList& lines)
+void AdBlocker::startParse(const QString& customFilters, bool includeExternal)
 {
     if (!m_watcher) {
         m_watcher = new QFutureWatcher<QSharedPointer<RuleSet>>(this);
@@ -576,8 +576,10 @@ void AdBlocker::startParse(const QStringList& lines)
             }
         });
     }
-    m_watcher->setFuture(QtConcurrent::run([lines]() {
-        return AdBlocker::parseRules(lines);
+    // Чтение и разбор списков (несколько мегабайт) выполняем в фоновом потоке,
+    // чтобы не блокировать запуск и отрисовку окна.
+    m_watcher->setFuture(QtConcurrent::run([customFilters, includeExternal]() {
+        return AdBlocker::parseRules(AdBlocker::collectLines(customFilters, includeExternal));
     }));
 }
 
@@ -591,7 +593,7 @@ void AdBlocker::reloadAsync(const QString& customFilters, bool includeExternal)
     }
     m_reloading = true;
     emit rulesChanged();
-    startParse(collectLines(customFilters, includeExternal));
+    startParse(customFilters, includeExternal);
 }
 
 void AdBlocker::loadBuiltinSync()

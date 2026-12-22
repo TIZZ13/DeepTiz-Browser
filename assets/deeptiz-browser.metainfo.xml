@@ -20,6 +20,11 @@
     <category>WebBrowser</category>
   </categories>
   <releases>
+    <release version="1.2.3" date="2026-12-22">
+      <description>
+        <p>Adds eight static gradient/abstract wallpapers (Sunset Glow, Cotton Candy, Midnight Neon, Emerald Mist, Peach Dawn, Berry Neon, Mint Breeze, Lavender Haze), shortens the startup splash from 1 s to 0.26 s, defers extension background pages, cookie loading and external adblock filter parsing on local start pages until after first paint, moves filter file reading off the UI thread, and reduces live-wallpaper and extension-cache memory/GPU use. Qt WebEngine/Chromium remains multi-process with hundreds of MB RAM usage.</p>
+      </description>
+    </release>
     <release version="1.2.2" date="2026-12-22">
       <description>
         <p>Updates CI/Linux/Windows builds to Qt 6.12.1 WebEngine (Chromium 140) and Flatpak to Flathub KDE/Qt WebEngine 6.11, adds GitHub Actions build provenance attestations for release assets, removes the default 60 Hz vsync/frame cap (DEEPTIZ_LOCK_FPS=1 restores it), auto-grants Pointer Lock on local pages even with denyPermissions, fixes extension diagnostics for background pages/proxy/alarms, and aligns PRIVACY/SECURITY/README with the implementation and honest limitations. Official binaries remain unsigned unless optional signing secrets are configured.</p>

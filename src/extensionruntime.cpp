@@ -101,7 +101,8 @@ ExtensionRuntime::~ExtensionRuntime()
 
 void ExtensionRuntime::initialize()
 {
-    if (!m_core || !m_core->extensions()) return;
+    if (m_initialized || !m_core || !m_core->extensions()) return;
+    m_initialized = true;
     connect(m_core->extensions(), &ExtensionManager::changed, this, &ExtensionRuntime::refreshBackgrounds,
             Qt::UniqueConnection);
     refreshBackgrounds();
@@ -534,6 +535,7 @@ void ExtensionRuntime::startBackground(const QString& id)
     auto* profile = new QWebEngineProfile(this);
     profile->setSpellCheckEnabled(false);
     profile->setPushServiceEnabled(false);
+    profile->setHttpCacheMaximumSize(16 * 1024 * 1024);
     profile->settings()->setAttribute(QWebEngineSettings::LocalContentCanAccessRemoteUrls, true);
     profile->settings()->setAttribute(QWebEngineSettings::LocalContentCanAccessFileUrls, true);
     profile->installUrlSchemeHandler(QByteArrayLiteral("deeptiz"),

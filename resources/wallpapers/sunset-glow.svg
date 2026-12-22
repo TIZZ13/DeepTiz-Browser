@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#180d33"/>
+      <stop offset="0.33" stop-color="#4d1b56"/>
+      <stop offset="0.58" stop-color="#a63567"/>
+      <stop offset="0.78" stop-color="#f06a5d"/>
+      <stop offset="1" stop-color="#ffd080"/>
+    </linearGradient>
+    <radialGradient id="sun" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#fff8d6" stop-opacity="0.98"/>
+      <stop offset="0.22" stop-color="#ffd27a" stop-opacity="0.9"/>
+      <stop offset="0.55" stop-color="#ff8a5c" stop-opacity="0.42"/>
+      <stop offset="1" stop-color="#ff7a59" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="cloudA" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#ffb08a" stop-opacity="0"/>
+      <stop offset="0.5" stop-color="#ffd0b0" stop-opacity="0.42"/>
+      <stop offset="1" stop-color="#ff9a86" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="hillNear" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3a163f"/>
+      <stop offset="1" stop-color="#150a24"/>
+    </linearGradient>
+    <linearGradient id="hillFar" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#7b2b60"/>
+      <stop offset="1" stop-color="#2c123f"/>
+    </linearGradient>
+  </defs>
+  <rect width="1920" height="1080" fill="url(#sky)"/>
+  <ellipse cx="1390" cy="760" rx="900" ry="640" fill="url(#sun)"/>
+  <circle cx="1385" cy="765" r="125" fill="#fff3c9" opacity="0.9"/>
+  <ellipse cx="520" cy="290" rx="620" ry="46" fill="url(#cloudA)" transform="rotate(-7 520 290)"/>
+  <ellipse cx="1420" cy="420" rx="560" ry="38" fill="url(#cloudA)" opacity="0.72" transform="rotate(5 1420 420)"/>
+  <ellipse cx="880" cy="560" rx="740" ry="34" fill="url(#cloudA)" opacity="0.55" transform="rotate(-3 880 560)"/>
+  <path d="M0 812 C240 762 390 830 620 798 C860 764 1020 682 1230 720 C1460 762 1640 690 1920 742 L1920 1080 L0 1080 Z" fill="url(#hillFar)"/>
+  <path d="M0 900 C300 840 520 918 790 884 C1060 850 1270 908 1510 856 C1680 820 1800 844 1920 828 L1920 1080 L0 1080 Z" fill="url(#hillNear)"/>
+  <path d="M0 980 C360 936 610 1004 980 964 C1300 930 1600 994 1920 944 L1920 1080 L0 1080 Z" fill="#10071c" opacity="0.92"/>
+</svg>

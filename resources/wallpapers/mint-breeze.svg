@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#073a44"/>
+      <stop offset="0.3" stop-color="#0e7d7e"/>
+      <stop offset="0.58" stop-color="#43c3b2"/>
+      <stop offset="0.82" stop-color="#a9f4de"/>
+      <stop offset="1" stop-color="#e5fff5"/>
+    </linearGradient>
+    <radialGradient id="sun" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#fcfff0" stop-opacity="0.95"/>
+      <stop offset="0.22" stop-color="#d7ffd9" stop-opacity="0.7"/>
+      <stop offset="0.58" stop-color="#8bf0d7" stop-opacity="0.25"/>
+      <stop offset="1" stop-color="#54c8bd" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="waveA" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#c8fff0" stop-opacity="0.6"/>
+      <stop offset="0.5" stop-color="#7ae9d5" stop-opacity="0.22"/>
+      <stop offset="1" stop-color="#1d8a9b" stop-opacity="0.05"/>
+    </linearGradient>
+    <linearGradient id="waveB" x1="1" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f1fff9" stop-opacity="0.46"/>
+      <stop offset="0.5" stop-color="#8ff1de" stop-opacity="0.18"/>
+      <stop offset="1" stop-color="#288ba5" stop-opacity="0.06"/>
+    </linearGradient>
+    <linearGradient id="waveC" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#eafff7" stop-opacity="0.36"/>
+      <stop offset="0.6" stop-color="#5fd8cb" stop-opacity="0.14"/>
+      <stop offset="1" stop-color="#0f5e75" stop-opacity="0.05"/>
+    </linearGradient>
+    <linearGradient id="deep" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#0b5a66" stop-opacity="0.86"/>
+      <stop offset="1" stop-color="#04333f" stop-opacity="0.96"/>
+    </linearGradient>
+  </defs>
+  <rect width="1920" height="1080" fill="url(#bg)"/>
+  <circle cx="455" cy="270" r="500" fill="url(#sun)"/>
+  <circle cx="455" cy="270" r="78" fill="#fbfff0" opacity="0.84"/>
+  <path d="M-140 620 C280 470 520 680 920 540 C1280 414 1510 250 2060 380" fill="none" stroke="url(#waveA)" stroke-width="96" stroke-linecap="round"/>
+  <path d="M-180 790 C260 640 620 810 1020 650 C1350 518 1670 580 2060 460" fill="none" stroke="url(#waveB)" stroke-width="118" stroke-linecap="round"/>
+  <path d="M-140 930 C320 800 640 940 1080 800 C1400 696 1680 760 2060 650" fill="none" stroke="url(#waveC)" stroke-width="86" stroke-linecap="round"/>
+  <path d="M0 966 C310 916 610 984 960 942 C1300 900 1600 972 1920 920 L1920 1080 L0 1080 Z" fill="url(#deep)"/>
+  <g fill="#ffffff" opacity="0.45">
+    <circle cx="1450" cy="235" r="4"/>
+    <circle cx="1610" cy="170" r="2.6"/>
+    <circle cx="1240" cy="165" r="2.2"/>
+    <circle cx="1760" cy="310" r="3"/>
+  </g>
+</svg>

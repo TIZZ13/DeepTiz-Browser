@@ -8,7 +8,7 @@
   <summary xml:lang="ru">Приватный браузер на Chromium со спокойным стеклянным интерфейсом</summary>
   <description>
     <p>DeepTiz Browser is a privacy-focused Qt6/Chromium browser with zero telemetry, built-in ad and tracker blocking, live wallpapers, widgets, 28 interface languages, Chrome-style extensions with real background pages and proxy/PAC routing, and an instantly responsive glass UI.</p>
-    <p>Version 1.2.2 ships Qt 6.12.1 WebEngine (Chromium 140) on CI/Linux/Windows, Flatpak runtime 6.11, verifiable GitHub build provenance attestations, uncapped frame pacing by default, and accurate documentation of extension API support and project limitations. Designed and maintained with AI assistance by a non-coder; no independent security audit yet, and official binaries are unsigned unless optional signing secrets are configured.</p>
+    <p>Version 1.2.3 ships Qt 6.12.1 WebEngine (Chromium 140) on CI/Linux/Windows, Flatpak runtime 6.11, 16 static SVG wallpapers (8 landscapes + 8 gradient/abstract scenes), faster deferred startup, verifiable GitHub build provenance attestations, and accurate documentation of extension API support and project limitations. Qt WebEngine remains multi-process, so memory usage stays in the hundreds of MB. Designed and maintained with AI assistance by a non-coder; no independent security audit yet, and official binaries are unsigned unless optional signing secrets are configured.</p>
   </description>
   <launchable type="desktop-id">io.github.tizz13.DeepTizBrowser.desktop</launchable>
   <url type="homepage">https://github.com/TIZZ13/DeepTiz-Browser</url>
@@ -23,6 +23,11 @@
     <category>WebBrowser</category>
   </categories>
   <releases>
+    <release version="1.2.3" date="2026-12-22">
+      <description>
+        <p>Adds eight static gradient/abstract wallpapers (Sunset Glow, Cotton Candy, Midnight Neon, Emerald Mist, Peach Dawn, Berry Neon, Mint Breeze, Lavender Haze), shortens the startup splash from 1 s to 0.26 s, defers extension background pages, cookie loading and external adblock filter parsing on local start pages until after first paint, moves filter file reading off the UI thread, and reduces live-wallpaper and extension-cache memory/GPU use. Qt WebEngine/Chromium remains multi-process with hundreds of MB RAM usage.</p>
+      </description>
+    </release>
     <release version="1.2.2" date="2026-12-22">
       <description>
         <p>Updates CI/Linux/Windows builds to Qt 6.12.1 WebEngine (Chromium 140) and Flatpak to Flathub KDE/Qt WebEngine 6.11, adds GitHub Actions build provenance attestations for release assets, removes the default 60 Hz vsync/frame cap (DEEPTIZ_LOCK_FPS=1 restores it), auto-grants Pointer Lock on local pages even with denyPermissions, fixes extension diagnostics for background pages/proxy/alarms, and aligns PRIVACY/SECURITY/README with the implementation and honest limitations. Official binaries remain unsigned unless optional signing secrets are configured.</p>

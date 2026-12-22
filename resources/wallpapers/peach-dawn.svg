@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#56307a"/>
+      <stop offset="0.26" stop-color="#a3538b"/>
+      <stop offset="0.48" stop-color="#ef8b88"/>
+      <stop offset="0.68" stop-color="#ffb78d"/>
+      <stop offset="0.85" stop-color="#ffd9b0"/>
+      <stop offset="1" stop-color="#fff2df"/>
+    </linearGradient>
+    <radialGradient id="sun" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#fffdf1" stop-opacity="0.98"/>
+      <stop offset="0.22" stop-color="#ffe9bd" stop-opacity="0.85"/>
+      <stop offset="0.52" stop-color="#ffc393" stop-opacity="0.38"/>
+      <stop offset="1" stop-color="#ffb38a" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="cloud" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#fff4e6" stop-opacity="0"/>
+      <stop offset="0.5" stop-color="#fff4e6" stop-opacity="0.52"/>
+      <stop offset="1" stop-color="#ffd9c4" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="hillA" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#d98586" stop-opacity="0.75"/>
+      <stop offset="1" stop-color="#8e4d78" stop-opacity="0.85"/>
+    </linearGradient>
+    <linearGradient id="hillB" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#b6637e" stop-opacity="0.78"/>
+      <stop offset="1" stop-color="#4c2a5e" stop-opacity="0.94"/>
+    </linearGradient>
+  </defs>
+  <rect width="1920" height="1080" fill="url(#bg)"/>
+  <ellipse cx="1080" cy="700" rx="920" ry="610" fill="url(#sun)"/>
+  <circle cx="1080" cy="705" r="112" fill="#fff4d4" opacity="0.88"/>
+  <ellipse cx="520" cy="360" rx="560" ry="40" fill="url(#cloud)" transform="rotate(-6 520 360)"/>
+  <ellipse cx="1500" cy="500" rx="520" ry="42" fill="url(#cloud)" opacity="0.66" transform="rotate(4 1500 500)"/>
+  <ellipse cx="880" cy="610" rx="700" ry="34" fill="url(#cloud)" opacity="0.5" transform="rotate(-2 880 610)"/>
+  <path d="M0 800 C300 736 530 784 790 776 C1080 766 1280 704 1510 738 C1690 764 1800 744 1920 728 L1920 1080 L0 1080 Z" fill="url(#hillA)"/>
+  <path d="M0 892 C290 846 520 900 830 868 C1120 838 1360 902 1620 866 C1750 848 1840 858 1920 844 L1920 1080 L0 1080 Z" fill="url(#hillB)"/>
+  <g fill="none" stroke="#fff6e8" stroke-linecap="round">
+    <circle cx="1520" cy="238" r="176" stroke-width="3" opacity="0.26"/>
+    <circle cx="1520" cy="238" r="242" stroke-width="2" opacity="0.16"/>
+  </g>
+</svg>

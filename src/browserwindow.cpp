@@ -1391,6 +1391,10 @@ void BrowserWindow::onTabLoadingChanged(BrowserTab* tab)
         m_toolbar->setLoading(tab->isLoading());
         if (tab->isLoading()) m_toolbar->setProgress(tab->progress());
         updateNavigationButtons();
+        if (!m_firstPageLoaded && !tab->isLoading()) {
+            m_firstPageLoaded = true;
+            emit firstPageLoaded();
+        }
     }
 }
 

@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0.4" y2="1">
+      <stop offset="0" stop-color="#141233"/>
+      <stop offset="0.36" stop-color="#392c72"/>
+      <stop offset="0.68" stop-color="#755cb8"/>
+      <stop offset="0.9" stop-color="#b89be6"/>
+      <stop offset="1" stop-color="#e4d6ff"/>
+    </linearGradient>
+    <radialGradient id="blobA" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#ffb6e6" stop-opacity="0.74"/>
+      <stop offset="0.5" stop-color="#d79bff" stop-opacity="0.34"/>
+      <stop offset="1" stop-color="#b48cff" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="blobB" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#8edcff" stop-opacity="0.72"/>
+      <stop offset="0.5" stop-color="#9ba5ff" stop-opacity="0.28"/>
+      <stop offset="1" stop-color="#7b84e8" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="sun" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#fff8ef" stop-opacity="0.88"/>
+      <stop offset="0.35" stop-color="#ffe1cc" stop-opacity="0.45"/>
+      <stop offset="1" stop-color="#ffd2cc" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="mist" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#f3e8ff" stop-opacity="0"/>
+      <stop offset="0.5" stop-color="#eadcff" stop-opacity="0.3"/>
+      <stop offset="1" stop-color="#f3e8ff" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="mountA" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#4e3b91"/>
+      <stop offset="1" stop-color="#251a56"/>
+    </linearGradient>
+    <linearGradient id="mountB" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2e2266"/>
+      <stop offset="1" stop-color="#130f36"/>
+    </linearGradient>
+  </defs>
+  <rect width="1920" height="1080" fill="url(#bg)"/>
+  <circle cx="1570" cy="250" r="540" fill="url(#blobA)"/>
+  <circle cx="300" cy="560" r="550" fill="url(#blobB)"/>
+  <circle cx="1180" cy="690" r="390" fill="url(#sun)"/>
+  <ellipse cx="760" cy="420" rx="680" ry="46" fill="url(#mist)" transform="rotate(-5 760 420)"/>
+  <ellipse cx="1430" cy="620" rx="600" ry="54" fill="url(#mist)" opacity="0.8" transform="rotate(4 1430 620)"/>
+  <path d="M0 770 C260 670 470 700 690 770 C930 846 1130 692 1390 736 C1600 772 1760 706 1920 700 L1920 1080 L0 1080 Z" fill="url(#mountA)" opacity="0.88"/>
+  <path d="M0 882 C280 810 520 888 810 840 C1080 796 1300 884 1540 842 C1710 812 1830 830 1920 812 L1920 1080 L0 1080 Z" fill="url(#mountB)"/>
+  <g fill="#fdf7ff">
+    <circle cx="300" cy="180" r="2.2" opacity="0.75"/>
+    <circle cx="690" cy="132" r="1.7" opacity="0.55"/>
+    <circle cx="1010" cy="226" r="2.5" opacity="0.7"/>
+    <circle cx="1290" cy="140" r="1.6" opacity="0.55"/>
+    <circle cx="1710" cy="160" r="2.3" opacity="0.7"/>
+    <circle cx="870" cy="510" r="1.8" opacity="0.45"/>
+  </g>
+  <g fill="none" stroke="#f4e9ff" stroke-width="2" opacity="0.18">
+    <circle cx="1450" cy="860" r="150"/>
+    <circle cx="1450" cy="860" r="226"/>
+  </g>
+</svg>

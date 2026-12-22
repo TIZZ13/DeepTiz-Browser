@@ -2,6 +2,18 @@
 
 All notable changes to DeepTiz Browser are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.2.3] — 2026-12-22
+
+### Added
+- Eight new static SVG wallpapers in Firefox-style gradient/abstract aesthetics: **Sunset Glow** (warm sunset with glowing sun and plum hills), **Cotton Candy** (pastel lavender/pink/cream mesh gradient), **Midnight Neon** (dark navy with cyan/magenta glow and light beams), **Emerald Mist** (deep teal mountains with mint glow and fog), **Peach Dawn** (soft peach morning with layered hills), **Berry Neon** (magenta/violet abstract ribbons), **Mint Breeze** (fresh aqua waves), and **Lavender Haze** (violet haze and mountains). Registered in the internal asset handler, new-tab wallpaper picker (16 static + 7 live + custom/none), Settings → Appearance, and translated labels for all 28 languages.
+
+### Changed
+- **Faster launch and cleanup:** startup splash shortened from 1.0 s to 0.26 s (Esc/Space/click dismisses instantly); for local start pages (new tab, welcome, internal restored tabs) extension background pages, cookie loading and external adblock filter parsing now start ~250 ms after the first page is painted (with a 2 s fallback) instead of competing with the first frame; external start URLs still initialize proxy/VPN extensions and filters immediately before networking.
+- **Background-thread adblock loading:** reading and parsing EasyList/EasyPrivacy/PGL/StevenBlack files (~6 MB in the test profile) now happens entirely in a worker thread instead of reading files on the UI thread.
+- **Startup micro-optimizations:** font-id normalization no longer loads the default English i18n dictionary (only the selected UI font is registered), and extension background profiles cap memory HTTP cache at 16 MB.
+- **Live wallpaper memory/CPU savings:** Canvas live wallpapers now throttle rendering to ~60–70 fps (the browser runs uncapped by default) and cap backing-store resolution at 2560×1600, cutting GPU/canvas memory on high-DPI screens.
+- Measured on Linux/XCB with an isolated realistic profile (Browsec + downloaded filter lists + live Sakura wallpaper): new-tab `loadFinished` improved from ~1.10 s to ~0.82 s, and the splash overlay no longer covers the window for a fixed second. Qt WebEngine/Chromium remains multi-process and cannot match 23 MB browsers; realistic sessions still use hundreds of MB, so memory savings are incremental while background tabs remain frozen/unloaded automatically.
+
 ## [1.2.2] — 2026-12-22
 
 ### Added

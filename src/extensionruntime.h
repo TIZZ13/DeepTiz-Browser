@@ -73,5 +73,6 @@ private:
     QHash<QString, QString> m_proxyPac;
     QHash<QString, Pending> m_pending;
     QNetworkAccessManager* m_nam = nullptr;
+    bool m_initialized = false;
     QHash<QString, FetchEntry> m_fetchReplies;
 };

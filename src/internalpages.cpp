@@ -135,7 +135,11 @@ QByteArray InternalSchemeHandler::asset(const QString& path, QByteArray* mime) c
                                            QStringLiteral("city.svg"), QStringLiteral("sakura.svg"),
                                            QStringLiteral("desert.svg"), QStringLiteral("meadow.svg"),
                                            QStringLiteral("newyear-night.svg"), QStringLiteral("winter-fairytale.svg"),
-                                           QStringLiteral("newyear-city.svg"), QStringLiteral("newyear-lights.svg") };
+                                           QStringLiteral("newyear-city.svg"), QStringLiteral("newyear-lights.svg"),
+                                           QStringLiteral("sunset-glow.svg"), QStringLiteral("cotton-candy.svg"),
+                                           QStringLiteral("midnight-glow.svg"), QStringLiteral("emerald-mist.svg"),
+                                           QStringLiteral("peach-dawn.svg"), QStringLiteral("berry-neon.svg"),
+                                           QStringLiteral("mint-breeze.svg"), QStringLiteral("lavender-haze.svg") };
         if (!walls.contains(fn)) return QByteArray();
         res = QStringLiteral(":/wallpapers/%1").arg(fn);
         m = "image/svg+xml";

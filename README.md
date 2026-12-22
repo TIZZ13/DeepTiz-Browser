@@ -48,7 +48,7 @@
 DeepTiz Browser is a feature-rich desktop browser with its own interface — not a reskinned Electron wrapper. It pairs the Chromium engine from Qt 6 WebEngine with a quiet matte-glass UI, useful built-in tools, and privacy protections enabled by default.
 
 - **Zero telemetry** — no analytics, counters, crash uploads, or background sync.
-- **Beautiful by default** — 5 dark themes, 8 static SVG landscapes, and 7 real-time animated wallpapers rendered on Canvas.
+- **Beautiful by default** — 5 dark themes, 16 static SVG wallpapers (8 landscapes + 8 gradients/abstract), and 7 real-time animated wallpapers rendered on Canvas.
 - **Useful new tab** — draggable widgets with collision physics, 3 visual styles, previews, and per-widget toggles.
 - **Firefox-grade workflows** — bookmarks toolbar with folders, nested folders, separators, inline rename and drag ghost; Firefox-style downloads panel; tab folders and pinned tabs.
 - **Power tools, no clutter** — command palette (Ctrl+K), Split View, screenshots, PDF export, view source, and DevTools.
@@ -64,6 +64,13 @@ DeepTiz Browser is an **AI-assisted, non-coder-maintained** open-source project:
 - The repository owner **TIZZ13 is not a programmer and does not write code manually**; tasks are described, reviewed, tested in daily use, and iterated together with AI.
 - AI-generated code is not guaranteed to be bug-free or secure. Reviews, independent audits, bug reports, and pull requests from experienced developers are very welcome.
 - Full statement: [AI_DISCLOSURE.md](AI_DISCLOSURE.md).
+
+## What's new in 1.2.3
+
+- **8 new static gradient/abstract wallpapers:** Sunset Glow, Cotton Candy, Midnight Neon, Emerald Mist, Peach Dawn, Berry Neon, Mint Breeze and Lavender Haze join the static collection in Settings → Appearance → Wallpapers (labels localized in all 28 languages).
+- **Faster launch:** splash overlay cut from 1.0 s to 0.26 s and dismisses instantly on click/Esc; for local start pages extension background pages, cookie loading and external adblock filter file parsing now wait until ~250 ms after the first page is painted (external start URLs still initialize proxy/VPN extensions immediately). Adblock filter files are now read in the worker thread instead of the UI thread, and font-id normalization no longer loads the i18n dictionary at startup.
+- **Memory/CPU trims:** live wallpaper Canvas throttles to ~60–70 fps when vsync/frame cap is disabled and caps backing resolution at 2560×1600; extension background profiles cap their in-memory HTTP cache at 16 MB. In an isolated Linux test with Browsec + filter lists + live wallpaper, new-tab load finished in ~0.82 s instead of ~1.1 s. Qt WebEngine is still a multi-process Chromium engine, so total RAM remains hundreds of MB — 23 MB is not achievable with this engine, though idle tabs keep freezing/unloading automatically.
+- **Updating from 1.2.2:** users on 1.2.2 and newer receive 1.2.3 automatically via “Check for updates”.
 
 ## What's new in 1.2.2
 
@@ -84,7 +91,7 @@ DeepTiz Browser is an **AI-assisted, non-coder-maintained** open-source project:
 ## What's new in 1.2.0 (Hot Fix)
 
 - **Linux AppImage launch fixes.** The bundled runtime now starts without FUSE/libfuse2/fusermount by using its extract-and-run path automatically (no `--appimage-extract-and-run` needed). The AppImage bundles Qt Wayland platform plugins (`libqwayland-egl`/`libqwayland-generic`/`libqwayland`), shell/decoration plugins and the Wayland EGL client-buffer integration plugins (`wayland-graphics-integration-client`) so Wayland-only desktops work with accelerated rendering, and it is built on Ubuntu 22.04 for a lower glibc requirement (works on Debian 12, Ubuntu 22.04+ and Fedora 36+).
-- **Flatpak bundle improvement.** The `.flatpak` embeds the Flathub runtime repository URL so `flatpak install --user ./DeepTiz-Browser-1.2.2-linux-x64.flatpak` can resolve the required KDE/Qt WebEngine runtimes.
+- **Flatpak bundle improvement.** The `.flatpak` embeds the Flathub runtime repository URL so `flatpak install --user ./DeepTiz-Browser-1.2.3-linux-x64.flatpak` can resolve the required KDE/Qt WebEngine runtimes.
 - **Gemini prompt input fixed:** removed the floating duplicated ghost-glyph overlay for `contenteditable` rich editors and stopped attaching the typing mirror to hidden/off-screen/transparent clipboard textareas used by rich composers (Google AI Mode, Gemini/Quill). Typing animations stay inline for visible regular inputs and textareas; AI chat/search inputs now show plain native text without floating or top-left duplicated letters.
 - **No more flash of default settings:** internal pages now receive their saved state synchronously in the HTML (`window.__DT_BOOT_STATE`), so theme, wallpaper, font, language and settings controls are applied before the first paint instead of flashing defaults while QWebChannel loads.
 - **Deeper Windows 11 speedups:** the local proxy (when a VPN/proxy extension is actually installed) now runs on its own worker thread instead of relaying traffic through the UI thread, and extension background pages start after the first window appears. Combined with direct Chromium networking when no proxy extension exists and deferred startup work, launch, tab opening and page loading are much faster.
@@ -129,7 +136,7 @@ DeepTiz Browser is an **AI-assisted, non-coder-maintained** open-source project:
 
 ### Appearance & New Tab
 - 5 dark themes (**Abyss, Midnight, Slate, Ocean, Carbon**) and 7 muted accents.
-- **Static wallpapers**: 8 SVG landscapes + custom image (PNG/JPG/WebP/BMP up to 30 MB) + no wallpaper.
+- **Static wallpapers**: 16 SVG artworks — 8 landscapes plus 8 gradient/abstract scenes (Sunset Glow, Cotton Candy, Midnight Neon, Emerald Mist, Peach Dawn, Berry Neon, Mint Breeze, Lavender Haze) + custom image (PNG/JPG/WebP/BMP up to 30 MB) + no wallpaper.
 - **Live wallpapers**: Aurora Lake, Lunar Peaks, Misty Forest, Sunset Surf, Blooming Sakura, Warm Dunes, Summer Meadow — smooth Canvas scenes with stars, snow, leaves, birds, petals, dust, caravans, and dandelion seeds. They pause when hidden and respect reduced-motion/animation settings.
 - **New-tab widgets**: Clock, Calendar, Quote, Day progress, Focus timer (25 min), Stopwatch, Note, New Year countdown.
   - 3 styles: **DeepTiz** (matte dark glass), **Apple Glass** (light frosted glass), **Minimal**.
@@ -137,7 +144,7 @@ DeepTiz Browser is an **AI-assisted, non-coder-maintained** open-source project:
   - Enable/disable individual widgets; live previews in Settings → Appearance → New tab.
 - **Font picker**: 17 fonts (Inter, Terraria, Minecraft, JetBrains Mono, Unbounded, Russo One, Play, Comfortaa, Caveat, Pacifico, Lobster, Oswald, Philosopher, Lora, Handjet, Press Start 2P, Pixelify Sans), normalized for consistent visual size and applied to browser chrome, internal pages, widgets, and websites.
 - **Typing animations & key sounds**: 5 animation styles and 5 synthesized key sounds, live-adjustable volume. Works in address bar, Find bar, new tab, widgets note, and text fields on any website (bypasses site CSP via constructable stylesheets).
-- **Startup splash** with time-of-day greeting (Good morning / day / evening / night), animated scenery, and local time-aware mood.
+- **Brief startup splash** (0.26 s; click/Esc skips instantly) with time-of-day greeting (Good morning / day / evening / night), animated scenery, and local time-aware mood.
 - **First-run onboarding**: 5 slides covering features, mouse/keyboard shortcuts, privacy, and language selection (English default).
 
 ### Browsing
@@ -181,8 +188,8 @@ DeepTiz Browser is an **AI-assisted, non-coder-maintained** open-source project:
 
 ### Windows 10/11
 Download from [Releases](https://github.com/TIZZ13/DeepTiz-Browser/releases):
-- **`DeepTiz-Browser-1.2.2-win64-setup.exe`** — installer with Start Menu and Desktop shortcuts, uninstaller, and bundled Qt WebEngine runtime.
-- **`DeepTiz-Browser-1.2.2-win64.zip`** — portable build.
+- **`DeepTiz-Browser-1.2.3-win64-setup.exe`** — installer with Start Menu and Desktop shortcuts, uninstaller, and bundled Qt WebEngine runtime.
+- **`DeepTiz-Browser-1.2.3-win64.zip`** — portable build.
 
 System requirements: Windows 10/11 x64, GPU with WebGL, **2 GB RAM**. Memory usage is kept low automatically: background tabs are frozen and unloaded based on available RAM, renderer processes are capped on low-memory systems, and interface translations are loaded only for the active language.
 
@@ -191,22 +198,22 @@ Before running the commands below, open a terminal in the folder where you downl
 
 - **Flatpak (recommended for any distribution: Fedora, Arch, Debian, Ubuntu, openSUSE, Bazzite, SteamOS with Flatpak).**
   ```bash
-  flatpak install --user ./DeepTiz-Browser-1.2.2-linux-x64.flatpak
+  flatpak install --user ./DeepTiz-Browser-1.2.3-linux-x64.flatpak
   flatpak run io.github.tizz13.DeepTizBrowser
   ```
   The bundle embeds the Flathub runtime repo; if Flatpak asks to install the runtime, confirm it (or run `flatpak install --user flathub org.kde.Platform//6.11 io.qt.qtwebengine.BaseApp//6.11` first). Flatpak updates are delivered through `flatpak update` (the in-app updater shows a note instead of replacing Flatpak files). The error “No such file or directory” means the `.flatpak` file is not in the current folder — `cd` to your Downloads folder first.
 - **AppImage (single file, works without FUSE/libfuse2; any x64 distribution with glibc 2.35+).**
   ```bash
-  chmod +x DeepTiz-Browser-1.2.2-linux-x64.AppImage
-  ./DeepTiz-Browser-1.2.2-linux-x64.AppImage
+  chmod +x DeepTiz-Browser-1.2.3-linux-x64.AppImage
+  ./DeepTiz-Browser-1.2.3-linux-x64.AppImage
   ```
   The AppImage includes a custom runtime that extracts and starts without FUSE; if your file manager opens it in a text editor instead of running, use the terminal commands above.
 - **Debian/Ubuntu `.deb` (only for distributions that have `apt`).**
   ```bash
-  sudo apt install ./DeepTiz-Browser-1.2.2-linux-amd64.deb
+  sudo apt install ./DeepTiz-Browser-1.2.3-linux-amd64.deb
   ```
   Installs `/usr/bin/deeptiz-browser`, desktop entry (application menu shortcut), hicolor icons, AppStream metadata, and docs. Dependencies include Qt 6 Widgets/WebEngine/WebChannel/Qml/Svg/Network/Concurrent/Sql. On Fedora/Arch/openSUSE use Flatpak or AppImage instead — `apt` does not exist there.
-- **`DeepTiz-Browser-1.2.2-linux-x64.tar.gz`** — portable archive with `usr/` layout (requires system Qt 6 WebEngine installed).
+- **`DeepTiz-Browser-1.2.3-linux-x64.tar.gz`** — portable archive with `usr/` layout (requires system Qt 6 WebEngine installed).
 
 A desktop shortcut is created in the application menu; you can also copy `assets/deeptiz-browser.desktop` to `~/.local/share/applications/` for a per-user install.
 
@@ -230,18 +237,18 @@ ctest --test-dir build --output-on-failure
 Package:
 ```bash
 BUILD_DIR=build DIST_DIR=dist ./packaging/linux/package.sh
-# dist/DeepTiz-Browser-1.2.2-linux-x64.tar.gz
-# dist/DeepTiz-Browser-1.2.2-linux-amd64.deb
+# dist/DeepTiz-Browser-1.2.3-linux-x64.tar.gz
+# dist/DeepTiz-Browser-1.2.3-linux-amd64.deb
 
 # AppImage (downloads linuxdeploy/appimagetool into build/appimage-tools on first run)
 BUILD_DIR=build DIST_DIR=dist ./packaging/linux/appimage.sh
-# dist/DeepTiz-Browser-1.2.2-linux-x64.AppImage
+# dist/DeepTiz-Browser-1.2.3-linux-x64.AppImage
 
 # Flatpak bundle (requires flatpak-builder and org.kde.Platform/org.kde.Sdk/io.qt.qtwebengine.BaseApp 6.11)
 flatpak-builder --user --force-clean --disable-rofiles-fuse --default-branch=stable \
   --repo=flatpak-repo build-flatpak packaging/flatpak/io.github.tizz13.DeepTizBrowser.yml
 flatpak build-bundle --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo \
-  flatpak-repo dist/DeepTiz-Browser-1.2.2-linux-x64.flatpak \
+  flatpak-repo dist/DeepTiz-Browser-1.2.3-linux-x64.flatpak \
   io.github.tizz13.DeepTizBrowser stable
 ```
 
@@ -253,7 +260,7 @@ cmake --build build --config Release
 ctest --test-dir build -C Release --output-on-failure
 pwsh packaging/windows/package.ps1 -BuildDir build -Configuration Release
 ```
-The script runs `windeployqt` and creates `dist/DeepTiz-Browser-1.2.2-win64.zip`. The Inno Setup script `packaging/windows/deeptiz.iss` builds the `.exe` installer (Start Menu + Desktop shortcut).
+The script runs `windeployqt` and creates `dist/DeepTiz-Browser-1.2.3-win64.zip`. The Inno Setup script `packaging/windows/deeptiz.iss` builds the `.exe` installer (Start Menu + Desktop shortcut).
 
 ### Continuous Integration & Releases
 - `.github/workflows/ci.yml`: builds and tests Linux and Windows on every push/PR, uploads packages.
