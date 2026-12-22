@@ -14,9 +14,9 @@
 
 namespace {
 
-constexpr double kTotalMs = 260.0;
-constexpr double kOutroStartMs = 130.0;
-constexpr double kStaticHoldMs = 110.0;
+constexpr double kTotalMs = 1000.0;
+constexpr double kOutroStartMs = 700.0;
+constexpr double kStaticHoldMs = 620.0;
 
 double clamp01(double v) { return v < 0.0 ? 0.0 : (v > 1.0 ? 1.0 : v); }
 double easeOutCubic(double t) { t = clamp01(t); const double u = 1.0 - t; return 1.0 - u * u * u; }
@@ -160,7 +160,14 @@ void SplashOverlay::start()
 void SplashOverlay::skip()
 {
     if (m_finished) return;
-    finishNow();
+    if (!m_animations) {
+        finishNow();
+        return;
+    }
+    if (m_t < kOutroStartMs) {
+        m_t = kOutroStartMs;
+        update();
+    }
 }
 
 void SplashOverlay::tick()
@@ -230,9 +237,9 @@ void SplashOverlay::paintEvent(QPaintEvent* event)
         const double t = m_t;
         const double outro = easeInOutCubic((t - kOutroStartMs) / (kTotalMs - kOutroStartMs));
         master = 1.0 - outro;
-        bgA = easeOutCubic(t / 40.0) * master;
-        logoP = easeOutCubic((t - 6.0) / 90.0);
-        greetP = easeOutCubic((t - 50.0) / 85.0);
+        bgA = easeOutCubic(t / 140.0) * master;
+        logoP = easeOutCubic((t - 30.0) / 360.0);
+        greetP = easeOutCubic((t - 220.0) / 360.0);
     }
     const double time = m_animations ? m_t / 1000.0 : 0.8;
 

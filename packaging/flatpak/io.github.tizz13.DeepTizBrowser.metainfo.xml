@@ -8,7 +8,7 @@
   <summary xml:lang="ru">Приватный браузер на Chromium со спокойным стеклянным интерфейсом</summary>
   <description>
     <p>DeepTiz Browser is a privacy-focused Qt6/Chromium browser with zero telemetry, built-in ad and tracker blocking, live wallpapers, widgets, 28 interface languages, Chrome-style extensions with real background pages and proxy/PAC routing, and an instantly responsive glass UI.</p>
-    <p>Version 1.2.3 ships Qt 6.12.1 WebEngine (Chromium 140) on CI/Linux/Windows, Flatpak runtime 6.11, 16 static SVG wallpapers (8 landscapes + 8 gradient/abstract scenes), faster deferred startup, verifiable GitHub build provenance attestations, and accurate documentation of extension API support and project limitations. Qt WebEngine remains multi-process, so memory usage stays in the hundreds of MB. Designed and maintained with AI assistance by a non-coder; no independent security audit yet, and official binaries are unsigned unless optional signing secrets are configured.</p>
+    <p>Version 1.2.4 ships Qt 6.12.1 WebEngine (Chromium 140) on CI/Linux/Windows, Flatpak runtime 6.11, 16 static SVG wallpapers (8 landscapes + 8 gradient/abstract scenes), early window display before engine initialization and lazy extension loading, verifiable GitHub build provenance attestations, and accurate documentation of extension API support and project limitations. Qt WebEngine remains multi-process, so memory usage stays in the hundreds of MB. Designed and maintained with AI assistance by a non-coder; no independent security audit yet, and official binaries are unsigned unless optional signing secrets are configured.</p>
   </description>
   <launchable type="desktop-id">io.github.tizz13.DeepTizBrowser.desktop</launchable>
   <url type="homepage">https://github.com/TIZZ13/DeepTiz-Browser</url>
@@ -23,6 +23,11 @@
     <category>WebBrowser</category>
   </categories>
   <releases>
+    <release version="1.2.4" date="2026-12-23">
+      <description>
+        <p>Restores the original 1-second startup splash, shows the native browser window and splash before creating the Qt WebEngine profile/context (60 ms deferred initialization), loads extension state and content-script wrappers lazily after the first local page, and caches the early proxy-extension check so Windows cold starts reach a visible window sooner. Qt WebEngine still initializes Chromium asynchronously and remains multi-process with hundreds of MB RAM usage.</p>
+      </description>
+    </release>
     <release version="1.2.3" date="2026-12-22">
       <description>
         <p>Adds eight static gradient/abstract wallpapers (Sunset Glow, Cotton Candy, Midnight Neon, Emerald Mist, Peach Dawn, Berry Neon, Mint Breeze, Lavender Haze), shortens the startup splash from 1 s to 0.26 s, defers extension background pages, cookie loading and external adblock filter parsing on local start pages until after first paint, moves filter file reading off the UI thread, and reduces live-wallpaper and extension-cache memory/GPU use. Qt WebEngine/Chromium remains multi-process with hundreds of MB RAM usage.</p>

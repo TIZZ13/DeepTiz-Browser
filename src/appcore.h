@@ -51,7 +51,7 @@ public:
     QString downloadsDir() const;
     QVariantMap buildUiState();
 
-    BrowserWindow* openWindow(const QStringList& urls = {}, bool privateMode = false);
+    BrowserWindow* openWindow(const QStringList& urls = {}, bool privateMode = false, bool deferInitial = false);
     const QList<BrowserWindow*>& windows() const { return m_windows; }
     void captureSession(BrowserWindow* window);
     void restartBrowser();
@@ -91,6 +91,7 @@ private:
     bool isPrivacyKey(const QString& key) const;
     void scheduleRuntimeRefresh();
     void runStartupWork();
+    void ensurePersistentContext();
     void runRuntimeRefresh();
     QString faviconHost(const QString& pageUrl) const;
     QString faviconPath(const QString& host) const;

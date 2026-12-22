@@ -80,8 +80,9 @@ AppCore::AppCore(QObject* parent)
     m_restoreUrls = m_settings->list(QStringLiteral("sessionUrls"));
     if (LocalProxy::reservedPort() != 0) LocalProxy::instance().start();
     applyProxy();
+    // Extension state and the Chromium profile are intentionally loaded later,
+    // after the window is on screen. They are the heaviest part of a cold start.
     m_extensions = new ExtensionManager(this);
-    m_context = new BrowserContext(this, false, this);
     m_runtime = new ExtensionRuntime(this, this);
     m_updates = new UpdateManager(this);
 
@@ -389,38 +390,54 @@ void AppCore::start(const QStringList& args)
         }
     }
 
-    BrowserWindow* win = openWindow(initial, privateFlag);
+    // Show the native window and splash immediately: creating QWebEngineProfile
+    // (Chromium startup) and parsing extension state used to happen before the
+    // first frame, which is what made the Windows executable feel slow to open.
+    BrowserWindow* win = openWindow(initial, privateFlag, true);
     if (!win) return;
     win->showSplash();
 
-    if (networkStartup) {
-        // External start page: extension proxy/VPN and adblock filters must be
-        // ready before the first network request, so start them immediately.
-        runStartupWork();
-        return;
-    }
+    QPointer<BrowserWindow> winPtr(win);
+    QTimer::singleShot(60, this, [this, winPtr, initial, networkStartup, privateFlag]() {
+        if (!winPtr) return;
+        if (networkStartup && m_extensions) m_extensions->ensureLoaded();
+        if (!privateFlag) ensurePersistentContext();
+        winPtr->createContextIfNeeded();
+        winPtr->openInitial(initial);
 
-    // Local start page (new tab, welcome, restored internal tab): show it as
-    // fast as possible. Extension background pages and external filter lists
-    // are heavy, so start them shortly after the first page is painted.
-    QPointer<QTimer> fallback = new QTimer(this);
-    fallback->setSingleShot(true);
-    connect(fallback, &QTimer::timeout, this, [this]() { runStartupWork(); });
-    connect(win, &BrowserWindow::firstPageLoaded, this, [this, fallback]() {
-        if (fallback) {
-            fallback->stop();
-            fallback->deleteLater();
+        if (networkStartup) {
+            // External start page: extension proxy/VPN and adblock filters must be
+            // ready before the first network request, so start them immediately.
+            runStartupWork();
+            return;
         }
-        // Give the compositor a moment to present the first frame.
-        QTimer::singleShot(250, this, [this]() { runStartupWork(); });
+
+        // Local start page (new tab, welcome, restored internal tab): let the
+        // first page settle, then load extension state/background pages/filters.
+        QPointer<QTimer> fallback = new QTimer(this);
+        fallback->setSingleShot(true);
+        connect(fallback, &QTimer::timeout, this, [this]() { runStartupWork(); });
+        connect(winPtr.data(), &BrowserWindow::firstPageLoaded, this, [this, fallback]() {
+            if (fallback) {
+                fallback->stop();
+                fallback->deleteLater();
+            }
+            QTimer::singleShot(250, this, [this]() { runStartupWork(); });
+        });
+        fallback->start(2000);
     });
-    fallback->start(2000);
+}
+
+void AppCore::ensurePersistentContext()
+{
+    if (!m_context) m_context = new BrowserContext(this, false, this);
 }
 
 void AppCore::runStartupWork()
 {
     if (m_startupWorkStarted) return;
     m_startupWorkStarted = true;
+    if (m_extensions) m_extensions->ensureLoaded();
     if (m_runtime) m_runtime->initialize();
     if (m_context) m_context->loadKnownCookies();
     if (m_settings->flag(QStringLiteral("adblock"))) {
@@ -517,9 +534,9 @@ QString AppCore::downloadsDir() const
     return dir;
 }
 
-BrowserWindow* AppCore::openWindow(const QStringList& urls, bool privateMode)
+BrowserWindow* AppCore::openWindow(const QStringList& urls, bool privateMode, bool deferInitial)
 {
-    auto* w = new BrowserWindow(this, privateMode);
+    auto* w = new BrowserWindow(this, privateMode, nullptr, deferInitial);
     w->setAttribute(Qt::WA_DeleteOnClose, true);
     m_windows.append(w);
     connect(w, &QObject::destroyed, this, [this, w]() {
@@ -529,7 +546,11 @@ BrowserWindow* AppCore::openWindow(const QStringList& urls, bool privateMode)
         }
     });
     w->show();
-    w->openInitial(urls);
+    if (!deferInitial) {
+        if (!privateMode) ensurePersistentContext();
+        w->createContextIfNeeded();
+        w->openInitial(urls);
+    }
     return w;
 }
 

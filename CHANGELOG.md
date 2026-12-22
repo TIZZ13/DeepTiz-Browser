@@ -2,6 +2,16 @@
 
 All notable changes to DeepTiz Browser are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.2.4] — 2026-12-23
+
+### Changed
+- **Restored the original startup splash** (1.0 s animations/outro timing, original click/Esc skip behavior). Shortening it in 1.2.3 was a mistake; the splash was not the cause of slow Windows launches.
+- **Native window and splash now appear before heavy engine initialization:** `AppCore` no longer creates `QWebEngineProfile`/`BrowserContext` in its constructor. The window is shown with its splash first, and a 60 ms event-loop timer then creates the persistent context and runs `openInitial()` while the splash is already on screen. External `http(s)` startup URLs still initialize proxy/VPN extensions and filters before page networking; private windows create their private context through the same deferred path.
+- **Lazy extension loading:** `ExtensionManager` no longer parses `extensions/state.json` and manifests in its constructor; `ensureLoaded()` loads state once on demand and emits `changed` to refresh content scripts, pinned icons and background pages. On local new-tab/welcome starts this work now happens in deferred startup work after the first page is ready, avoiding construction of multi-megabyte injected script wrappers (including a ~797 KB browsec storage object in the test profile) before the window appears. Extension mutators and UI actions load state automatically.
+- **Cached early proxy-extension detection:** the pre-QApplication check that decides whether to reserve a local proxy port now caches its result in `extensions/.proxy-permission`, keyed by installed extension directories and manifest size/mtime, so later cold starts do not parse the full extension state before the window is shown. Frequent storage saves in `state.json` no longer invalidate the cache; installing/removing an extension or changing a manifest does.
+- Kept all 1.2.3 improvements: eight static gradient/abstract wallpapers, worker-thread adblock filter reading, lazy font/i18n startup, deferred cookies/background pages/filter reload, and live-wallpaper/extension-cache memory limits.
+- Verified with build and unit tests (`ctest` 1/1). Launch timings were measured on isolated Linux/XCB profiles only; Windows behavior is improved structurally (native window appears before profile/context creation and extension parsing) but was not benchmarked on Windows hardware in this environment. Qt WebEngine initialization still takes time and remains multi-process (hundreds of MB RAM; 23 MB is not achievable).
+
 ## [1.2.3] — 2026-12-22
 
 ### Added

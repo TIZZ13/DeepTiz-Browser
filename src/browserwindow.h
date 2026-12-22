@@ -46,7 +46,8 @@ class BrowserWindow : public QWidget
 {
     Q_OBJECT
 public:
-    explicit BrowserWindow(AppCore* core, bool privateMode, QWidget* parent = nullptr);
+    explicit BrowserWindow(AppCore* core, bool privateMode, QWidget* parent = nullptr, bool deferContext = false);
+    void createContextIfNeeded();
     ~BrowserWindow() override;
 
     void openInitial(const QStringList& urls);

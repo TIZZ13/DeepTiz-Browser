@@ -246,7 +246,6 @@ ExtensionManager::ExtensionManager(AppCore* core, QObject* parent)
     m_nam = new QNetworkAccessManager(this);
     m_storageToken = QString::number(QRandomGenerator::global()->generate64(), 16)
                      + QString::number(QRandomGenerator::global()->generate64(), 16);
-    load();
 }
 
 void ExtensionManager::load()
@@ -256,6 +255,16 @@ void ExtensionManager::load()
     m_storage.clear();
     QDir().mkpath(extensionsRoot());
     loadState();
+    m_loaded = true;
+}
+
+void ExtensionManager::ensureLoaded()
+{
+    if (m_loaded) return;
+    load();
+    // Уведомляем окно/контекст после отложенной загрузки, чтобы иконки
+    // расширений и content-скрипты появились без блокировки первого кадра.
+    emit changed();
 }
 
 QString ExtensionManager::extensionsRoot() const
@@ -710,6 +719,7 @@ bool ExtensionManager::installData(const QByteArray& data, const QString& forced
 
 QVariantMap ExtensionManager::installFromFile(const QString& path, const QString& sourceUrl)
 {
+    ensureLoaded();
     QVariantMap out;
     QFile f(path);
     if (!f.open(QIODevice::ReadOnly)) {
@@ -741,6 +751,7 @@ QVariantMap ExtensionManager::installFromFile(const QString& path, const QString
 
 QVariantMap ExtensionManager::installFromStore(const QString& input)
 {
+    ensureLoaded();
     QVariantMap out;
     const QString id = cwsIdFromInput(input);
     if (id.isEmpty()) {
@@ -791,6 +802,7 @@ QVariantMap ExtensionManager::installFromStore(const QString& input)
 
 QVariantMap ExtensionManager::setEnabled(const QString& id, bool enabled)
 {
+    ensureLoaded();
     QVariantMap out;
     auto it = m_extensions.find(id);
     if (it == m_extensions.end()) {
@@ -810,6 +822,7 @@ QVariantMap ExtensionManager::setEnabled(const QString& id, bool enabled)
 
 QVariantMap ExtensionManager::removeExtension(const QString& id)
 {
+    ensureLoaded();
     QVariantMap out;
     if (!m_extensions.contains(id)) {
         out[QStringLiteral("ok")] = false;
@@ -828,6 +841,7 @@ QVariantMap ExtensionManager::removeExtension(const QString& id)
 
 void ExtensionManager::updateStorage(const QString& id, const QJsonObject& storage)
 {
+    ensureLoaded();
     if (!m_extensions.contains(id)) return;
     m_storage.insert(id, storage);
     m_extensions[id].storage = storage;
@@ -839,6 +853,7 @@ void ExtensionManager::updateStorage(const QString& id, const QJsonObject& stora
 
 QVariantMap ExtensionManager::setPinned(const QString& id, bool pinned)
 {
+    ensureLoaded();
     QVariantMap out;
     if (!m_extensions.contains(id)) { out[QStringLiteral("ok")] = false; return out; }
     m_extensions[id].pinned = pinned;

@@ -57,6 +57,8 @@ public:
     explicit ExtensionManager(AppCore* core, QObject* parent = nullptr);
 
     void load();
+    void ensureLoaded();
+    bool isLoaded() const { return m_loaded; }
     QString storageToken() const;
     QList<ExtensionInfo> enabledExtensions() const;
     QList<ExtensionInjectScript> injectionScripts() const;
@@ -109,4 +111,5 @@ private:
     QHash<QString, QJsonObject> m_meta;
     QString m_storageToken;
     QHash<QString, PendingInstall> m_pending;
+    bool m_loaded = false;
 };

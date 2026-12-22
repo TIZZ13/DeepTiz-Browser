@@ -176,7 +176,7 @@ private:
 
 /* ------------------------------- construction ------------------------------ */
 
-BrowserWindow::BrowserWindow(AppCore* core, bool privateMode, QWidget* parent)
+BrowserWindow::BrowserWindow(AppCore* core, bool privateMode, QWidget* parent, bool deferContext)
     : QWidget(parent), m_core(core), m_private(privateMode)
 {
     setWindowFlags(Qt::Window | Qt::FramelessWindowHint);
@@ -189,12 +189,7 @@ BrowserWindow::BrowserWindow(AppCore* core, bool privateMode, QWidget* parent)
     resize(1320, 860);
     setWindowIcon(QIcon(QStringLiteral(":/images/logo-64.png")));
 
-    if (m_private) {
-        m_context = new BrowserContext(m_core, true, this);
-        m_ownsContext = true;
-    } else {
-        m_context = m_core->persistentContext();
-    }
+    if (!deferContext) createContextIfNeeded();
 
     if (QScreen* screen = QGuiApplication::primaryScreen()) {
         const QRect avail = screen->availableGeometry();
@@ -272,6 +267,17 @@ void BrowserWindow::discardIdleTabs()
         if (!tab->canDiscard()) continue;
         if (tab->frozenForMs() < limitMs) continue;
         tab->discard();
+    }
+}
+
+void BrowserWindow::createContextIfNeeded()
+{
+    if (m_context) return;
+    if (m_private) {
+        m_context = new BrowserContext(m_core, true, this);
+        m_ownsContext = true;
+    } else {
+        m_context = m_core->persistentContext();
     }
 }
 
@@ -1561,6 +1567,7 @@ void BrowserWindow::showSettingsPanel(const QString& section)
 void BrowserWindow::updatePinnedExtensions()
 {
     if (!m_toolbar || !m_core || !m_core->extensions()) return;
+    if (!m_core->extensions()->isLoaded()) return;
     QList<QPair<QString, QIcon>> pinned;
     const QVariantList list = m_core->extensions()->list();
     for (const QVariant& v : list) {
@@ -1591,6 +1598,7 @@ void BrowserWindow::updatePinnedExtensions()
 void BrowserWindow::runExtensionAction(const QString& id)
 {
     if (!m_core || !m_core->extensions()) return;
+    m_core->extensions()->ensureLoaded();
     QVariantMap info;
     const QVariantList list = m_core->extensions()->list();
     for (const QVariant& v : list) {
@@ -1627,6 +1635,7 @@ void BrowserWindow::openExtensionPage(const QString& id, const QString& page, co
 void BrowserWindow::showExtensionsPanel()
 {
     if (!m_toolbar || !m_core || !m_core->extensions()) return;
+    m_core->extensions()->ensureLoaded();
     if (!m_extensionsPanel) {
         m_extensionsPanel = new ExtensionsPanel(m_core, this);
         connect(m_extensionsPanel, &ExtensionsPanel::extensionActionRequested, this,
@@ -1645,6 +1654,7 @@ void BrowserWindow::showExtensionsPanel()
 void BrowserWindow::installExtensionFromFileDialog()
 {
     if (!m_core || !m_core->extensions()) return;
+    m_core->extensions()->ensureLoaded();
     const QString path = QFileDialog::getOpenFileName(this, I18n::t(QStringLiteral("Установить расширение")),
                                                       QDir::homePath(),
                                                       QStringLiteral("Extensions (*.crx *.zip);;All files (*)"));

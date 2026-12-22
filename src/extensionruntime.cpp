@@ -103,6 +103,7 @@ void ExtensionRuntime::initialize()
 {
     if (m_initialized || !m_core || !m_core->extensions()) return;
     m_initialized = true;
+    m_core->extensions()->ensureLoaded();
     connect(m_core->extensions(), &ExtensionManager::changed, this, &ExtensionRuntime::refreshBackgrounds,
             Qt::UniqueConnection);
     refreshBackgrounds();

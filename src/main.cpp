@@ -10,6 +10,9 @@
 #include <QIcon>
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
+#include <QSaveFile>
+#include <QCryptographicHash>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -24,29 +27,62 @@
 static bool hasInstalledProxyExtension()
 {
     const QString root = dt::dataDir() + QStringLiteral("/extensions");
-    QFile stateFile(root + QStringLiteral("/state.json"));
-    if (!stateFile.open(QIODevice::ReadOnly)) return false;
-    QJsonParseError err{};
-    const QJsonDocument stateDoc = QJsonDocument::fromJson(stateFile.readAll(), &err);
-    if (err.error != QJsonParseError::NoError || !stateDoc.isObject()) return false;
-    const QJsonObject exts = stateDoc.object().value(QStringLiteral("extensions")).toObject();
-    for (auto it = exts.constBegin(); it != exts.constEnd(); ++it) {
-        const QString id = it.key();
-        if (id.isEmpty() || id.contains(QLatin1Char('/')) || id.contains(QLatin1String(".."))) continue;
-        QFile manifestFile(root + QLatin1Char('/') + id + QStringLiteral("/manifest.json"));
-        if (!manifestFile.open(QIODevice::ReadOnly)) continue;
-        QJsonParseError merr{};
-        const QJsonDocument mdoc = QJsonDocument::fromJson(manifestFile.readAll(), &merr);
-        if (merr.error != QJsonParseError::NoError || !mdoc.isObject()) continue;
-        const QJsonObject mobj = mdoc.object();
-        for (const QString& key : { QStringLiteral("permissions"), QStringLiteral("optional_permissions") }) {
-            const QJsonArray arr = mobj.value(key).toArray();
-            for (const QJsonValue& v : arr) {
-                if (v.toString() == QLatin1String("proxy")) return true;
+    const QString statePath = root + QStringLiteral("/state.json");
+    if (!QFileInfo::exists(statePath)) return false;
+    // The boolean only depends on installed extension manifests (permissions in
+    // manifest files), not on storage updates written into state.json every
+    // session. Build a cheap key from extension directories + manifest stats
+    // so frequent storage saves do not invalidate the cache.
+    QStringList manifestKeys;
+    const QDir extDir(root);
+    const QFileInfoList entries = extDir.entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name);
+    for (const QFileInfo& entry : entries) {
+        const QFileInfo manifest(entry.absoluteFilePath() + QStringLiteral("/manifest.json"));
+        if (!manifest.exists()) continue;
+        manifestKeys << QStringLiteral("%1:%2:%3").arg(entry.fileName())
+                            .arg(manifest.size()).arg(manifest.lastModified().toMSecsSinceEpoch());
+    }
+    const QString cacheKey = QString::fromLatin1(
+        QCryptographicHash::hash(manifestKeys.join(QLatin1Char('\n')).toUtf8(), QCryptographicHash::Sha1).toHex());
+    QFile cacheFile(root + QStringLiteral("/.proxy-permission"));
+    if (cacheFile.open(QIODevice::ReadOnly)) {
+        const QList<QByteArray> parts = cacheFile.readAll().trimmed().split(' ');
+        if (parts.size() == 2 && parts[0] == cacheKey.toLatin1()) {
+            return parts[1] == "1";
+        }
+    }
+    bool found = false;
+    QFile stateFile(statePath);
+    if (stateFile.open(QIODevice::ReadOnly)) {
+        QJsonParseError err{};
+        const QJsonDocument stateDoc = QJsonDocument::fromJson(stateFile.readAll(), &err);
+        if (err.error == QJsonParseError::NoError && stateDoc.isObject()) {
+            const QJsonObject exts = stateDoc.object().value(QStringLiteral("extensions")).toObject();
+            for (auto it = exts.constBegin(); it != exts.constEnd() && !found; ++it) {
+                const QString id = it.key();
+                if (id.isEmpty() || id.contains(QLatin1Char('/')) || id.contains(QLatin1String(".."))) continue;
+                QFile manifestFile(root + QLatin1Char('/') + id + QStringLiteral("/manifest.json"));
+                if (!manifestFile.open(QIODevice::ReadOnly)) continue;
+                QJsonParseError merr{};
+                const QJsonDocument mdoc = QJsonDocument::fromJson(manifestFile.readAll(), &merr);
+                if (merr.error != QJsonParseError::NoError || !mdoc.isObject()) continue;
+                const QJsonObject mobj = mdoc.object();
+                for (const QString& key : { QStringLiteral("permissions"), QStringLiteral("optional_permissions") }) {
+                    const QJsonArray arr = mobj.value(key).toArray();
+                    for (const QJsonValue& v : arr) {
+                        if (v.toString() == QLatin1String("proxy")) { found = true; break; }
+                    }
+                    if (found) break;
+                }
             }
         }
     }
-    return false;
+    QSaveFile cacheWrite(root + QStringLiteral("/.proxy-permission"));
+    if (cacheWrite.open(QIODevice::WriteOnly)) {
+        cacheWrite.write(cacheKey.toLatin1() + (found ? " 1" : " 0"));
+        cacheWrite.commit();
+    }
+    return found;
 }
 
 static void prepareBootFlags()
@@ -90,7 +126,7 @@ int main(int argc, char** argv)
 #ifdef DEEPTIZ_VERSION
     QCoreApplication::setApplicationVersion(QStringLiteral(DEEPTIZ_VERSION));
 #else
-    QCoreApplication::setApplicationVersion(QStringLiteral("1.2.3"));
+    QCoreApplication::setApplicationVersion(QStringLiteral("1.2.4"));
 #endif
 #if defined(Q_OS_WIN)
     SetCurrentProcessExplicitAppUserModelID(L"DeepTiz.Browser.1");
