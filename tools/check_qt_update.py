@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check the latest Qt patch release in the current LTS line using aqtinstall.
+"""Check the latest Qt patch release in the current Qt major.minor line using aqtinstall.
 
 Used by .github/workflows/upstream-security.yml to open a PR when a newer Qt
 WebEngine security patch is available. Qt WebEngine embeds Chromium, so Qt
@@ -32,7 +32,7 @@ def main():
     current = open(args.file, encoding="utf-8").read().strip() if os.path.exists(args.file) else ""
     channel = args.channel or ".".join(current.split(".")[:2])
     if not re.match(r"^\d+\.\d+$", channel):
-        print("Could not determine Qt LTS channel", file=sys.stderr)
+        print("Could not determine Qt release line", file=sys.stderr)
         return 2
     cmd = args.list_command.split()
     out = subprocess.run(cmd, check=True, text=True, capture_output=True).stdout

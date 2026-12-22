@@ -2,6 +2,21 @@
 
 All notable changes to DeepTiz Browser are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.2.2] — 2026-12-22
+
+### Added
+- GitHub Actions build provenance attestations for release assets (`actions/attest-build-provenance@v4`) in the release workflow, verifiable with `gh attestation verify <asset> --repo TIZZ13/DeepTiz-Browser`; `SHA256SUMS` remains included. Attestations confirm the CI workflow/repository origin, not maintainer identity or an audit.
+- Accurate `PRIVACY.md`, `SECURITY.md`, README, architecture, signing and upstream-update docs: project maturity/no independent audit disclosure, honest unsigned-release and updater trust model, exact extension API scope and limitations, Chromium engine lag, and removal of the false claim that Qt WebEngine cannot run extension background pages/popups.
+
+### Changed
+- Qt engine bumped from 6.8.3 (Chromium 122) to **Qt 6.12.1 WebEngine (Chromium 140)** in `.github/qt-version`, CI/release builds and docs; local Linux/Windows builds verified on 6.12.1.
+- Flatpak manifest and release pipeline moved from Flathub `org.kde.Platform` / `org.kde.Sdk` / `io.qt.qtwebengine.BaseApp` 6.8 to **6.11** (the newest BaseApp branch available on Flathub).
+- Chromium now starts with `--disable-gpu-vsync --disable-frame-rate-limit` by default so high-refresh displays and games are no longer capped at 60 Hz; set `DEEPTIZ_LOCK_FPS=1` to restore the old vsync/frame-rate cap.
+- Extension UI diagnostics no longer falsely report background pages, `chrome.proxy` or `chrome.alarms` as unsupported; remaining unsupported APIs are still reported accurately.
+
+### Fixed
+- Pointer Lock (MouseLock) on local pages (`file://`, `deeptiz://`, `localhost` / `127.x` / `::1`) is now granted automatically even when "Автоматически отклонять разрешения" is enabled. Browser games and local tools capture the mouse correctly; other permissions keep the existing policy.
+
 ## [1.2.1] — 2026-12-21
 
 ### Added

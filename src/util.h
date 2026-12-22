@@ -21,6 +21,8 @@ bool hasTrackingParams(const QUrl& url);
 QString baseDomain(const QString& host);
 bool isLocalHost(const QString& host);
 bool isIpHost(const QString& host);
+// Локальная страница: file://, deeptiz://, localhost / 127.x / ::1
+bool isLocalPageOrigin(const QUrl& origin);
 bool sameSite(const QUrl& a, const QUrl& b);
 QString formatBytes(qint64 bytes);
 QString nowIso();

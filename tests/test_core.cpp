@@ -34,6 +34,12 @@ static void testUtil()
     CHECK(dt::baseDomain(QStringLiteral("sub.example.co.uk")) == QStringLiteral("example.co.uk"));
     CHECK(dt::isLocalHost(QStringLiteral("localhost")));
     CHECK(dt::isIpHost(QStringLiteral("127.0.0.1")));
+    CHECK(dt::isLocalPageOrigin(QUrl(QStringLiteral("file:///home/user/BodycamWeb/index.html"))));
+    CHECK(dt::isLocalPageOrigin(QUrl(QStringLiteral("http://127.0.0.1:8123/"))));
+    CHECK(dt::isLocalPageOrigin(QUrl(QStringLiteral("http://localhost:3000/game"))));
+    CHECK(dt::isLocalPageOrigin(QUrl(QStringLiteral("deeptiz://settings"))));
+    CHECK(!dt::isLocalPageOrigin(QUrl(QStringLiteral("https://example.com/"))));
+    CHECK(!dt::isLocalPageOrigin(QUrl(QStringLiteral("http://192.168.1.50/"))));
     CHECK(dt::defaultChromeUa(QStringLiteral("140.0.0.0")).contains(QStringLiteral("Chrome/140.0.0.0")));
     CHECK(dt::totalMemoryMb() > 0);
     CHECK(dt::availableMemoryMb() > 0);

@@ -536,6 +536,13 @@ void BrowserTab::ensureView(bool loadPending)
     });
     connect(m_page, &QWebEnginePage::permissionRequested, this, [this](QWebEnginePermission permission) {
         if (!permission.isValid()) return;
+        // Захват курсора мыши (Pointer Lock) для локальных страниц (игры, локальные инструменты) разрешаем сразу:
+        // разрешение транзиентное, запрашивается только по жесту пользователя и снимается клавишей Esc.
+        if (permission.permissionType() == QWebEnginePermission::PermissionType::MouseLock
+            && dt::isLocalPageOrigin(permission.origin())) {
+            permission.grant();
+            return;
+        }
         if (m_core->settings()->flag(QStringLiteral("denyPermissions"))) {
             permission.deny();
             return;

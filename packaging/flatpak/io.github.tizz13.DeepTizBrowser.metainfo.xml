@@ -8,7 +8,7 @@
   <summary xml:lang="ru">Приватный браузер на Chromium со спокойным стеклянным интерфейсом</summary>
   <description>
     <p>DeepTiz Browser is a privacy-focused Qt6/Chromium browser with zero telemetry, built-in ad and tracker blocking, live wallpapers, widgets, 28 interface languages, Chrome-style extensions with real background pages and proxy/PAC routing, and an instantly responsive glass UI.</p>
-    <p>Version 1.1.0 adds working extension popups/options, background service pages, localized extension manifests, real VPN/proxy extension support (Browsec), fixed captcha cookies and challenge frames, instant visual settings updates, Linux Flatpak and AppImage packages, and updated Windows and Linux builds.</p>
+    <p>Version 1.2.2 ships Qt 6.12.1 WebEngine (Chromium 140) on CI/Linux/Windows, Flatpak runtime 6.11, verifiable GitHub build provenance attestations, uncapped frame pacing by default, and accurate documentation of extension API support and project limitations. Designed and maintained with AI assistance by a non-coder; no independent security audit yet, and official binaries are unsigned unless optional signing secrets are configured.</p>
   </description>
   <launchable type="desktop-id">io.github.tizz13.DeepTizBrowser.desktop</launchable>
   <url type="homepage">https://github.com/TIZZ13/DeepTiz-Browser</url>
@@ -23,6 +23,11 @@
     <category>WebBrowser</category>
   </categories>
   <releases>
+    <release version="1.2.2" date="2026-12-22">
+      <description>
+        <p>Updates CI/Linux/Windows builds to Qt 6.12.1 WebEngine (Chromium 140) and Flatpak to Flathub KDE/Qt WebEngine 6.11, adds GitHub Actions build provenance attestations for release assets, removes the default 60 Hz vsync/frame cap (DEEPTIZ_LOCK_FPS=1 restores it), auto-grants Pointer Lock on local pages even with denyPermissions, fixes extension diagnostics for background pages/proxy/alarms, and aligns PRIVACY/SECURITY/README with the implementation and honest limitations. Official binaries remain unsigned unless optional signing secrets are configured.</p>
+      </description>
+    </release>
     <release version="1.2.1" date="2026-12-21">
       <description>
         <p>Fixes Google/YouTube sign-in ("This browser or app may not be secure") by aligning all client-hint headers with navigator.userAgentData and skipping intrusive fingerprint farbling on Google account/auth pages, adds a vertical tabs panel opacity setting (0–100%), and fixes internal error pages on many sites (DoH automatic fallback, local proxy multi-address retry, removed V8 heap caps that crashed heavy pages, and late HTTP status handling so real server 4xx/5xx pages are kept).</p>

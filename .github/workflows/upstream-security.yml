@@ -22,7 +22,7 @@ jobs:
           python-version: '3.12'
       - name: Install aqtinstall
         run: python -m pip install --upgrade aqtinstall
-      - name: Check latest Qt patch in current LTS line
+      - name: Check latest Qt patch in current line
         id: check
         run: |
           python3 tools/check_qt_update.py --file .github/qt-version | tee /tmp/qt-update.txt

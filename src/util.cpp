@@ -279,6 +279,13 @@ bool isLocalHost(const QString& hostIn)
     return false;
 }
 
+bool isLocalPageOrigin(const QUrl& origin)
+{
+    const QString scheme = origin.scheme().toLower();
+    if (scheme == QLatin1String("file") || scheme == QLatin1String("deeptiz")) return true;
+    return isLocalHost(origin.host());
+}
+
 bool sameSite(const QUrl& a, const QUrl& b)
 {
     const QString ha = a.host().toLower();

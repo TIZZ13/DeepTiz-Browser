@@ -228,6 +228,17 @@ QStringList Settings::buildChromiumFlags(const QVariantMap& v)
     // двойного сглаживания и запаздывания.
     flags << QStringLiteral("--disable-smooth-scrolling");
 
+    // Снятие vsync-лимита 60 Гц у QtWebEngine: включено по умолчанию, чтобы
+    // высокогерцовые дисплеи (120/144/165/240 Гц) и игры не упирались в 60 FPS
+    // независимо от способа запуска. Отключить можно DEEPTIZ_LOCK_FPS=1.
+    const QString lockFps = qEnvironmentVariable("DEEPTIZ_LOCK_FPS").trimmed().toLower();
+    const bool lock60 = qEnvironmentVariableIsSet("DEEPTIZ_LOCK_FPS") && lockFps != QLatin1String("0")
+        && lockFps != QLatin1String("false") && lockFps != QLatin1String("no") && lockFps != QLatin1String("off");
+    if (!lock60) {
+        flags << QStringLiteral("--disable-gpu-vsync")
+              << QStringLiteral("--disable-frame-rate-limit");
+    }
+
     const QString mode = v.value(QStringLiteral("proxyMode")).toString();
     const QString host = v.value(QStringLiteral("proxyHost")).toString().trimmed();
     const int port = v.value(QStringLiteral("proxyPort")).toInt();

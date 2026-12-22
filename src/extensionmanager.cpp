@@ -380,7 +380,6 @@ QVariantList ExtensionManager::list() const
 QStringList ExtensionManager::unsupportedFeatures(const QJsonObject& manifest)
 {
     QStringList out;
-    if (manifest.contains(QStringLiteral("background"))) out << QStringLiteral("background service worker");
     if (manifest.contains(QStringLiteral("chrome_url_overrides"))) out << QStringLiteral("URL overrides");
     if (manifest.contains(QStringLiteral("web_accessible_resources")))
         out << QStringLiteral("web accessible resources");
@@ -389,8 +388,8 @@ QStringList ExtensionManager::unsupportedFeatures(const QJsonObject& manifest)
         QStringLiteral("nativeMessaging"), QStringLiteral("debugger"), QStringLiteral("management"),
         QStringLiteral("cookies"), QStringLiteral("downloads"), QStringLiteral("history"),
         QStringLiteral("bookmarks"), QStringLiteral("notifications"), QStringLiteral("contextMenus"),
-        QStringLiteral("declarativeNetRequest"), QStringLiteral("proxy"), QStringLiteral("privacy"),
-        QStringLiteral("identity"), QStringLiteral("alarms"), QStringLiteral("scripting"),
+        QStringLiteral("declarativeNetRequest"), QStringLiteral("privacy"),
+        QStringLiteral("identity"), QStringLiteral("scripting"),
         QStringLiteral("webNavigation"), QStringLiteral("idle"), QStringLiteral("power"),
         QStringLiteral("tts"), QStringLiteral("offscreen")
     };
