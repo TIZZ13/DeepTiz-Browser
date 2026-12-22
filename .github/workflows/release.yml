@@ -135,19 +135,21 @@ jobs:
         shell: bash
         run: echo "version=$(cat .github/qt-version)" >> "$GITHUB_OUTPUT"
 
-      - name: Install Qt 6 (base + modules)
-        uses: jurplel/install-qt-action@v4
+      - name: Install Python for Qt archive extraction
+        uses: actions/setup-python@v5
         with:
-          version: ${{ steps.qtver.outputs.version }}
-          arch: 'win64_msvc2022_64'
-          modules: 'qtwebchannel qtpositioning'
-          cache: true
+          python-version: '3.13'
 
-      - name: Install Qt WebEngine extension
+      - name: Install Qt 6 (base + modules + WebEngine)
         run: |
           $ErrorActionPreference = 'Stop'
-          python tools/install_qt_webengine.py --version "${{ steps.qtver.outputs.version }}" --target "$env:QT_ROOT_DIR"
+          python -m pip install --quiet --disable-pip-version-check py7zr
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $ver = "${{ steps.qtver.outputs.version }}"
+          $qtRoot = Join-Path $env:RUNNER_TEMP "Qt\$ver\msvc2022_64"
+          python tools/install_qt_webengine.py --version $ver --platform windows --include-windows-base --target $qtRoot
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "QT_ROOT_DIR=$qtRoot" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
       - name: Setup MSVC
         uses: ilammy/msvc-dev-cmd@v1
       - name: Configure
