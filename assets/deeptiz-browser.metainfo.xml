@@ -20,6 +20,11 @@
     <category>WebBrowser</category>
   </categories>
   <releases>
+    <release version="1.2.6" date="2026-12-23">
+      <description>
+        <p>Fixes YouTube playback freezing on networks that throttle TLS on TCP 443 to googlevideo: uses Cloudflare DoH by default (with a one-time migration from Quad9), obtains HTTPS/SVCB records with alpn=h3 and connects over HTTP/3/QUIC like Firefox; strips an inherited --disable-web-security Chromium flag for safer networking.</p>
+      </description>
+    </release>
     <release version="1.2.5" date="2026-12-23">
       <description>
         <p>Restores the v1.2.0 startup splash ordering: Qt WebEngine profile/context preparation finishes before the window appears, the initial tab opens, then the original 1-second splash animates without the 1.2.4 early-window freeze/jump. Heavy extension state loading, background pages, cookie refresh and external filter reload run after the splash (or after the first page when skipped), keeping lazy extension loading and cached proxy checks from 1.2.4.</p>

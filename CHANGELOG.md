@@ -2,6 +2,12 @@
 
 All notable changes to DeepTiz Browser are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.2.6] — 2026-12-23
+
+### Fixed
+- **YouTube freezing on networks that throttle googlevideo:** Chromium now uses Cloudflare DoH by default (existing Quad9 defaults are migrated once to `https://cloudflare-dns.com/dns-query`). This provides the HTTPS/SVCB DNS record with `alpn=h3`, so Qt WebEngine connects to `googlevideo` over HTTP/3 (QUIC) like Firefox when plain TCP 443 TLS is blocked/throttled by an ISP/DPI. Verified on an isolated real-profile copy: migrated settings play 720p YouTube in real time with 0 dropped frames and receive `videoplayback` HTTP 200 responses where the previous Quad9 setup received none.
+- **Strip inherited unsafe flag:** `Settings::applyChromiumFlags` now removes `--disable-web-security` (and `--disable-web-security=...`) tokens from inherited `QTWEBENGINE_CHROMIUM_FLAGS` before appending application flags.
+
 ## [1.2.5] — 2026-12-23
 
 ### Fixed

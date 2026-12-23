@@ -67,6 +67,18 @@ Settings::Settings(QObject* parent)
     for (auto it = disk.constBegin(); it != disk.constEnd(); ++it) {
         if (m_values.contains(it.key())) m_values[it.key()] = coerce(it.key(), it.value());
     }
+    // Quad9 DoH could not negotiate HTTPS/SVCB records on some networks,
+    // leaving YouTube without HTTP/3 to googlevideo. Migrate old defaults to
+    // Cloudflare once; a user can still explicitly pick another provider later.
+    if (!disk.contains(QStringLiteral("dohCloudflareMigrationDone"))) {
+        const QString provider = m_values.value(QStringLiteral("dohProvider")).toString();
+        if (provider.isEmpty() || provider == QLatin1String("quad9")) {
+            m_values[QStringLiteral("dohProvider")] = QStringLiteral("cloudflare");
+            m_values[QStringLiteral("dohUrl")] = QStringLiteral("https://cloudflare-dns.com/dns-query");
+        }
+        m_values[QStringLiteral("dohCloudflareMigrationDone")] = true;
+        if (!disk.isEmpty()) m_saveTimer->start();
+    }
     const QString se = m_values.value(QStringLiteral("searchEngine")).toString();
     if (se != QLatin1String("google") && se != QLatin1String("yandex")) {
         m_values[QStringLiteral("searchEngine")] = QStringLiteral("yandex");
@@ -168,8 +180,9 @@ QVariantMap Settings::defaults()
     m[QStringLiteral("proxyHost")] = QStringLiteral("127.0.0.1");
     m[QStringLiteral("proxyPort")] = 9050;
     m[QStringLiteral("dohEnabled")] = true;
-    m[QStringLiteral("dohProvider")] = QStringLiteral("quad9");
-    m[QStringLiteral("dohUrl")] = QStringLiteral("https://dns.quad9.net/dns-query");
+    m[QStringLiteral("dohProvider")] = QStringLiteral("cloudflare");
+    m[QStringLiteral("dohUrl")] = QStringLiteral("https://cloudflare-dns.com/dns-query");
+    m[QStringLiteral("dohCloudflareMigrationDone")] = true;
     m[QStringLiteral("customUserAgent")] = QString();
     // Search
     m[QStringLiteral("searchEngine")] = QStringLiteral("yandex");
@@ -308,12 +321,17 @@ void Settings::applyChromiumFlags(const QVariantMap& values)
 {
     const QStringList ours = buildChromiumFlags(values);
     QString existing = qEnvironmentVariable("QTWEBENGINE_CHROMIUM_FLAGS");
-    QStringList parts;
-    if (!existing.trimmed().isEmpty()) parts << existing.trimmed();
+    QStringList safeExisting;
+    for (const QString& p : existing.split(QLatin1Char(' '), Qt::SkipEmptyParts)) {
+        if (p == QLatin1String("--disable-web-security") || p.startsWith(QLatin1String("--disable-web-security=")))
+            continue;
+        safeExisting << p;
+    }
+    QStringList parts = safeExisting;
     for (const QString& f : ours) {
         const QString key = f.section(QLatin1Char('='), 0, 0);
         bool duplicate = false;
-        for (const QString& p : existing.split(QLatin1Char(' '), Qt::SkipEmptyParts)) {
+        for (const QString& p : safeExisting) {
             if (p == f || (p.startsWith(key + QLatin1Char('=')) && key != QLatin1String("--enable-features"))) {
                 duplicate = true;
                 break;

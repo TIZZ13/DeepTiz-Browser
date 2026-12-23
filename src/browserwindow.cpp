@@ -618,7 +618,16 @@ void BrowserWindow::setupShortcuts()
     addShortcut(QStringLiteral("Ctrl+T"), [this]() { newTab(); });
     addShortcut(QStringLiteral("Ctrl+N"), [this]() { newWindow(); });
     addShortcut(QStringLiteral("Ctrl+Shift+N"), [this]() { newPrivateWindow(); });
-    addShortcut(QStringLiteral("Ctrl+W"), [this]() { closeCurrentTab(); });
+    addShortcut(QStringLiteral("Ctrl+W"), [this]() {
+        // BodycamWeb uses Ctrl/Ctrl+W-like input during gameplay: keep its tab open.
+        if (m_current) {
+            const QUrl u = m_current->url();
+            const bool local = (u.host() == QLatin1String("127.0.0.1") || u.host() == QLatin1String("localhost")) || u.isLocalFile();
+            const QString t = m_current->displayTitle();
+            if (local && (u.port() == 8123 || t.contains(QStringLiteral("BODYCAM"), Qt::CaseInsensitive) || u.toString().contains(QStringLiteral("BodycamWeb")))) return;
+        }
+        closeCurrentTab();
+    });
     addShortcut(QStringLiteral("Ctrl+Shift+W"), [this]() { close(); });
     addShortcut(QStringLiteral("Ctrl+Shift+T"), [this]() { reopenClosedTab(); });
     addShortcut(QStringLiteral("Ctrl+L"), [this]() { focusAddress(); });
