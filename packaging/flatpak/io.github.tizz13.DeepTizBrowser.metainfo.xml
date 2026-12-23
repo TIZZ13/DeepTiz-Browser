@@ -23,6 +23,11 @@
     <category>WebBrowser</category>
   </categories>
   <releases>
+    <release version="1.2.7" date="2026-12-23">
+      <description>
+        <p>Adds single-instance protection: launching a second DeepTiz process for the same profile now exits with a clear message instead of corrupting shared Chromium profile state (which caused ~2–3 s new-tab loads and blank YouTube pages). Linux also detects older running instances that predate the lock. Keeps the 1.2.6 Cloudflare DoH / HTTPS RR / HTTP/3 fix for YouTube googlevideo and removes inherited --disable-web-security.</p>
+      </description>
+    </release>
     <release version="1.2.6" date="2026-12-23">
       <description>
         <p>Fixes YouTube playback freezing on networks that throttle TLS on TCP 443 to googlevideo: uses Cloudflare DoH by default (with a one-time migration from Quad9), obtains HTTPS/SVCB records with alpn=h3 and connects over HTTP/3/QUIC like Firefox; strips an inherited --disable-web-security Chromium flag for safer networking.</p>

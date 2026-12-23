@@ -11,12 +11,15 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QLockFile>
+#include <QMessageBox>
 #include <QSaveFile>
 #include <QCryptographicHash>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QWebEngineUrlScheme>
+#include <cstdio>
 #if !defined(Q_OS_WIN)
 #  include <sys/stat.h>
 #else
@@ -95,6 +98,54 @@ static void prepareBootFlags()
     Settings::applyChromiumFlags(boot);
 }
 
+#if defined(Q_OS_LINUX)
+static bool anotherInstanceSameProfile(const QString& dataDirPath)
+{
+    const QString selfName = QFileInfo(QCoreApplication::applicationFilePath()).fileName();
+    const QDir proc(QStringLiteral("/proc"));
+    const QStringList entries = proc.entryList(QDir::Dirs | QDir::NoDotAndDotDot);
+    const QString selfDir = QDir::cleanPath(dataDirPath);
+    const QString selfCanonical = QFileInfo(selfDir).canonicalFilePath();
+    for (const QString& id : entries) {
+        bool ok = false;
+        const qint64 pid = id.toLongLong(&ok);
+        if (!ok || pid <= 0 || pid == QCoreApplication::applicationPid())
+            continue;
+        QFile comm(QStringLiteral("/proc/%1/comm").arg(id));
+        if (!comm.open(QIODevice::ReadOnly))
+            continue;
+        if (QString::fromUtf8(comm.readAll()).trimmed() != selfName)
+            continue;
+        QFile envFile(QStringLiteral("/proc/%1/environ").arg(id));
+        if (!envFile.open(QIODevice::ReadOnly))
+            continue;
+        QString home;
+        QString xdgData;
+        const QList<QByteArray> env = envFile.readAll().split('\0');
+        for (const QByteArray& entry : env) {
+            if (entry.startsWith("HOME="))
+                home = QString::fromUtf8(entry.constData() + 5);
+            else if (entry.startsWith("XDG_DATA_HOME="))
+                xdgData = QString::fromUtf8(entry.constData() + 14);
+        }
+        if (home.isEmpty())
+            continue;
+        const QString otherDir = QDir::cleanPath(
+            xdgData.isEmpty()
+                ? home + QStringLiteral("/.local/share/deeptiz-browser")
+                : xdgData + QStringLiteral("/deeptiz-browser"));
+        if (selfDir == otherDir)
+            return true;
+        if (!selfCanonical.isEmpty()) {
+            const QString otherCanonical = QFileInfo(otherDir).canonicalFilePath();
+            if (!otherCanonical.isEmpty() && selfCanonical == otherCanonical)
+                return true;
+        }
+    }
+    return false;
+}
+#endif
+
 int main(int argc, char** argv)
 {
 #if !defined(Q_OS_WIN)
@@ -126,7 +177,7 @@ int main(int argc, char** argv)
 #ifdef DEEPTIZ_VERSION
     QCoreApplication::setApplicationVersion(QStringLiteral(DEEPTIZ_VERSION));
 #else
-    QCoreApplication::setApplicationVersion(QStringLiteral("1.2.6"));
+    QCoreApplication::setApplicationVersion(QStringLiteral("1.2.7"));
 #endif
 #if defined(Q_OS_WIN)
     SetCurrentProcessExplicitAppUserModelID(L"DeepTiz.Browser.1");
@@ -143,6 +194,26 @@ int main(int argc, char** argv)
     QFont font = Fonts::makeFont(bootFont, 13);
     font.setHintingPreference(QFont::PreferNoHinting);
     QApplication::setFont(font);
+
+    QDir().mkpath(dt::dataDir());
+    static QLockFile* instanceLock = new QLockFile(dt::dataDir() + QStringLiteral("/.instance.lock"));
+    instanceLock->setStaleLockTime(0);
+    bool anotherInstance = !instanceLock->tryLock(0);
+#if defined(Q_OS_LINUX)
+    if (!anotherInstance)
+        anotherInstance = anotherInstanceSameProfile(dt::dataDir());
+#endif
+    if (anotherInstance) {
+        const bool ru = Settings::peek().value(QStringLiteral("language")).toString() == QLatin1String("ru");
+        const QString msg = ru
+            ? QStringLiteral("DeepTiz Browser уже запущен.\n\nПолностью закройте все старые окна и процесс deeptiz-browser (в системном мониторе), затем запустите браузер снова.\n\nДва одновременно работающих процесса ломают общий профиль: страницы грузятся медленно, а YouTube может не загружаться.")
+            : QStringLiteral("DeepTiz Browser is already running.\n\nCompletely close all old windows and the deeptiz-browser process (in the system monitor), then start the browser again.\n\nTwo concurrent processes corrupt the shared profile: pages load slowly and YouTube may not load.");
+        if (qEnvironmentVariableIsSet("DEEPTIZ_TEST_NOACTIVATE"))
+            std::fprintf(stderr, "[DeepTiz] another instance is already running for this profile\n");
+        else
+            QMessageBox::warning(nullptr, QStringLiteral("DeepTiz Browser"), msg);
+        return 0;
+    }
 
     AppCore core;
     QObject::connect(&app, &QCoreApplication::aboutToQuit, &core, &AppCore::shutdown);

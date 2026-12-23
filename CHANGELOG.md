@@ -2,6 +2,12 @@
 
 All notable changes to DeepTiz Browser are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.2.7] — 2026-12-23
+
+### Fixed
+- **Single-instance guard:** the app now keeps a lock file in its data directory and, on Linux, also scans other `deeptiz-browser` processes for the same profile (catching older builds that predate the lock). If another instance is running, the new launch exits and tells the user to fully close the old windows/process first. Two concurrent instances sharing one Chromium profile made the new-tab page take ~3.2 s and YouTube pages/video fail to load; reproduced in an isolated test. The message is Russian for Russian UI, English otherwise.
+- Retained the 1.2.6 fixes: Cloudflare DoH default with one-time Quad9→Cloudflare migration, HTTPS RR `alpn=h3` enabling HTTP/3/QUIC to googlevideo when TCP TLS is blocked, and removal of inherited `--disable-web-security`.
+
 ## [1.2.6] — 2026-12-23
 
 ### Fixed
