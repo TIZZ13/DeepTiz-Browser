@@ -50,7 +50,7 @@ jobs:
         run: |
           chmod +x packaging/linux/package.sh
           BUILD_DIR=build DIST_DIR=dist ./packaging/linux/package.sh
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: deeptiz-linux
           path: dist/DeepTiz-Browser-*
@@ -107,7 +107,7 @@ jobs:
           $ErrorActionPreference = 'Stop'
           pwsh -NoProfile -File packaging/windows/package.ps1 -BuildDir build -Configuration Release
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: deeptiz-windows
           path: dist/DeepTiz-Browser-*-win64.zip
