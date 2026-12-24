@@ -393,12 +393,12 @@ QStringList ExtensionManager::unsupportedFeatures(const QJsonObject& manifest)
     if (manifest.contains(QStringLiteral("web_accessible_resources")))
         out << QStringLiteral("web accessible resources");
     static const QSet<QString> unsupportedApis = {
-        QStringLiteral("tabs"), QStringLiteral("webRequest"), QStringLiteral("webRequestBlocking"),
+        QStringLiteral("webRequest"), QStringLiteral("webRequestBlocking"),
         QStringLiteral("nativeMessaging"), QStringLiteral("debugger"), QStringLiteral("management"),
         QStringLiteral("cookies"), QStringLiteral("downloads"), QStringLiteral("history"),
         QStringLiteral("bookmarks"), QStringLiteral("notifications"), QStringLiteral("contextMenus"),
         QStringLiteral("declarativeNetRequest"), QStringLiteral("privacy"),
-        QStringLiteral("identity"), QStringLiteral("scripting"),
+        QStringLiteral("identity"),
         QStringLiteral("webNavigation"), QStringLiteral("idle"), QStringLiteral("power"),
         QStringLiteral("tts"), QStringLiteral("offscreen")
     };
@@ -950,9 +950,34 @@ QString ExtensionManager::buildInjectionScript(const ExtensionInfo& info, const 
         "var TOKEN = %7;\n"
         "function _clone(v){ try{return JSON.parse(JSON.stringify(v));}catch(e){return v;} }\n"
         "function _has(o,k){ return Object.prototype.hasOwnProperty.call(o,k); }\n"
-        "var _listeners=[];\n"
-        "function _mkEvent(){ return {addListener:function(fn){ if(typeof fn==='function' && _listeners.indexOf(fn)<0) _listeners.push(fn); }, removeListener:function(fn){ var i=_listeners.indexOf(fn); if(i>=0) _listeners.splice(i,1); }}; }\n"
-        "function _saveStore(){ try{ if(typeof console!=='undefined') console.debug('__DT_EXT_STORAGE__'+TOKEN+JSON.stringify({id:DEEP.id,data:STORE})); }catch(e){} }\n"
+        "function _emit(prefix,obj){ try{ if(typeof console!=='undefined') console.debug(prefix+TOKEN+JSON.stringify(obj)); }catch(e){} }\n"
+        "function _ensureBus(){\n"
+        "  var b = window.__dtContentBus;\n"
+        "  if(b && b.token===TOKEN && typeof b.deliver==='function') return b;\n"
+        "  b = { token:TOKEN, ext:{},\n"
+        "    register:function(extId,fn){ if(typeof fn!=='function') return; var e=this.ext[extId]||(this.ext[extId]={listeners:[]}); if(e.listeners.indexOf(fn)<0) e.listeners.push(fn); },\n"
+        "    unregister:function(extId,fn){ var e=this.ext[extId]; if(!e) return; var i=e.listeners.indexOf(fn); if(i>=0) e.listeners.splice(i,1); },\n"
+        "    deliver:function(extId,reqId,msg,sender){\n"
+        "      var e=this.ext[extId]; if(!e || !e.listeners.length) return false;\n"
+        "      var ls=e.listeners.slice(); var responded=false;\n"
+        "      function sendResponse(v){ if(responded) return; responded=true; _emit('__DT_EXT_CONTENT_REPLY__',{id:extId,reqId:reqId,response:(v===undefined?null:v)}); }\n"
+        "      var async=false;\n"
+        "      for(var i=0;i<ls.length;i++){\n"
+        "        try{\n"
+        "          var r=ls[i](_clone(msg),sender||{},sendResponse);\n"
+        "          if(r && typeof r.then==='function'){ async=true; r.then(sendResponse,function(){}); }\n"
+        "          else if(r===true){ async=true; }\n"
+        "          else if(r!==undefined){ sendResponse(r); return true; }\n"
+        "        }catch(err){}\n"
+        "      }\n"
+        "      if(!async && !responded) sendResponse(null);\n"
+        "      return true;\n"
+        "    }\n"
+        "  };\n"
+        "  window.__dtContentBus=b; return b;\n"
+        "}\n"
+        "var _bus=_ensureBus();\n"
+        "function _saveStore(){ _emit('__DT_EXT_STORAGE__',{id:DEEP.id,data:STORE}); }\n"
         "function _storageArea(){\n"
         "  function get(keys, cb){ var res={}; if(keys==null) res=_clone(STORE); else if(typeof keys==='string'){ if(_has(STORE,keys)) res[keys]=_clone(STORE[keys]); } else if(Array.isArray(keys)){ for(var i=0;i<keys.length;i++){ if(_has(STORE,keys[i])) res[keys[i]]=_clone(STORE[keys[i]]); } } else if(typeof keys==='object'){ Object.keys(keys).forEach(function(k){ res[k]=_has(STORE,k)?_clone(STORE[k]):_clone(keys[k]); }); } if(typeof cb==='function'){ setTimeout(function(){try{cb(res);}catch(e){}},0); return; } return Promise.resolve(res); }\n"
         "  function set(items, cb){ if(items && typeof items==='object'){ Object.keys(items).forEach(function(k){ STORE[k]=_clone(items[k]); }); _saveStore(); } if(typeof cb==='function'){ setTimeout(function(){try{cb();}catch(e){}},0); return; } return Promise.resolve(); }\n"
@@ -961,16 +986,20 @@ QString ExtensionManager::buildInjectionScript(const ExtensionInfo& info, const 
         "  return {get:get,set:set,remove:remove,clear:clear};\n"
         "}\n"
         "var _local=_storageArea();\n"
+        "var _pendingMsg={}; var _msgSeq=0;\n"
+        "function _sendBgMessage(msg,cb){ var reqId='c'+(++_msgSeq)+'_'+Date.now()+'_'+Math.random().toString(36).slice(2); var p=new Promise(function(resolve){ _pendingMsg[reqId]={resolve:resolve}; _emit('__DT_EXT_MSG__',{id:DEEP.id,reqId:reqId,message:msg,fromContent:true}); }); if(typeof cb==='function'){ p.then(function(r){ try{ cb(r); }catch(e){} },function(){ try{ cb(); }catch(e){} }); return; } return p; }\n"
+        "window.__dtContentRuntimeReply=function(reqId,val){ var p=_pendingMsg[reqId]; if(p){ delete _pendingMsg[reqId]; p.resolve(val); } };\n"
+        "var _onMessage={ addListener:function(fn){ if(typeof fn==='function') _bus.register(DEEP.id,fn); }, removeListener:function(fn){ _bus.unregister(DEEP.id,fn); }, hasListener:function(fn){ var e=_bus.ext[DEEP.id]; return !!(e && e.listeners.indexOf(fn)>=0); } };\n"
         "var chrome = {\n"
         "  runtime: {\n"
         "    id: DEEP.id, lastError: undefined,\n"
         "    getManifest: function(){ return _clone(DEEP.manifest); },\n"
         "    getURL: function(p){ return 'deeptiz://' + DEEP.id + '/' + String(p||'').replace(/^\\//,''); },\n"
         "    getPlatformInfo: function(cb){ var info={os:'linux',arch:'x86-64',nacl_arch:'x86-64'}; if(cb){setTimeout(function(){cb(info);},0);return;} return Promise.resolve(info); },\n"
-        "    sendMessage: function(msg, cb){ var res; for(var i=0;i<_listeners.length;i++){ try{ var r=_listeners[i](_clone(msg), {id:DEEP.id}, function(x){ res=x; }); if(r!==undefined) res=r; }catch(e){} } if(typeof cb==='function'){ setTimeout(function(){try{cb(res);}catch(e){}},0); return; } return Promise.resolve(res); },\n"
-        "    onMessage: _mkEvent(), onInstalled: _mkEvent(), onStartup: _mkEvent(), connect: function(){ return {postMessage:function(){},disconnect:function(){},onMessage:_mkEvent(),onDisconnect:_mkEvent()}; }\n"
+        "    sendMessage: _sendBgMessage,\n"
+        "    onMessage: _onMessage, onConnect: {addListener:function(){},removeListener:function(){}}, connect: function(){ return {postMessage:function(){},disconnect:function(){},onMessage:{addListener:function(){},removeListener:function(){}},onDisconnect:{addListener:function(){},removeListener:function(){}}}; }\n"
         "  },\n"
-        "  storage: { local: _local, sync: _mkEventStorage(), onChanged: _mkEvent() },\n"
+        "  storage: { local: _local, sync: _mkEventStorage(), onChanged: {addListener:function(){},removeListener:function(){}} },\n"
         "  i18n: { getMessage: function(k){ return k ? '' : ''; }, getUILanguage: function(){ return 'en-US'; } }\n"
         "};\n"
         "function _mkEventStorage(){ return {get:function(k,cb){ return _local.get(k,cb); },set:function(v,cb){ return _local.set(v,cb); },remove:function(k,cb){ return _local.remove(k,cb); },clear:function(cb){ return _local.clear(cb); }}; }\n"
@@ -1079,19 +1108,54 @@ var _pendingMsg={}; var _msgSeq=0;
 var _onMessage=_ev(); var _onInstalled=_ev(); var _onStartup=_ev(); var _onConnect=_ev(); var _onUpdateAvailable=_ev();
 function _sendMessage(msg,cb){ var reqId='m'+(++_msgSeq)+'_'+Date.now()+'_'+Math.random().toString(36).slice(2); var p=new Promise(function(resolve){ _pendingMsg[reqId]={resolve:resolve}; _emit('__DT_EXT_MSG__',{id:DEEP.id,reqId:reqId,message:msg}); }); if(typeof cb==='function'){ p.then(function(r){ try{cb(r);}catch(e){} },function(){ try{cb();}catch(e){} }); return; } return p; }
 window.__dtRuntimeReply=function(reqId,val){ var p=_pendingMsg[reqId]; if(p){ delete _pendingMsg[reqId]; p.resolve(val); } };
-window.__dtRuntimeMessage=function(reqId,msgJson,senderJson){ var msg; try{ msg=typeof msgJson==='string'?JSON.parse(msgJson):msgJson; }catch(e){ msg=msgJson; } var sender={}; try{ sender=JSON.parse(senderJson)||{}; }catch(e){} if(!sender.id) sender.id=DEEP.id; var responded=false; function reply(v){ if(responded) return; responded=true; _emit('__DT_EXT_REPLY__',{id:DEEP.id,reqId:reqId,response:(v===undefined?null:v)}); } var ls=_onMessage._ls.slice(); if(!ls.length){ reply(null); return; } for(var i=0;i<ls.length;i++){ try{ var r=ls[i](_clone(msg),sender,reply); if(r && typeof r.then==='function'){ r.then(reply,function(){}); } else if(r!==undefined && r!==true){ reply(r); } }catch(e){ try{ console.error(e); }catch(_){} } } };
+window.__dtRuntimeMessage=function(reqId,msgJson,senderJson){ var msg; try{ msg=typeof msgJson==='string'?JSON.parse(msgJson):msgJson; }catch(e){ msg=msgJson; } var sender={}; try{ sender=JSON.parse(senderJson)||{}; }catch(e){} if(!sender.id) sender.id=DEEP.id; var responded=false; var waiting=false; function reply(v){ if(responded) return; responded=true; _emit('__DT_EXT_REPLY__',{id:DEEP.id,reqId:reqId,response:(v===undefined?null:v)}); } var ls=_onMessage._ls.slice(); if(!ls.length){ reply(null); return; } for(var i=0;i<ls.length;i++){ try{ var r=ls[i](_clone(msg),sender,reply); if(r && typeof r.then==='function'){ waiting=true; r.then(reply,function(){}); } else if(r===true){ waiting=true; } else if(r!==undefined){ reply(r); } }catch(e){ try{ console.error(e); }catch(_){} } } if(!responded && !waiting) reply(null); };
 window.__dtDispatchLifecycle=function(name){ try{ if(name==='onInstalled'){ _onInstalled._fire({reason:'install'}); } else if(name==='onStartup'){ _onStartup._fire(); } }catch(e){} };
 function _connect(){ return {name:'',sender:undefined,onMessage:_ev(),onDisconnect:_ev(),postMessage:function(){},disconnect:function(){}}; }
 function _eventBag(names){ var o={}; names.forEach(function(n){ o[n]=_ev(); }); return o; }
+var _apiPending={}; var _apiSeq=0; var _apiEventBags={};
+function _apiEvent(name){ if(!_apiEventBags[name]) _apiEventBags[name]=_ev(); return _apiEventBags[name]; }
+function _apiReq(action,params){ var reqId='a'+(++_apiSeq)+'_'+Date.now()+'_'+Math.random().toString(36).slice(2); return new Promise(function(resolve,reject){ _apiPending[reqId]={resolve:resolve,reject:reject}; _emit('__DT_EXT_API__',{id:DEEP.id,reqId:reqId,action:action,params:params||{}}); }); }
+window.__dtApiReply=function(reqId,result,error){ var p=_apiPending[reqId]; if(!p) return; delete _apiPending[reqId]; if(error){ p.reject(new Error(String(error))); } else { p.resolve(result); } };
+window.__dtExtEvent=function(name,args){ var ev=_apiEventBags[name]; if(!ev) return; try{ ev._fire.apply(ev,args||[]); }catch(e){} };
+function _apiCall(action,params,cb){ var p=_apiReq(action,params); if(typeof cb==='function'){ p.then(function(r){ try{ cb(r); }catch(e){} },function(err){ try{ chrome.runtime.lastError={message:String((err&&err.message)||err)}; cb(undefined); }catch(e){} finally{ try{ chrome.runtime.lastError=undefined; }catch(e){} } }); return; } return p; }
+function _scriptInjection(oid){ var out={}; if(oid && typeof oid==='object'){ Object.keys(oid).forEach(function(k){ if(k!=='func') out[k]=oid[k]; }); if(oid.func!==undefined) out.funcSource=(typeof oid.func==='function')?oid.func.toString():String(oid.func); } return out; }
 var _alarms={}; var _alarmTimers={}; var _alarmsOnAlarm=_ev();
 function _scheduleAlarm(name,info){ if(!info) info={}; var delayMs=0; if(typeof info.delay==='number') delayMs=info.delay*1000; else if(typeof info.delayInMinutes==='number') delayMs=info.delayInMinutes*60000; else if(typeof info.when==='number') delayMs=Math.max(0,info.when-Date.now()); else if(typeof info.periodInMinutes==='number') delayMs=info.periodInMinutes*60000; if(delayMs<0) delayMs=0; var periodMs=(typeof info.periodInMinutes==='number'&&info.periodInMinutes>0)?info.periodInMinutes*60000:0; var scheduled=Date.now()+delayMs; _alarms[name]={name:name,scheduledTime:scheduled,periodInMinutes:info.periodInMinutes}; function fire(){ _alarmsOnAlarm._fire({name:name,scheduledTime:scheduled}); if(periodMs>0){ scheduled=Date.now()+periodMs; if(_alarms[name]) _alarms[name].scheduledTime=scheduled; _alarmTimers[name]=setTimeout(fire,periodMs); } else { delete _alarms[name]; delete _alarmTimers[name]; } } if(_alarmTimers[name]) clearTimeout(_alarmTimers[name]); _alarmTimers[name]=setTimeout(fire,delayMs); }
 var _alarmsApi={ create:function(name,info){ if(typeof name==='object'){ info=name; name=''; } if(typeof name!=='string') name=''; _scheduleAlarm(name,info); }, clear:function(name,cb){ if(_alarmTimers[name]){ clearTimeout(_alarmTimers[name]); delete _alarmTimers[name]; } var had=!!_alarms[name]; delete _alarms[name]; return _done(cb,had); }, clearAll:function(cb){ Object.keys(_alarmTimers).forEach(function(k){clearTimeout(_alarmTimers[k]);}); _alarmTimers={}; _alarms={}; return _done(cb,true); }, get:function(name,cb){ return _done(cb,_alarms[name]); }, getAll:function(cb){ return _done(cb,Object.keys(_alarms).map(function(k){return _alarms[k];})); }, onAlarm:_alarmsOnAlarm };
 var _perm={request:function(p,cb){ return _done(cb,true); },contains:function(p,cb){ return _done(cb,true); },remove:function(p,cb){ return _done(cb,true); },getAll:function(cb){ return _done(cb,{permissions:(DEEP.manifest.permissions||[]),origins:(DEEP.manifest.host_permissions||[])}); },onAdded:_ev(),onRemoved:_ev()};
 var _mgmtSelf=function(){ return {id:DEEP.id,name:DEEP.name,shortName:DEEP.name,version:(DEEP.manifest.version||'0'),description:(DEEP.manifest.description||''),enabled:true,type:'extension',installType:'development',mayDisable:false,permissions:(DEEP.manifest.permissions||[])}; };
 var _mgmt={getSelf:function(cb){ return _done(cb,_mgmtSelf()); },get:function(id,cb){ return _done(cb,_mgmtSelf()); },getAll:function(cb){ return _done(cb,[_mgmtSelf()]); },onInstalled:_ev(),onEnabled:_ev(),onDisabled:_ev(),onUninstalled:_ev()};
-var _tabs={query:function(q,cb){ return _done(cb,[]); },get:function(id,cb){ return _done(cb,undefined); },create:function(o,cb){ return _done(cb,{id:1,url:(o&&o.url)||'',active:true}); },update:function(id,o,cb){ return _done(cb,{id:id}); },remove:function(id,cb){ return _done(cb); },sendMessage:function(id,msg,cb){ return _done(cb,undefined); },executeScript:function(id,d,cb){ return _done(cb,[]); },onUpdated:_ev(),onActivated:_ev(),onRemoved:_ev(),onCreated:_ev(),onMoved:_ev(),onSelectionChanged:_ev(),onActiveChanged:_ev(),onHighlightChanged:_ev(),onHighlighted:_ev(),onDetached:_ev(),onAttached:_ev(),onReplaced:_ev(),onZoomChange:_ev(),TAB_ID_NONE:-1};
-var _windows={WINDOW_ID_NONE:-1,WINDOW_ID_CURRENT:-2,getAll:function(o,cb){ if(typeof o==='function')cb=o; return _done(cb,[]); },getCurrent:function(o,cb){ if(typeof o==='function')cb=o; return _done(cb,{}); },getLastFocused:function(o,cb){ if(typeof o==='function')cb=o; return _done(cb,{}); },create:function(o,cb){ return _done(cb,{}); },update:function(id,o,cb){ return _done(cb,{}); },onCreated:_ev(),onRemoved:_ev(),onFocusChanged:_ev()};
-var _scripting={executeScript:function(o,cb){ return _done(cb,[]); },insertCSS:function(o,cb){ return _done(cb,undefined); },removeCSS:function(o,cb){ return _done(cb,undefined); },registerContentScripts:function(o,cb){ return _done(cb,undefined); },updateContentScripts:function(o,cb){ return _done(cb,undefined); },unregisterContentScripts:function(o,cb){ return _done(cb,undefined); },getRegisteredContentScripts:function(o,cb){ return _done(cb,[]); }};
+var _tabs={
+  TAB_ID_NONE:-1,
+  query:function(q,cb){ if(typeof q==='function'){cb=q;q={};} return _apiCall('tabs.query',q||{},cb); },
+  get:function(id,cb){ return _apiCall('tabs.get',{tabId:id},cb); },
+  create:function(o,cb){ if(typeof o==='function'){cb=o;o={};} return _apiCall('tabs.create',o||{},cb); },
+  update:function(id,o,cb){ if(typeof id==='object' && id!==null){ cb=o; o=id; id=undefined; } else if(typeof o==='function'){ cb=o; o={}; } return _apiCall('tabs.update',{tabId:id,props:o||{}},cb); },
+  remove:function(id,cb){ return _apiCall('tabs.remove',{tabIds:Object.prototype.toString.call(id)==='[object Array]'?id:[id]},cb); },
+  reload:function(id,o,cb){ if(typeof id==='function'){cb=id;id=undefined;o={};} else if(typeof id==='object' && id!==null){cb=o;o=id;id=undefined;} else if(typeof o==='function'){cb=o;o={};} return _apiCall('tabs.reload',{tabId:id,props:o||{}},cb); },
+  goBack:function(id,cb){ if(typeof id==='function'){cb=id;id=undefined;} return _apiCall('tabs.goBack',{tabId:id},cb); },
+  goForward:function(id,cb){ if(typeof id==='function'){cb=id;id=undefined;} return _apiCall('tabs.goForward',{tabId:id},cb); },
+  sendMessage:function(id,msg,cb){ return _apiCall('tabs.sendMessage',{tabId:id,message:msg},cb); },
+  executeScript:function(id,d,cb){ if(typeof id==='object' && id!==null){cb=d;d=id;id=undefined;} return _apiCall('tabs.executeScript',{tabId:id,details:d||{}},cb); },
+  onUpdated:_apiEvent('tabs.onUpdated'), onActivated:_apiEvent('tabs.onActivated'), onRemoved:_apiEvent('tabs.onRemoved'), onCreated:_apiEvent('tabs.onCreated'), onMoved:_apiEvent('tabs.onMoved'), onSelectionChanged:_apiEvent('tabs.onSelectionChanged'), onActiveChanged:_apiEvent('tabs.onActiveChanged'), onHighlightChanged:_apiEvent('tabs.onHighlightChanged'), onHighlighted:_apiEvent('tabs.onHighlighted'), onDetached:_apiEvent('tabs.onDetached'), onAttached:_apiEvent('tabs.onAttached'), onReplaced:_apiEvent('tabs.onReplaced'), onZoomChange:_apiEvent('tabs.onZoomChange')
+};
+var _windows={
+  WINDOW_ID_NONE:-1, WINDOW_ID_CURRENT:-2,
+  getAll:function(o,cb){ if(typeof o==='function'){cb=o;o={};} return _apiCall('windows.getAll',{getInfo:o||{}},cb); },
+  getCurrent:function(o,cb){ if(typeof o==='function'){cb=o;o={};} return _apiCall('windows.getCurrent',{getInfo:o||{}},cb); },
+  getLastFocused:function(o,cb){ if(typeof o==='function'){cb=o;o={};} return _apiCall('windows.getLastFocused',{getInfo:o||{}},cb); },
+  get:function(id,o,cb){ if(typeof o==='function'){cb=o;o={};} return _apiCall('windows.get',{windowId:id,getInfo:o||{}},cb); },
+  create:function(o,cb){ return _apiCall('windows.create',o||{},cb); },
+  update:function(id,o,cb){ return _apiCall('windows.update',{windowId:id,props:o||{}},cb); },
+  remove:function(id,cb){ return _apiCall('windows.remove',{windowId:id},cb); },
+  onCreated:_apiEvent('windows.onCreated'), onRemoved:_apiEvent('windows.onRemoved'), onFocusChanged:_apiEvent('windows.onFocusChanged')
+};
+var _scripting={
+  executeScript:function(o,cb){ return _apiCall('scripting.executeScript',_scriptInjection(o),cb); },
+  insertCSS:function(o,cb){ return _apiCall('scripting.insertCSS',o||{},cb); },
+  removeCSS:function(o,cb){ return _apiCall('scripting.removeCSS',o||{},cb); },
+  registerContentScripts:function(o,cb){ return _done(cb,undefined); }, updateContentScripts:function(o,cb){ return _done(cb,undefined); }, unregisterContentScripts:function(o,cb){ return _done(cb,undefined); }, getRegisteredContentScripts:function(o,cb){ return _done(cb,[]); }
+};
 var _dnr={updateDynamicRules:function(o,cb){ return _done(cb,undefined); },getDynamicRules:function(o,cb){ return _done(cb,[]); },updateSessionRules:function(o,cb){ return _done(cb,undefined); },getSessionRules:function(o,cb){ return _done(cb,[]); },getEnabledRulesets:function(o,cb){ return _done(cb,[]); },updateEnabledRulesets:function(o,cb){ return _done(cb,undefined); },testMatchOutcome:function(o,cb){ return _done(cb,{matchedRules:[]}); },isRegexSupported:function(o,cb){ return _done(cb,{isSupported:true}); },onRuleMatchedDebug:_ev()};
 var _webRequest=_eventBag(['onBeforeRequest','onBeforeSendHeaders','onSendHeaders','onHeadersReceived','onBeforeRedirect','onCompleted','onErrorOccurred','onAuthRequired','onResponseStarted','onBeforeRedirect']);
 _webRequest.handlerBehaviorChanged=function(cb){ return _done(cb,undefined); };

@@ -56,6 +56,8 @@ public:
     QStringList sessionUrls() const;
     bool isPrivate() const { return m_private; }
     BrowserContext* context() const { return m_context; }
+    void setTabPinned(BrowserTab* tab, bool pinned);
+    bool isTabPinned(BrowserTab* tab) const;
 
     BrowserTab* addTab(const QUrl& url = QUrl(QStringLiteral("deeptiz://newtab")),
                        bool activate = true, bool lazy = false);
@@ -132,8 +134,6 @@ private:
     void styleZoomIndicator();
     void toggleBookmarkForCurrent();
     void refreshBookmarkUi();
-    void setTabPinned(BrowserTab* tab, bool pinned);
-    bool isTabPinned(BrowserTab* tab) const;
     void syncPinnedUrls();
 
     void showFindBar();

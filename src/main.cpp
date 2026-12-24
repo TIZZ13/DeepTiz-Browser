@@ -12,7 +12,10 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QLockFile>
+#include <QLocalServer>
+#include <QLocalSocket>
 #include <QMessageBox>
+#include <QStandardPaths>
 #include <QSaveFile>
 #include <QCryptographicHash>
 #include <QJsonArray>
@@ -146,6 +149,42 @@ static bool anotherInstanceSameProfile(const QString& dataDirPath)
 }
 #endif
 
+static QString instanceServerName()
+{
+    const QByteArray hash = QCryptographicHash::hash(dt::dataDir().toUtf8(), QCryptographicHash::Sha1)
+                                .toHex()
+                                .left(12);
+#ifdef Q_OS_WIN
+    return QStringLiteral("deeptiz-browser-") + QString::fromLatin1(hash);
+#else
+    QString base = QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation);
+    if (base.isEmpty())
+        base = QDir::tempPath();
+    return base + QStringLiteral("/deeptiz-browser-") + QString::fromLatin1(hash) + QStringLiteral(".sock");
+#endif
+}
+
+static bool forwardArgsToRunningInstance(const QStringList& args)
+{
+    QLocalSocket socket;
+    socket.connectToServer(instanceServerName());
+    if (!socket.waitForConnected(300))
+        return false;
+    QJsonArray array;
+    for (const QString& arg : args)
+        array.append(arg);
+    QByteArray payload = QJsonDocument(array).toJson(QJsonDocument::Compact);
+    if (payload.size() > 32768)
+        return false;
+    payload.append('\n');
+    socket.write(payload);
+    if (!socket.waitForBytesWritten(700))
+        return false;
+    socket.waitForReadyRead(300);
+    socket.disconnectFromServer();
+    return true;
+}
+
 int main(int argc, char** argv)
 {
 #if !defined(Q_OS_WIN)
@@ -177,7 +216,7 @@ int main(int argc, char** argv)
 #ifdef DEEPTIZ_VERSION
     QCoreApplication::setApplicationVersion(QStringLiteral(DEEPTIZ_VERSION));
 #else
-    QCoreApplication::setApplicationVersion(QStringLiteral("1.2.7"));
+    QCoreApplication::setApplicationVersion(QStringLiteral("1.2.9"));
 #endif
 #if defined(Q_OS_WIN)
     SetCurrentProcessExplicitAppUserModelID(L"DeepTiz.Browser.1");
@@ -196,6 +235,16 @@ int main(int argc, char** argv)
     QApplication::setFont(font);
 
     QDir().mkpath(dt::dataDir());
+    QStringList startupArgs = QCoreApplication::arguments();
+    if (!startupArgs.isEmpty())
+        startupArgs.removeFirst();
+
+    // External apps (OAuth / "sign in with browser") invoke the browser with a URL.
+    // Forward such arguments to the running instance instead of opening a second
+    // process against the same Chromium profile.
+    if (forwardArgsToRunningInstance(startupArgs))
+        return 0;
+
     static QLockFile* instanceLock = new QLockFile(dt::dataDir() + QStringLiteral("/.instance.lock"));
     instanceLock->setStaleLockTime(0);
     bool anotherInstance = !instanceLock->tryLock(0);
@@ -204,6 +253,8 @@ int main(int argc, char** argv)
         anotherInstance = anotherInstanceSameProfile(dt::dataDir());
 #endif
     if (anotherInstance) {
+        if (forwardArgsToRunningInstance(startupArgs))
+            return 0;
         const bool ru = Settings::peek().value(QStringLiteral("language")).toString() == QLatin1String("ru");
         const QString msg = ru
             ? QStringLiteral("DeepTiz Browser уже запущен.\n\nПолностью закройте все старые окна и процесс deeptiz-browser (в системном мониторе), затем запустите браузер снова.\n\nДва одновременно работающих процесса ломают общий профиль: страницы грузятся медленно, а YouTube может не загружаться.")
@@ -215,11 +266,47 @@ int main(int argc, char** argv)
         return 0;
     }
 
+    QLocalServer* ipcServer = new QLocalServer();
+    ipcServer->setSocketOptions(QLocalServer::UserAccessOption);
+    const QString serverName = instanceServerName();
+    QLocalServer::removeServer(serverName);
+    if (!ipcServer->listen(serverName)) {
+        std::fprintf(stderr, "[DeepTiz] IPC server listen failed: %s\n", qPrintable(ipcServer->errorString()));
+    }
+
     AppCore core;
     QObject::connect(&app, &QCoreApplication::aboutToQuit, &core, &AppCore::shutdown);
+    if (ipcServer->isListening()) {
+        QLocalServer* srv = ipcServer;
+        QObject::connect(srv, &QLocalServer::newConnection, &core, [srv, &core]() {
+            while (QLocalSocket* sock = srv->nextPendingConnection()) {
+                if (!sock->waitForReadyRead(400)) {
+                    sock->deleteLater();
+                    continue;
+                }
+                QByteArray data = sock->read(65537);
+                if (!data.contains('\n') && data.size() < 65537 && sock->waitForReadyRead(300))
+                    data += sock->read(65537 - data.size());
+                const QByteArray line = data.trimmed();
+                if (line.size() <= 65536) {
+                    const QJsonDocument doc = QJsonDocument::fromJson(line);
+                    if (doc.isArray()) {
+                        QStringList forwarded;
+                        for (const QJsonValue& value : doc.array()) {
+                            if (value.isString())
+                                forwarded << value.toString();
+                        }
+                        core.openExternalArgs(forwarded);
+                    }
+                }
+                sock->write("OK\n");
+                sock->flush();
+                sock->disconnectFromServer();
+                sock->deleteLater();
+            }
+        });
+    }
 
-    QStringList args = QCoreApplication::arguments();
-    if (!args.isEmpty()) args.removeFirst();
-    core.start(args);
+    core.start(startupArgs);
     return app.exec();
 }

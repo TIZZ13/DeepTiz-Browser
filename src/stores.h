@@ -40,6 +40,40 @@ private:
     QTimer* m_saveTimer = nullptr;
 };
 
+struct SearchEntry {
+    qint64 id = 0;
+    QString query;
+    QString engine;
+    qint64 searchedAt = 0; // msecs since epoch
+    int count = 1;
+};
+
+class SearchHistoryStore : public QObject
+{
+    Q_OBJECT
+public:
+    explicit SearchHistoryStore(QObject* parent = nullptr);
+
+    void load();
+    void save();
+    void addSearch(const QString& query, const QString& engine);
+    QList<SearchEntry> all() const { return m_entries; }
+    QList<SearchEntry> search(const QString& query, int limit = 100) const;
+    int count() const { return m_entries.size(); }
+    void removeById(qint64 id);
+    void clear();
+
+signals:
+    void changed();
+
+private:
+    void scheduleSave();
+
+    QList<SearchEntry> m_entries;
+    qint64 m_nextId = 1;
+    QTimer* m_saveTimer = nullptr;
+};
+
 struct Bookmark {
     QString id;
     QString url;      // пусто у папки/разделителя

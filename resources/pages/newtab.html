@@ -95,6 +95,8 @@
         }
 
         .nt-search {
+            position: relative;
+            z-index: 30;
             width: min(660px, 90vw);
             margin-top: 42px;
             height: 52px;
@@ -113,6 +115,69 @@
             background: rgba(255, 255, 255, .12);
             border-color: rgba(255, 255, 255, .24);
         }
+        .search-history {
+            position: absolute;
+            top: calc(100% + 8px);
+            left: 0;
+            right: 0;
+            padding: 6px;
+            border-radius: 22px;
+            background: rgba(255, 255, 255, .085);
+            border: 1px solid rgba(255, 255, 255, .12);
+            backdrop-filter: blur(30px) saturate(160%);
+            -webkit-backdrop-filter: blur(30px) saturate(160%);
+            box-shadow: 0 16px 36px rgba(0, 0, 0, .22), inset 0 1px 0 rgba(255, 255, 255, .08);
+            z-index: 55;
+            max-height: 340px;
+            overflow-y: auto;
+            text-align: left;
+        }
+        .search-history[hidden] { display: none !important; }
+        .sh-row {
+            display: flex;
+            align-items: center;
+            gap: 2px;
+            min-height: 38px;
+            border-radius: 12px;
+            transition: background .12s var(--ease);
+        }
+        .sh-row:hover, .sh-row:focus-within { background: rgba(255, 255, 255, .11); }
+        .sh-main {
+            flex: 1;
+            min-width: 0;
+            height: 38px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            border: none;
+            background: transparent;
+            color: rgba(242, 241, 243, .94);
+            font: inherit;
+            text-align: left;
+            padding: 0 6px 0 10px;
+            cursor: pointer;
+            border-radius: 12px;
+            outline: none;
+        }
+        .sh-ico { display: flex; align-items: center; justify-content: center; color: rgba(242, 241, 243, .48); flex-shrink: 0; }
+        .sh-q { flex: 1; min-width: 0; font-size: 13.5px; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .sh-del {
+            flex-shrink: 0;
+            width: 28px;
+            height: 28px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border: none;
+            border-radius: 9px;
+            background: transparent;
+            color: rgba(242, 241, 243, .42);
+            cursor: pointer;
+            opacity: 0;
+            transition: opacity .12s var(--ease), background .12s var(--ease), color .12s var(--ease);
+        }
+        .sh-row:hover .sh-del, .sh-row:focus-within .sh-del { opacity: 1; }
+        .sh-del:hover { background: rgba(255, 255, 255, .14); color: #fff; }
         .nt { pointer-events: none; z-index: 8; }
         .nt > * { pointer-events: auto; }
         .engine-picker { position: relative; display: flex; align-items: center; flex-shrink: 0; }
@@ -451,6 +516,9 @@
             <button type="submit" class="search-submit" id="searchSubmit" title="Найти" aria-label="Найти">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4-4"/></svg>
             </button>
+            <div class="search-history" id="searchHistory" hidden role="listbox" aria-label="История поиска">
+                <div id="shList" class="sh-list"></div>
+            </div>
         </form>
         <nav class="nt-quick" id="quickLinks" aria-label="Быстрые ссылки"></nav>
     </main>
@@ -530,6 +598,13 @@
         var engineMenu = $('engineMenu');
         var engineOptions = Array.prototype.slice.call(document.querySelectorAll('.engine-opt'));
         var currentEngine = 'google';
+        var searchHistoryBox = $('searchHistory');
+        var shList = $('shList');
+        var searchHistoryItems = [];
+        var historyPrivate = false;
+        var historyOpen = false;
+        var historySeq = 0;
+        var historyTimer = null;
 
         function updateEngineUi(engineId) {
             var id = ENGINES[engineId] ? engineId : 'google';
@@ -566,9 +641,97 @@
             engineMenu.setAttribute('aria-hidden', open ? 'false' : 'true');
         }
 
+        function hideSearchHistory() {
+            historyOpen = false;
+            searchHistoryBox.hidden = true;
+        }
+
+        function renderSearchHistory() {
+            if (!historyOpen || historyPrivate || !searchHistoryItems.length) {
+                searchHistoryBox.hidden = true;
+                return;
+            }
+            var html = '';
+            searchHistoryItems.forEach(function (e) {
+                html += '<div class="sh-row" data-id="' + DT.esc(e.id) + '">' +
+                    '<button type="button" class="sh-main" data-q="' + DT.esc(e.query) + '" title="' + DT.esc(e.query) + '">' +
+                    '<span class="sh-ico">' + DT.icon('history', 16) + '</span>' +
+                    '<span class="sh-q">' + DT.esc(e.query) + '</span></button>' +
+                    '<button type="button" class="sh-del" data-del="' + DT.esc(e.id) + '" title="' + DT.esc(DT.t('Удалить запрос')) + '" aria-label="' + DT.esc(DT.t('Удалить запрос')) + '">' +
+                    DT.icon('x', 12) + '</button></div>';
+            });
+            shList.innerHTML = html;
+            searchHistoryBox.hidden = false;
+        }
+
+        function loadSearchHistory() {
+            if (!window.deep || historyPrivate) {
+                searchHistoryItems = [];
+                renderSearchHistory();
+                return Promise.resolve();
+            }
+            var seq = ++historySeq;
+            return deep.getSearchHistory(input.value.trim(), 12).then(function (list) {
+                if (seq !== historySeq) return;
+                searchHistoryItems = Array.isArray(list) ? list : [];
+                renderSearchHistory();
+            }).catch(function () {
+                if (seq !== historySeq) return;
+                searchHistoryItems = [];
+                renderSearchHistory();
+            });
+        }
+
+        function showSearchHistory() {
+            if (historyPrivate || !window.deep) return;
+            historyOpen = true;
+            loadSearchHistory();
+        }
+
+        shList.addEventListener('click', function (e) {
+            var del = e.target.closest('[data-del]');
+            if (del) {
+                e.preventDefault();
+                e.stopPropagation();
+                var id = Number(del.dataset.del);
+                deep.removeSearchHistory(id).then(function () {
+                    searchHistoryItems = searchHistoryItems.filter(function (x) { return Number(x.id) !== id; });
+                    renderSearchHistory();
+                }).catch(function () {});
+                return;
+            }
+            var row = e.target.closest('.sh-main');
+            if (row) {
+                e.preventDefault();
+                var q = row.dataset.q || '';
+                hideSearchHistory();
+                input.value = q;
+                deep.search(q);
+            }
+        });
+
+        searchHistoryBox.addEventListener('keydown', function (e) {
+            var rows = Array.prototype.slice.call(shList.querySelectorAll('.sh-main'));
+            if (!rows.length) return;
+            var idx = rows.indexOf(document.activeElement);
+            if (e.key === 'ArrowDown') {
+                e.preventDefault();
+                rows[Math.min(rows.length - 1, idx + 1)].focus();
+            } else if (e.key === 'ArrowUp') {
+                e.preventDefault();
+                if (idx <= 0) input.focus();
+                else rows[idx - 1].focus();
+            } else if (e.key === 'Escape') {
+                e.preventDefault();
+                hideSearchHistory();
+                input.focus();
+            }
+        });
+
         engineBtn.addEventListener('click', function (e) {
             e.preventDefault();
             e.stopPropagation();
+            hideSearchHistory();
             setEngineMenu(!enginePicker.classList.contains('open'));
         });
         engineMenu.addEventListener('click', function (e) {
@@ -586,11 +749,19 @@
         });
         document.addEventListener('click', function (e) {
             if (!enginePicker.contains(e.target) && !engineMenu.contains(e.target)) setEngineMenu(false);
+            if (!form.contains(e.target)) hideSearchHistory();
         });
         window.addEventListener('resize', function () {
             if (engineMenu.classList.contains('open')) positionEngineMenu();
         });
         document.addEventListener('keydown', function (e) {
+            if (e.key === 'Escape' && !searchHistoryBox.hidden) {
+                e.preventDefault();
+                e.stopPropagation();
+                hideSearchHistory();
+                input.focus();
+                return;
+            }
             if (e.key === 'Escape' && enginePicker.classList.contains('open')) {
                 e.preventDefault();
                 e.stopPropagation();
@@ -780,7 +951,15 @@
         input.addEventListener('input', function () {
             lastInputAt = Date.now();
             if (typingOn) syncMirror(true);
+            if (historyPrivate) return;
+            clearTimeout(historyTimer);
+            var q = input.value.trim();
+            if (window.deep && (q || historyOpen)) {
+                historyOpen = true;
+                historyTimer = setTimeout(loadSearchHistory, 120);
+            }
         });
+        input.addEventListener('click', function () { showSearchHistory(); });
         input.addEventListener('scroll', function () { if (typingOn) syncMirrorScroll(); });
         input.addEventListener('focus', function () { if (typingOn) syncMirror(false); });
         input.addEventListener('blur', function () { if (typingOn) syncMirror(false); });
@@ -826,6 +1005,9 @@
             var s = st.settings, ui = st.ui;
             DT.applyTheme(ui.theme);
             $('privateBadge').hidden = !ui.private;
+            historyPrivate = !!ui.private;
+            if (historyPrivate) hideSearchHistory();
+            renderSearchHistory();
             liveMotionAllowed = !(ui.theme && ui.theme.animations === false) &&
                 !(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
             applyWallpaper(s);
@@ -850,10 +1032,26 @@
             }).catch(function () {});
         }
 
+        form.addEventListener('keydown', function (e) {
+            if (e.key !== 'ArrowDown' || e.target !== input || e.ctrlKey || e.metaKey || e.altKey) return;
+            if (historyPrivate || !window.deep) return;
+            if (searchHistoryBox.hidden) {
+                historyOpen = true;
+                loadSearchHistory().then(function () {
+                    var first = shList.querySelector('.sh-main');
+                    if (first) { e.preventDefault(); first.focus(); }
+                });
+            } else {
+                var first = shList.querySelector('.sh-main');
+                if (first) { e.preventDefault(); first.focus(); }
+            }
+        });
+
         form.addEventListener('submit', function (e) {
             e.preventDefault();
             var v = input.value.trim();
             if (!v || !window.deep) return;
+            hideSearchHistory();
             deep.submitInput(v);
         });
 

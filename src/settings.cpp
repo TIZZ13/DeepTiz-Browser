@@ -36,6 +36,40 @@ const QSet<QString>& privacyKeys()
     return keys;
 }
 
+bool isPrivacyPresetName(const QString& name)
+{
+    return name == QLatin1String("standard") || name == QLatin1String("strict")
+        || name == QLatin1String("maximum") || name == QLatin1String("custom");
+}
+
+bool valuesMatchPreset(const QVariantMap& values, const QString& name)
+{
+    const QVariantMap def = Settings::defaults();
+    for (const QString& k : privacyKeys()) {
+        bool expected = def.value(k).toBool();
+        if (name == QLatin1String("strict") || name == QLatin1String("maximum")) {
+            if (k == QLatin1String("trimReferrer") || k == QLatin1String("disableWebRTC")
+                || k == QLatin1String("blockPopups")) expected = true;
+            if (k == QLatin1String("dnsPrefetch")) expected = false;
+        }
+        if (name == QLatin1String("maximum")
+            && (k == QLatin1String("blockThirdPartyRequests") || k == QLatin1String("clearOnExit"))) {
+            expected = true;
+        }
+        if (values.value(k).toBool() != expected) return false;
+    }
+    return true;
+}
+
+QString detectPrivacyPreset(const QVariantMap& values)
+{
+    static const QStringList names = { QStringLiteral("standard"), QStringLiteral("strict"), QStringLiteral("maximum") };
+    for (const QString& name : names) {
+        if (valuesMatchPreset(values, name)) return name;
+    }
+    return QStringLiteral("custom");
+}
+
 quint16 g_internalProxyPort = 0;
 
 const QSet<QString>& restartKeySet()
@@ -67,6 +101,20 @@ Settings::Settings(QObject* parent)
     for (auto it = disk.constBegin(); it != disk.constEnd(); ++it) {
         if (m_values.contains(it.key())) m_values[it.key()] = coerce(it.key(), it.value());
     }
+    // Presets used to exist only as a derived combination of 15 booleans.
+    // Persist the selected preset explicitly (migrating old settings) so the
+    // protection level is restored reliably after the browser is reopened.
+    const QString savedPreset = disk.value(QStringLiteral("privacyPreset")).toString();
+    if (isPrivacyPresetName(savedPreset)) {
+        const QString preset = m_values.value(QStringLiteral("privacyPreset")).toString();
+        if (preset != QLatin1String("custom") && !valuesMatchPreset(m_values, preset)) {
+            m_values[QStringLiteral("privacyPreset")] = QStringLiteral("custom");
+            if (!disk.isEmpty()) m_saveTimer->start();
+        }
+    } else if (!disk.isEmpty()) {
+        m_values[QStringLiteral("privacyPreset")] = detectPrivacyPreset(m_values);
+        m_saveTimer->start();
+    }
     // Quad9 DoH could not negotiate HTTPS/SVCB records on some networks,
     // leaving YouTube without HTTP/3 to googlevideo. Migrate old defaults to
     // Cloudflare once; a user can still explicitly pick another provider later.
@@ -74,7 +122,7 @@ Settings::Settings(QObject* parent)
         const QString provider = m_values.value(QStringLiteral("dohProvider")).toString();
         if (provider.isEmpty() || provider == QLatin1String("quad9")) {
             m_values[QStringLiteral("dohProvider")] = QStringLiteral("cloudflare");
-            m_values[QStringLiteral("dohUrl")] = QStringLiteral("https://cloudflare-dns.com/dns-query");
+            m_values[QStringLiteral("dohUrl")] = QStringLiteral("https://1.1.1.1/dns-query");
         }
         m_values[QStringLiteral("dohCloudflareMigrationDone")] = true;
         if (!disk.isEmpty()) m_saveTimer->start();
@@ -159,6 +207,7 @@ QVariantMap Settings::defaults()
     m[QStringLiteral("sessionUrls")] = QVariantList();
     m[QStringLiteral("pinnedUrls")] = QVariantList();
     // Privacy
+    m[QStringLiteral("privacyPreset")] = QStringLiteral("standard");
     m[QStringLiteral("adblock")] = true;
     m[QStringLiteral("filterLists")] = true;
     m[QStringLiteral("blockThirdPartyCookies")] = true;
@@ -181,7 +230,7 @@ QVariantMap Settings::defaults()
     m[QStringLiteral("proxyPort")] = 9050;
     m[QStringLiteral("dohEnabled")] = true;
     m[QStringLiteral("dohProvider")] = QStringLiteral("cloudflare");
-    m[QStringLiteral("dohUrl")] = QStringLiteral("https://cloudflare-dns.com/dns-query");
+    m[QStringLiteral("dohUrl")] = QStringLiteral("https://1.1.1.1/dns-query");
     m[QStringLiteral("dohCloudflareMigrationDone")] = true;
     m[QStringLiteral("customUserAgent")] = QString();
     // Search
@@ -249,12 +298,13 @@ QStringList Settings::buildChromiumFlags(const QVariantMap& v)
     // Снятие vsync-лимита 60 Гц у QtWebEngine: включено по умолчанию, чтобы
     // высокогерцовые дисплеи (120/144/165/240 Гц) и игры не упирались в 60 FPS
     // независимо от способа запуска. Отключить можно DEEPTIZ_LOCK_FPS=1.
+    // --disable-frame-rate-limit здесь не используется: с ним YouTube после
+    // перезагрузки страницы застревает на скелетоне и не гидрирует интерфейс.
     const QString lockFps = qEnvironmentVariable("DEEPTIZ_LOCK_FPS").trimmed().toLower();
     const bool lock60 = qEnvironmentVariableIsSet("DEEPTIZ_LOCK_FPS") && lockFps != QLatin1String("0")
         && lockFps != QLatin1String("false") && lockFps != QLatin1String("no") && lockFps != QLatin1String("off");
     if (!lock60) {
-        flags << QStringLiteral("--disable-gpu-vsync")
-              << QStringLiteral("--disable-frame-rate-limit");
+        flags << QStringLiteral("--disable-gpu-vsync");
     }
 
     const QString mode = v.value(QStringLiteral("proxyMode")).toString();
@@ -285,7 +335,7 @@ QStringList Settings::buildChromiumFlags(const QVariantMap& v)
     if (v.value(QStringLiteral("dohEnabled")).toBool() && !proxied) {
         const QString provider = v.value(QStringLiteral("dohProvider")).toString();
         QString url;
-        if (provider == QLatin1String("cloudflare")) url = QStringLiteral("https://cloudflare-dns.com/dns-query");
+        if (provider == QLatin1String("cloudflare")) url = QStringLiteral("https://1.1.1.1/dns-query");
         else if (provider == QLatin1String("mullvad")) url = QStringLiteral("https://dns.mullvad.net/dns-query");
         else if (provider == QLatin1String("custom")) url = v.value(QStringLiteral("dohUrl")).toString().trimmed();
         else url = QStringLiteral("https://dns.quad9.net/dns-query");
@@ -365,6 +415,9 @@ QVariant Settings::coerce(const QString& key, const QVariant& value) const
     }
     case QMetaType::QString: {
         const QString sv = value.toString();
+        if (key == QLatin1String("privacyPreset")) {
+            return isPrivacyPresetName(sv) ? sv : QStringLiteral("custom");
+        }
         if (key == QLatin1String("uiFont")) return Fonts::normalizeId(sv);
         if (key == QLatin1String("language")) return I18n::isLanguage(sv) ? sv.trimmed().toLower() : QStringLiteral("en");
         if (key == QLatin1String("typingStyle")) {
@@ -450,6 +503,14 @@ void Settings::setValue(const QString& key, const QVariant& value)
     if (m_values.value(key) == nv) return;
     m_values[key] = nv;
 
+    if (privacyKeys().contains(key)) {
+        const QString preset = detectPrivacyPreset(m_values);
+        if (m_values.value(QStringLiteral("privacyPreset")).toString() != preset) {
+            m_values[QStringLiteral("privacyPreset")] = preset;
+            emit changed(QStringLiteral("privacyPreset"), preset);
+        }
+    }
+
     // Каждая тема имеет свои обои; свой файл пользователя не перезаписываем.
     const QString curWall = m_values.value(QStringLiteral("newTabWallpaper")).toString();
     if (key == QLatin1String("theme")
@@ -469,6 +530,8 @@ void Settings::setValue(const QString& key, const QVariant& value)
 
 void Settings::applyPrivacyPreset(const QString& name)
 {
+    if (name != QLatin1String("standard") && name != QLatin1String("strict")
+        && name != QLatin1String("maximum")) return;
     const QVariantMap def = defaults();
     QStringList keys = QStringList{ QStringLiteral("stripTrackingParams"), QStringLiteral("httpsOnly"),
         QStringLiteral("antiFingerprint"), QStringLiteral("disableWebRTC"), QStringLiteral("trimReferrer"),
@@ -489,6 +552,10 @@ void Settings::applyPrivacyPreset(const QString& name)
             m_values[k] = v;
             emit changed(k, v);
         }
+    }
+    if (m_values.value(QStringLiteral("privacyPreset")).toString() != name) {
+        m_values[QStringLiteral("privacyPreset")] = name;
+        emit changed(QStringLiteral("privacyPreset"), name);
     }
     saveNow();
     emit bulkChanged();

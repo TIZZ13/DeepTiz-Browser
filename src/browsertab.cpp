@@ -140,9 +140,15 @@ bool BrowserPage::acceptNavigationRequest(const QUrl& url, NavigationType type, 
             if (m_tab) m_tab->detachChannel();
             return internalOrigin || currentScheme == QLatin1String("http") || currentScheme == QLatin1String("https");
         }
-        // Неизвестные/внешние схемы (mailto:, tel:, magnet:) — только по явному
-        // действию пользователя, не по скрипту страницы.
-        if (!scheme.isEmpty() && (typed || type == NavigationTypeLinkClicked)) {
+        // Неизвестные/внешние схемы (mailto:, tel:, magnet:, OAuth redirects
+        // like roblox-studio-auth:) открываем через системный обработчик.
+        // Разрешаем явные действия пользователя и серверные редиректы
+        // (вход через браузер в приложениях), но не произвольный скрипт.
+        if (!scheme.isEmpty()
+            && (typed || type == NavigationTypeLinkClicked
+                || type == NavigationTypeRedirect
+                || type == NavigationTypeFormSubmitted)) {
+            if (m_tab) m_tab->detachChannel();
             QDesktopServices::openUrl(url);
         }
         return false;

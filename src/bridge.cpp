@@ -131,7 +131,7 @@ QVariantMap PageBridge::setSetting(const QString& key, const QVariant& value)
         QStringLiteral("sessionUrls"), QStringLiteral("pinnedUrls"), QStringLiteral("blockedTotal"),
         QStringLiteral("firefoxCookieImportDone"), QStringLiteral("customWallpaperPath"),
         QStringLiteral("googleCaptchaCookiesRestored"), QStringLiteral("googleEnidCleanupDone"),
-        QStringLiteral("onboardingDone")
+        QStringLiteral("privacyPreset"), QStringLiteral("onboardingDone")
     };
     if (internalOnly.contains(key)) {
         out[QStringLiteral("ok")] = false;
@@ -347,6 +347,8 @@ void PageBridge::submitInput(const QString& text)
     if (text.trimmed().isEmpty()) return;
     const QUrl u = safePageUrl(m_core, text);
     if (!u.isValid() || u.isEmpty()) return;
+    const bool priv = m_tab ? m_tab->isPrivate() : (m_window && m_window->isPrivate());
+    if (!priv && m_core->isSearchInput(text)) m_core->recordSearch(text);
     if (m_tab) m_tab->loadUrl(u);
     else if (BrowserWindow* w = ownerWindow()) w->addTab(u, true, false);
 }
@@ -356,6 +358,8 @@ void PageBridge::search(const QString& query)
     if (!allowed()) return;
     const QString q = query.trimmed();
     if (q.isEmpty()) return;
+    const bool priv = m_tab ? m_tab->isPrivate() : (m_window && m_window->isPrivate());
+    if (!priv) m_core->recordSearch(q);
     const QUrl u(m_core->searchUrl(q));
     if (m_tab) m_tab->loadUrl(u);
     else if (BrowserWindow* w = ownerWindow()) w->addTab(u, true, false);
@@ -454,6 +458,39 @@ void PageBridge::clearHistory()
 {
     if (!allowed()) return;
     m_core->history()->clear();
+}
+
+QVariantList PageBridge::getSearchHistory(const QString& query, int limit)
+{
+    QVariantList out;
+    if (!allowed()) return out;
+    const bool priv = m_tab ? m_tab->isPrivate() : (m_window && m_window->isPrivate());
+    if (priv) return out;
+    if (!m_core->searchHistory()) return out;
+    const QList<SearchEntry> items = m_core->searchHistory()->search(query, limit);
+    for (const SearchEntry& e : items) {
+        QVariantMap m;
+        m[QStringLiteral("id")] = static_cast<double>(e.id);
+        m[QStringLiteral("query")] = e.query;
+        m[QStringLiteral("engine")] = e.engine;
+        m[QStringLiteral("searchedAt")] = static_cast<double>(e.searchedAt);
+        m[QStringLiteral("time")] = QDateTime::fromMSecsSinceEpoch(e.searchedAt).toString(Qt::ISODate);
+        m[QStringLiteral("count")] = e.count;
+        out.append(m);
+    }
+    return out;
+}
+
+void PageBridge::removeSearchHistory(double id)
+{
+    if (!allowed() || !m_core->searchHistory()) return;
+    m_core->searchHistory()->removeById(static_cast<qint64>(id));
+}
+
+void PageBridge::clearSearchHistory()
+{
+    if (!allowed() || !m_core->searchHistory()) return;
+    m_core->searchHistory()->clear();
 }
 
 QVariantList PageBridge::getDownloads()

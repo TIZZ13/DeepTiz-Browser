@@ -1,3 +1,4 @@
+#include <QDesktopServices>
 #include "appcore.h"
 #include "adblocker.h"
 #include "browsercontext.h"
@@ -71,6 +72,7 @@ AppCore::AppCore(QObject* parent)
     I18n::setLanguage(m_settings->str(QStringLiteral("language")));
     m_theme = new Theme(m_settings, this);
     m_history = new HistoryStore(this);
+    m_searchHistory = new SearchHistoryStore(this);
     m_bookmarks = new BookmarkStore(this);
     m_adBlocker = new AdBlocker(this);
     m_adBlocker->loadBuiltinSync();
@@ -357,7 +359,22 @@ void AppCore::start(const QStringList& args)
 
     QStringList initial;
     if (!urls.isEmpty()) {
-        for (const QString& u : urls) initial << urlFromInput(u).toString();
+        for (const QString& raw : urls) {
+            const QString trimmed = raw.trimmed();
+            if (trimmed.isEmpty()) continue;
+            const QUrl parsed(trimmed);
+            const QString scheme = parsed.scheme().toLower();
+            // Custom/OAuth callback schemes go to the OS protocol handler, just
+            // like arguments forwarded to an already running instance.
+            if (parsed.isValid() && !scheme.isEmpty()
+                && scheme != QLatin1String("http") && scheme != QLatin1String("https")
+                && scheme != QLatin1String("deeptiz") && scheme != QLatin1String("file")
+                && scheme != QLatin1String("about") && scheme != QLatin1String("view-source")) {
+                QDesktopServices::openUrl(parsed);
+                continue;
+            }
+            initial << urlFromInput(trimmed).toString();
+        }
     } else {
         const QString mode = m_settings->str(QStringLiteral("startupMode"));
         // Первый запуск: спокойное знакомство с браузером в отдельной вкладке.
@@ -473,6 +490,7 @@ void AppCore::shutdown()
             m_context->profile()->clearHttpCache();
         }
         if (m_history) m_history->clear();
+        if (m_searchHistory) m_searchHistory->clear();
     }
     if (m_settings->flag(QStringLiteral("clearOnExit")) || m_restoreUrls != m_settings->list(QStringLiteral("sessionUrls"))) {
         QVariantList l;
@@ -482,6 +500,7 @@ void AppCore::shutdown()
     m_settings->setValue(QStringLiteral("blockedTotal"),
                          static_cast<int>(qMin<quint64>(m_adBlocker->totalBlocked(), 2000000000ULL)));
     if (m_history) m_history->save();
+    if (m_searchHistory) m_searchHistory->save();
     if (m_bookmarks) m_bookmarks->save();
     if (m_updates) m_updates->shutdown();
     LocalProxy::instance().shutdown();
@@ -494,6 +513,20 @@ QString AppCore::searchUrl(const QString& query) const
     const QString engine = m_settings->str(QStringLiteral("searchEngine"));
     if (engine == QLatin1String("yandex")) return QStringLiteral("https://yandex.ru/search/?text=%1").arg(q);
     return QStringLiteral("https://www.google.com/search?q=%1").arg(q);
+}
+
+bool AppCore::isSearchInput(const QString& input) const
+{
+    const QString t = input.trimmed();
+    if (t.isEmpty()) return false;
+    return urlFromInput(t) == QUrl(searchUrl(t));
+}
+
+void AppCore::recordSearch(const QString& query)
+{
+    const QString q = query.trimmed();
+    if (q.isEmpty() || !m_searchHistory) return;
+    m_searchHistory->addSearch(q, m_settings->str(QStringLiteral("searchEngine")));
 }
 
 QUrl AppCore::urlFromInput(const QString& inputRaw) const
@@ -540,6 +573,77 @@ QString AppCore::downloadsDir() const
     return dir;
 }
 
+void AppCore::activateExistingWindow()
+{
+    BrowserWindow* target = nullptr;
+    for (BrowserWindow* w : m_windows) {
+        if (w && w->isVisible() && !w->isMinimized()) {
+            target = w;
+            break;
+        }
+    }
+    if (!target && !m_windows.isEmpty())
+        target = m_windows.last();
+    if (!target) {
+        openWindow({QStringLiteral("deeptiz://newtab")}, false);
+        return;
+    }
+    if (target->isMinimized())
+        target->showNormal();
+    target->show();
+    target->raise();
+    target->activateWindow();
+}
+
+void AppCore::openExternalArgs(const QStringList& args)
+{
+    QStringList urls;
+    bool privateFlag = false;
+    for (int i = 0; i < args.size(); ++i) {
+        const QString a = args.at(i);
+        if (a == QLatin1String("--private")) {
+            privateFlag = true;
+            continue;
+        }
+        if (a == QLatin1String("--url")) {
+            if (i + 1 < args.size())
+                urls << args.at(++i);
+            continue;
+        }
+        if (a.startsWith(QLatin1String("--url="))) {
+            urls << a.mid(6);
+            continue;
+        }
+        if (a.startsWith(QLatin1Char('-')))
+            continue;
+        urls << a;
+    }
+
+    QStringList initial;
+    for (const QString& raw : urls) {
+        const QString trimmed = raw.trimmed();
+        if (trimmed.isEmpty())
+            continue;
+        const QUrl parsed(trimmed);
+        const QString scheme = parsed.scheme().toLower();
+        // Custom/OAuth callback schemes go to the OS protocol handler.
+        if (parsed.isValid() && !scheme.isEmpty()
+            && scheme != QLatin1String("http") && scheme != QLatin1String("https")
+            && scheme != QLatin1String("deeptiz") && scheme != QLatin1String("file")
+            && scheme != QLatin1String("about") && scheme != QLatin1String("view-source")) {
+            QDesktopServices::openUrl(parsed);
+            continue;
+        }
+        initial << urlFromInput(trimmed).toString();
+    }
+
+    if (initial.isEmpty()) {
+        activateExistingWindow();
+        return;
+    }
+    openWindow(initial, privateFlag);
+}
+
 BrowserWindow* AppCore::openWindow(const QStringList& urls, bool privateMode, bool deferInitial)
 {
     auto* w = new BrowserWindow(this, privateMode, nullptr, deferInitial);
@@ -576,6 +680,7 @@ void AppCore::restartBrowser()
     m_restarting = true;
     m_settings->saveNow();
     m_history->save();
+    if (m_searchHistory) m_searchHistory->save();
     m_bookmarks->save();
     const QString exe = QCoreApplication::applicationFilePath();
     QStringList args = QCoreApplication::arguments();
@@ -626,6 +731,7 @@ void AppCore::clearBrowsingData(const QString& scope)
     }
     if (all || scope == QLatin1String("history")) {
         m_history->clear();
+        if (m_searchHistory) m_searchHistory->clear();
     }
     if (all) {
         QFile marker(dt::configDir() + QStringLiteral("/.clear_all_on_start"));
@@ -734,6 +840,7 @@ QVariantMap AppCore::buildUiState()
     paths[QStringLiteral("filters")] = dt::filtersDir();
     ui[QStringLiteral("paths")] = paths;
     ui[QStringLiteral("historyCount")] = m_history->count();
+    ui[QStringLiteral("searchHistoryCount")] = m_searchHistory ? m_searchHistory->count() : 0;
     ui[QStringLiteral("bookmarkCount")] = m_bookmarks->count();
     ui[QStringLiteral("downloadsDir")] = downloadsDir();
     return ui;

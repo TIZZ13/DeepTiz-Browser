@@ -139,6 +139,129 @@ void HistoryStore::clear()
     emit changed();
 }
 
+SearchHistoryStore::SearchHistoryStore(QObject* parent)
+    : QObject(parent)
+{
+    m_saveTimer = new QTimer(this);
+    m_saveTimer->setSingleShot(true);
+    m_saveTimer->setInterval(600);
+    connect(m_saveTimer, &QTimer::timeout, this, &SearchHistoryStore::save);
+    load();
+}
+
+void SearchHistoryStore::load()
+{
+    m_entries.clear();
+    m_nextId = 1;
+    QFile f(dt::configDir() + QStringLiteral("/search_history.json"));
+    if (f.open(QIODevice::ReadOnly)) {
+        const QJsonDocument doc = QJsonDocument::fromJson(f.readAll());
+        const QJsonArray arr = doc.array();
+        for (const QJsonValue& v : arr) {
+            const QJsonObject o = v.toObject();
+            SearchEntry e;
+            e.id = static_cast<qint64>(o.value(QStringLiteral("id")).toDouble());
+            e.query = o.value(QStringLiteral("query")).toString().trimmed();
+            e.engine = o.value(QStringLiteral("engine")).toString();
+            e.searchedAt = static_cast<qint64>(o.value(QStringLiteral("searchedAt")).toDouble());
+            e.count = qMax(1, o.value(QStringLiteral("count")).toInt(1));
+            if (e.id <= 0) e.id = m_nextId++;
+            else m_nextId = qMax(m_nextId, e.id + 1);
+            if (!e.query.isEmpty()) m_entries.append(e);
+        }
+    }
+}
+
+void SearchHistoryStore::save()
+{
+    if (m_saveTimer) m_saveTimer->stop();
+    QDir().mkpath(dt::configDir());
+    QJsonArray arr;
+    for (const SearchEntry& e : std::as_const(m_entries)) {
+        QJsonObject o;
+        o[QStringLiteral("id")] = static_cast<double>(e.id);
+        o[QStringLiteral("query")] = e.query;
+        o[QStringLiteral("engine")] = e.engine;
+        o[QStringLiteral("searchedAt")] = static_cast<double>(e.searchedAt);
+        o[QStringLiteral("count")] = e.count;
+        arr.append(o);
+    }
+    QSaveFile f(dt::configDir() + QStringLiteral("/search_history.json"));
+    if (!f.open(QIODevice::WriteOnly)) return;
+    f.write(QJsonDocument(arr).toJson(QJsonDocument::Compact));
+    f.commit();
+}
+
+void SearchHistoryStore::scheduleSave()
+{
+    if (m_saveTimer) m_saveTimer->start();
+}
+
+void SearchHistoryStore::addSearch(const QString& query, const QString& engine)
+{
+    const QString q = query.trimmed();
+    if (q.isEmpty()) return;
+    const QString eng = engine.trimmed().isEmpty() ? QStringLiteral("google") : engine.trimmed();
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    for (int i = 0; i < m_entries.size(); ++i) {
+        if (m_entries.at(i).query.compare(q, Qt::CaseInsensitive) == 0) {
+            SearchEntry e = m_entries.takeAt(i);
+            e.query = q;
+            e.engine = eng;
+            e.searchedAt = now;
+            e.count += 1;
+            m_entries.prepend(e);
+            scheduleSave();
+            emit changed();
+            return;
+        }
+    }
+    SearchEntry e;
+    e.id = m_nextId++;
+    e.query = q;
+    e.engine = eng;
+    e.searchedAt = now;
+    e.count = 1;
+    m_entries.prepend(e);
+    while (m_entries.size() > 1000) m_entries.removeLast();
+    scheduleSave();
+    emit changed();
+}
+
+QList<SearchEntry> SearchHistoryStore::search(const QString& query, int limit) const
+{
+    const QString q = query.trimmed();
+    QList<SearchEntry> out;
+    for (const SearchEntry& e : m_entries) {
+        if (q.isEmpty() || e.query.contains(q, Qt::CaseInsensitive)
+            || e.engine.contains(q, Qt::CaseInsensitive)) {
+            out.append(e);
+            if (out.size() >= limit) break;
+        }
+    }
+    return out;
+}
+
+void SearchHistoryStore::removeById(qint64 id)
+{
+    for (int i = 0; i < m_entries.size(); ++i) {
+        if (m_entries.at(i).id == id) {
+            m_entries.removeAt(i);
+            scheduleSave();
+            emit changed();
+            return;
+        }
+    }
+}
+
+void SearchHistoryStore::clear()
+{
+    if (m_entries.isEmpty()) return;
+    m_entries.clear();
+    save();
+    emit changed();
+}
+
 /* ----------------------------- Bookmarks ----------------------------- */
 
 BookmarkStore::BookmarkStore(QObject* parent)

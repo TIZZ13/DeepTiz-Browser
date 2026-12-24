@@ -452,6 +452,12 @@ bool AdBlocker::shouldBlock(const QUrl& requestUrl, const QUrl& firstPartyUrl,
 
     const QString host = requestUrl.host().toLower();
     if (host.isEmpty()) return false;
+    // YouTube (and other services) use /generate_204 network probes for
+    // connectivity and bandwidth estimation. Blocking them with
+    // ERR_ACCESS_DENIED stalls YouTube's player and page hydration after
+    // clicking a video or reloading the page.
+    if (requestUrl.path().compare(QLatin1String("/generate_204"), Qt::CaseInsensitive) == 0)
+        return false;
     const QString firstHost = firstPartyUrl.host().toLower();
 
     const QStringList reqSuffixes = suffixesOf(host);

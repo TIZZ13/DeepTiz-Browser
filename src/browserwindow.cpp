@@ -203,6 +203,7 @@ BrowserWindow::BrowserWindow(AppCore* core, bool privateMode, QWidget* parent, b
     connect(m_core->settings(), &Settings::changed, this, &BrowserWindow::onSettingsChanged);
     connect(m_core->bookmarks(), &BookmarkStore::changed, this, &BrowserWindow::refreshBookmarkUi);
     connect(m_core->history(), &HistoryStore::changed, this, &BrowserWindow::updateAddressSuggestions);
+    connect(m_core->searchHistory(), &SearchHistoryStore::changed, this, &BrowserWindow::updateAddressSuggestions);
     connect(m_core, &AppCore::faviconChanged, this, [this](const QString&) {
         if (m_bookmarksBar) m_bookmarksBar->refreshTheme();
     });
@@ -532,6 +533,7 @@ void BrowserWindow::buildBody()
     connect(m_toolbar, &Toolbar::navigateRequested, this, [this](const QString& t) {
         const QString trimmed = t.trimmed();
         if (trimmed.isEmpty()) return;
+        if (!isPrivate() && m_core->isSearchInput(trimmed)) m_core->recordSearch(trimmed);
         navigateCurrent(m_core->urlFromInput(trimmed));
     });
     connect(m_toolbar, &Toolbar::bookmarkClicked, this, &BrowserWindow::toggleBookmarkForCurrent);
@@ -642,6 +644,7 @@ void BrowserWindow::setupShortcuts()
     addShortcut(QStringLiteral("Ctrl+U"), [this]() { viewPageSource(); });
     addShortcut(QStringLiteral("Ctrl+D"), [this]() { toggleBookmarkForCurrent(); });
     addShortcut(QStringLiteral("Ctrl+H"), [this]() { openInternalPage(QStringLiteral("deeptiz://history")); });
+    addShortcut(QStringLiteral("Ctrl+Shift+H"), [this]() { openInternalPage(QStringLiteral("deeptiz://history#search")); });
     addShortcut(QStringLiteral("Ctrl+J"), [this]() { openInternalPage(QStringLiteral("deeptiz://downloads")); });
     addShortcut(QStringLiteral("Ctrl+,"), [this]() { showSettingsPanel(); });
     addShortcut(QStringLiteral("Ctrl+Shift+O"), [this]() { openInternalPage(QStringLiteral("deeptiz://bookmarks")); });
@@ -1738,6 +1741,8 @@ void BrowserWindow::updateAddressSuggestions()
         if (!b.title.trimmed().isEmpty()) addItem(b.title.trimmed());
         addItem(b.url);
     }
+    const QList<SearchEntry> searches = m_core->searchHistory()->search(QString(), 100);
+    for (const SearchEntry& sh : searches) addItem(sh.query);
     const QList<HistoryEntry> hist = m_core->history()->search(QString(), 200);
     for (const HistoryEntry& h : hist) {
         if (!h.title.trimmed().isEmpty()) addItem(h.title.trimmed());
@@ -1875,6 +1880,20 @@ void BrowserWindow::runCommandPalette()
         e.icon = fav.isNull() ? Icons::icon(QStringLiteral("star"), c.muted, c.text) : fav;
         const QString url = b.url;
         e.action = [this, url]() { addTab(QUrl(url), true, false); };
+        entries.append(e);
+    }
+    // История поисковых запросов
+    const QList<SearchEntry> searches = m_core->searchHistory()->search(QString(), 100);
+    for (const SearchEntry& sh : searches) {
+        if (sh.query.isEmpty()) continue;
+        PaletteEntry e;
+        e.kind = QStringLiteral("searchHistory");
+        e.title = sh.query;
+        e.subtitle = sh.engine == QLatin1String("yandex") ? QStringLiteral("Яндекс") : QStringLiteral("Google");
+        e.searchText = sh.query + I18n::t(QStringLiteral(" поиск search"));
+        e.icon = Icons::icon(QStringLiteral("search"), c.muted, c.text);
+        const QString q = sh.query;
+        e.action = [this, q]() { addTab(QUrl(m_core->searchUrl(q)), true, false); };
         entries.append(e);
     }
     // История (последние записи)

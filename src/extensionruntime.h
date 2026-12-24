@@ -9,8 +9,11 @@
 #include <QString>
 
 class AppCore;
+class BrowserTab;
+class BrowserWindow;
 class QNetworkAccessManager;
 class QNetworkReply;
+class QTimer;
 class QWebEnginePage;
 class QWebEngineProfile;
 
@@ -41,6 +44,12 @@ private:
     struct Pending {
         QPointer<QWebEnginePage> sender;
         QString reqId;
+        bool contentWorld = false;
+    };
+    struct ContentPending {
+        QPointer<QWebEnginePage> sender;
+        QString reqId;
+        QString extId;
     };
     struct FetchEntry {
         QPointer<QNetworkReply> reply;
@@ -56,15 +65,42 @@ private:
     void handleProxyMessage(QWebEnginePage* source, const QJsonObject& o);
     void handleRuntimeMessage(QWebEnginePage* source, const QJsonObject& o);
     void handleRuntimeReply(QWebEnginePage* source, const QJsonObject& o);
+    void handleContentReply(QWebEnginePage* source, const QJsonObject& o);
+    void handleApiMessage(QWebEnginePage* source, const QJsonObject& o);
+    void handleApiAction(QWebEnginePage* source, const QString& extId, const QString& reqId,
+                         const QString& action, const QJsonObject& params);
+    void handleTabsAction(QWebEnginePage* source, const QString& extId, const QString& reqId,
+                          const QString& action, const QJsonObject& params);
+    void handleWindowsAction(QWebEnginePage* source, const QString& extId, const QString& reqId,
+                             const QString& action, const QJsonObject& params);
+    void handleScriptingAction(QWebEnginePage* source, const QString& extId, const QString& reqId,
+                               const QString& action, const QJsonObject& params);
     void handleFetchMessage(QWebEnginePage* source, const QJsonObject& o);
     void handleFetchAbort(QWebEnginePage* source, const QJsonObject& o);
     void replyFetch(QWebEnginePage* page, const QString& reqId, const QJsonObject& result);
     void broadcastStorage(const QString& extId, const QJsonObject& storage, QWebEnginePage* except);
     void updateProxyCredentials(const QString& extId);
     void sendJs(QWebEnginePage* page, const QString& js);
+    void sendJsInWorld(QWebEnginePage* page, const QString& js, quint32 worldId);
     void replyProxy(QWebEnginePage* page, const QString& reqId, const QJsonValue& value);
+    void replyApi(QWebEnginePage* page, const QString& reqId, const QJsonValue& result,
+                  const QString& error = QString());
     QJsonObject proxyCredentials(const QString& extId) const;
     QString pendingKey(QWebEnginePage* page, const QString& reqId) const;
+    QString messageExtId(QWebEnginePage* source, const QString& claimed) const;
+
+    qint64 tabId(BrowserTab* tab);
+    qint64 windowId(BrowserWindow* window);
+    BrowserTab* findTab(qint64 id) const;
+    BrowserWindow* findWindow(qint64 id) const;
+    BrowserWindow* focusedWindow() const;
+    BrowserTab* tabForPage(QWebEnginePage* page) const;
+    QJsonObject tabObject(BrowserTab* tab) const;
+    QJsonObject windowObject(BrowserWindow* window, bool withTabs = false) const;
+    QList<BrowserTab*> allTabs() const;
+    void pollEvents();
+    void broadcastEvent(const QString& event, const QJsonArray& args, QWebEnginePage* except = nullptr);
+    QString resolveScriptFiles(const QString& extId, const QJsonArray& files, QString* error) const;
 
     AppCore* m_core = nullptr;
     QList<PageEntry> m_pages;
@@ -72,7 +108,22 @@ private:
     QHash<QString, QJsonObject> m_proxyValues;
     QHash<QString, QString> m_proxyPac;
     QHash<QString, Pending> m_pending;
+    QHash<QString, ContentPending> m_contentPending;
     QNetworkAccessManager* m_nam = nullptr;
     bool m_initialized = false;
     QHash<QString, FetchEntry> m_fetchReplies;
+
+    QHash<BrowserTab*, qint64> m_tabIds;
+    QHash<BrowserWindow*, qint64> m_windowIds;
+    qint64 m_nextTabId = 1;
+    qint64 m_nextWindowId = 1;
+    QHash<qint64, QJsonObject> m_tabSnapshots;
+    QHash<qint64, QJsonObject> m_windowSnapshots;
+    QHash<qint64, QString> m_tabExtra; // serialized url|title|status snapshots for change events
+    QHash<qint64, qint64> m_windowCurrentTab;
+    qint64 m_focusedWindowId = 0;
+    bool m_eventPollReady = false;
+    mutable QPointer<BrowserWindow> m_lastFocusedWindow;
+    QTimer* m_eventTimer = nullptr;
+    quint64 m_seq = 0;
 };

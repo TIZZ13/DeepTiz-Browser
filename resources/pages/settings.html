@@ -1467,7 +1467,7 @@
                     </div>
                     <div class="control">
                         <select data-key="dohProvider" class="input w-md">
-                            <option value="cloudflare">Cloudflare — cloudflare-dns.com</option>
+                            <option value="cloudflare">Cloudflare — 1.1.1.1</option>
                             <option value="quad9">Quad9 — dns.quad9.net</option>
                             <option value="mullvad">Mullvad DNS</option>
                             <option value="custom">Свой шаблон</option>
@@ -1479,7 +1479,7 @@
                         <div class="name">URL DoH-сервера</div>
                         <div class="desc">Используется только для провайдера «Свой шаблон».</div>
                     </div>
-                    <div class="control"><input type="url" class="input w-lg" data-key="dohUrl" placeholder="https://cloudflare-dns.com/dns-query" spellcheck="false"></div>
+                    <div class="control"><input type="url" class="input w-lg" data-key="dohUrl" placeholder="https://1.1.1.1/dns-query" spellcheck="false"></div>
                 </div>
             </div>
 
@@ -1524,6 +1524,7 @@
                 <div class="card-title">Сводка</div>
                 <div class="stat-grid">
                     <div class="stat"><div class="sv" data-ui="historyCount">0</div><div class="sl">записей истории</div></div>
+                    <div class="stat"><div class="sv" data-ui="searchHistoryCount">0</div><div class="sl">поисковых запросов</div></div>
                     <div class="stat"><div class="sv" data-ui="bookmarkCount">0</div><div class="sl">закладок</div></div>
                     <div class="stat"><div class="sv" data-ui="blockedTotal">0</div><div class="sl">заблокировано всего</div></div>
                     <div class="stat"><div class="sv" data-ui="ruleCount">0</div><div class="sl">правил фильтрации</div></div>
@@ -1542,7 +1543,7 @@
                     <div class="control"><button type="button" class="btn small" data-scope="cookies">Очистить</button></div>
                 </div>
                 <div class="setting-row">
-                    <div class="label"><div class="name">История</div><div class="desc">Список посещённых страниц. История также используется для подсказок в адресной строке.</div></div>
+                    <div class="label"><div class="name">История</div><div class="desc">Посещённые страницы и поисковые запросы. Используются для подсказок в адресной строке и на новой вкладке.</div></div>
                     <div class="control"><button type="button" class="btn small" data-scope="history">Очистить</button></div>
                 </div>
                 <div class="setting-row">
@@ -1639,7 +1640,7 @@
                 <section class="panel" id="panel-extensions">
             <div class="panel-head">
                 <h1>Расширения</h1>
-                <p>Установка расширений из Chrome Web Store и файлов .crx/.zip. Поддерживаются content-скрипты, CSS и базовые chrome.runtime/storage; фоновые service worker, popup и native messaging Qt WebEngine не поддерживает.</p>
+                <p>Установка расширений из Chrome Web Store и файлов .crx/.zip. Работают content-скрипты и CSS, фоновые страницы, popup/options, chrome.runtime/storage/alarms/i18n/proxy, а также основные методы chrome.tabs, chrome.windows и chrome.scripting. Ограничения: нет native messaging, chrome.cookies, chrome.identity, полноценных webRequest/declarativeNetRequest, contextMenus и notifications.</p>
             </div>
 
             <div class="card card-pad">
@@ -1760,6 +1761,7 @@
     }
 
     function isPresetActive(name, s) {
+        if (s && s.privacyPreset) return s.privacyPreset === name;
         for (var i = 0; i < PRESET_KEYS.length; i++) {
             var k = PRESET_KEYS[i];
             var v = {

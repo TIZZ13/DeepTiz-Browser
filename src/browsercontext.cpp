@@ -330,7 +330,7 @@ void BrowserContext::applySettings()
     ws->setAttribute(QWebEngineSettings::JavascriptCanPaste, false);
     ws->setAttribute(QWebEngineSettings::LocalStorageEnabled, true);
     ws->setAttribute(QWebEngineSettings::LocalContentCanAccessRemoteUrls, false);
-    ws->setAttribute(QWebEngineSettings::LocalContentCanAccessFileUrls, false);
+    ws->setAttribute(QWebEngineSettings::LocalContentCanAccessFileUrls, true);
     ws->setAttribute(QWebEngineSettings::HyperlinkAuditingEnabled, !s->flag(QStringLiteral("disableHyperlinkAudit")));
     ws->setAttribute(QWebEngineSettings::DnsPrefetchEnabled, s->flag(QStringLiteral("dnsPrefetch")));
     ws->setAttribute(QWebEngineSettings::FullScreenSupportEnabled, true);

@@ -8,7 +8,7 @@
   <summary xml:lang="ru">Приватный браузер на Chromium со спокойным стеклянным интерфейсом</summary>
   <description>
     <p>DeepTiz Browser is a privacy-focused Qt6/Chromium browser with zero telemetry, built-in ad and tracker blocking, live wallpapers, widgets, 28 interface languages, Chrome-style extensions with real background pages and proxy/PAC routing, and an instantly responsive glass UI.</p>
-    <p>Version 1.2.6 ships Qt 6.12.1 WebEngine (Chromium 140) on CI/Linux/Windows, Flatpak runtime 6.11, 16 static SVG wallpapers (8 landscapes + 8 gradient/abstract scenes), restored v1.2.0 startup splash ordering with lazy extension loading, verifiable GitHub build provenance attestations, and accurate documentation of extension API support and project limitations. Qt WebEngine remains multi-process, so memory usage stays in the hundreds of MB. Designed and maintained with AI assistance by a non-coder; no independent security audit yet, and official binaries are unsigned unless optional signing secrets are configured.</p>
+    <p>Version 1.2.9 ships Qt 6.12.1 WebEngine (Chromium 140) on CI/Linux/Windows, Flatpak runtime 6.11, 16 static SVG wallpapers (8 landscapes + 8 gradient/abstract scenes), restored v1.2.0 startup splash ordering with lazy extension loading, verifiable GitHub build provenance attestations, and accurate documentation of extension API support and project limitations. Qt WebEngine remains multi-process, so memory usage stays in the hundreds of MB. Designed and maintained with AI assistance by a non-coder; no independent security audit yet, and official binaries are unsigned unless optional signing secrets are configured.</p>
   </description>
   <launchable type="desktop-id">io.github.tizz13.DeepTizBrowser.desktop</launchable>
   <url type="homepage">https://github.com/TIZZ13/DeepTiz-Browser</url>
@@ -23,6 +23,16 @@
     <category>WebBrowser</category>
   </categories>
   <releases>
+    <release version="1.2.9" date="2026-12-24">
+      <description>
+        <p>Adds local search-query history with case-insensitive deduplication and repeat counts: glass dropdown under the new-tab search field, address-bar suggestions and Ctrl+K palette entries, History page search-queries tab with delete/clear, Settings counter, full clearing with browsing history and no recording in private windows.</p>
+      </description>
+    </release>
+    <release version="1.2.8" date="2026-12-24">
+      <description>
+        <p>Fixes YouTube click/reload freezing by removing the disabling frame-rate-limit flag and exempting /generate_204 probes from adblocking; persists the selected privacy preset across restarts; forwards external login links to the running instance; uses the Cloudflare DoH IP endpoint; implements functional chrome.tabs, chrome.windows and chrome.scripting APIs with content-script messaging, and documents telemetry/network paths and extension limitations.</p>
+      </description>
+    </release>
     <release version="1.2.7" date="2026-12-23">
       <description>
         <p>Adds single-instance protection: launching a second DeepTiz process for the same profile now exits with a clear message instead of corrupting shared Chromium profile state (which caused ~2–3 s new-tab loads and blank YouTube pages). Linux also detects older running instances that predate the lock. Keeps the 1.2.6 Cloudflare DoH / HTTPS RR / HTTP/3 fix for YouTube googlevideo and removes inherited --disable-web-security.</p>

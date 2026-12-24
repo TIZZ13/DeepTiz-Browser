@@ -51,6 +51,10 @@ public:
     Q_INVOKABLE void removeHistory(double id);
     Q_INVOKABLE void clearHistory();
 
+    Q_INVOKABLE QVariantList getSearchHistory(const QString& query, int limit);
+    Q_INVOKABLE void removeSearchHistory(double id);
+    Q_INVOKABLE void clearSearchHistory();
+
     Q_INVOKABLE QVariantList getDownloads();
     Q_INVOKABLE void pauseDownload(double id);
     Q_INVOKABLE void resumeDownload(double id);

@@ -2,6 +2,22 @@
 
 All notable changes to DeepTiz Browser are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.2.9] — 2026-12-24
+
+### Added
+- **Search history:** new local search-query history (`config/search_history.json`, max 1000 entries) with case-insensitive deduplication, automatic move-to-front, repeat-count tracking, per-query and global removal, and clearing together with browsing history / clear-on-exit. Private windows never record or show search history.
+- **Search-history UI:** transparent glass dropdown under the new-tab search field (recent/matching queries, keyboard ↑/↓/Enter/Esc/Delete, per-row delete on hover; clear action on the History page), search queries included in address-bar suggestions and Ctrl+K command palette, a «Поисковые запросы» tab with search/delete/clear on the History page, Ctrl+Shift+H to open that tab directly, and a query counter in Settings → Data. The welcome/onboarding shortcut and feature lists now mention search history.
+
+## [1.2.8] — 2026-12-24
+
+### Fixed
+- **YouTube click/F5 freeze:** removed the `--disable-frame-rate-limit` Chromium flag (kept `--disable-gpu-vsync`), which stalled YouTube's module loader and left the watch page as a 12-character skeleton after reloading; also exempted `/generate_204` connectivity probes from adblock rules (EasyPrivacy's `/generate_204?$image` was blocking `www.youtube.com/generate_204?...`, stalling the player after clicking a video). Verified with isolated profile copies: click playback starts, F5 reload hydrates the full watch page.
+- **Protection preset not selected after restart:** privacy presets are now persisted as `privacyPreset` (`standard`/`strict`/`maximum`/`custom`), migrated from existing boolean keys, marked custom when a privacy option changes, and validated; tests added.
+- **External app browser login / single instance:** a second launch forwards URLs/arguments to the running instance over a local socket, and external custom-scheme redirects (`mailto:`, `roblox-studio-auth:`) open via the system handler.
+- **Cloudflare DoH:** uses the IP endpoint `https://1.1.1.1/dns-query` to avoid DNS bootstrap failures when the system resolver is blocked.
+- **Extensions:** real `chrome.tabs` (`query/get/create/update/remove/reload/goBack/goForward/sendMessage/executeScript` plus basic events), `chrome.windows` (`getAll/getCurrent/getLastFocused/get/create/update/remove` plus events, `populate: true`), and `chrome.scripting` (`executeScript` with `func`/`files`/`args`/`world`, `insertCSS`, `removeCSS`); content-script ↔ background messaging and `tabs.sendMessage`; extension fetch bridge UA updated to Chrome 140. Documented the honest support matrix in `docs/EXTENSIONS.md` and `PRIVACY.md`.
+- **Telemetry/privacy audit:** confirmed no telemetry or analytics code; documented every outbound endpoint (GitHub updates, filter lists, Chrome Web Store, DoH) and the Chromium flags that disable metrics/crash reporting/background networking.
+
 ## [1.2.7] — 2026-12-23
 
 ### Fixed

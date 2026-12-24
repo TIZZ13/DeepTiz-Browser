@@ -1,3 +1,4 @@
+#include "adblocker.h"
 #include "fonts.h"
 #include "i18n.h"
 #include "settings.h"
@@ -7,8 +8,12 @@
 
 #include <QApplication>
 #include <QDir>
+#include <QEventLoop>
 #include <QFile>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QTemporaryDir>
+#include <QTimer>
 #include <QUrl>
 #include <QDebug>
 
@@ -183,6 +188,163 @@ static void testSettings()
     CHECK(!Settings::requiresRestart(QStringLiteral("language")));
 }
 
+static void writeRawSettings(const QVariantMap& values)
+{
+    QDir().mkpath(dt::configDir());
+    QFile f(dt::configDir() + QStringLiteral("/settings.json"));
+    CHECK(f.open(QIODevice::WriteOnly));
+    f.write(QJsonDocument(QJsonObject::fromVariantMap(values)).toJson());
+    f.close();
+}
+
+static void testPrivacyPresets()
+{
+    const QString path = dt::configDir() + QStringLiteral("/settings.json");
+    QFile::remove(path);
+
+    Settings s;
+    CHECK(s.str(QStringLiteral("privacyPreset")) == QStringLiteral("standard"));
+
+    s.applyPrivacyPreset(QStringLiteral("strict"));
+    CHECK(s.str(QStringLiteral("privacyPreset")) == QStringLiteral("strict"));
+    CHECK(s.flag(QStringLiteral("blockPopups")));
+    CHECK(!s.flag(QStringLiteral("dnsPrefetch")));
+    s.saveNow();
+    {
+        Settings reloaded;
+        CHECK(reloaded.str(QStringLiteral("privacyPreset")) == QStringLiteral("strict"));
+        CHECK(reloaded.flag(QStringLiteral("blockPopups")));
+        CHECK(!reloaded.flag(QStringLiteral("dnsPrefetch")));
+    }
+
+    s.setValue(QStringLiteral("blockPopups"), false);
+    CHECK(s.str(QStringLiteral("privacyPreset")) == QStringLiteral("custom"));
+    s.setValue(QStringLiteral("dnsPrefetch"), true);
+    CHECK(s.str(QStringLiteral("privacyPreset")) == QStringLiteral("standard"));
+
+    s.applyPrivacyPreset(QStringLiteral("maximum"));
+    CHECK(s.str(QStringLiteral("privacyPreset")) == QStringLiteral("maximum"));
+    CHECK(s.flag(QStringLiteral("blockThirdPartyRequests")));
+    CHECK(s.flag(QStringLiteral("clearOnExit")));
+    s.applyPrivacyPreset(QStringLiteral("bogus"));
+    CHECK(s.str(QStringLiteral("privacyPreset")) == QStringLiteral("maximum"));
+
+    // Migration from older settings without privacyPreset.
+    QVariantMap old = Settings::defaults();
+    old.remove(QStringLiteral("privacyPreset"));
+    old[QStringLiteral("blockPopups")] = true;
+    old[QStringLiteral("dnsPrefetch")] = false;
+    writeRawSettings(old);
+    {
+        Settings migrated;
+        CHECK(migrated.str(QStringLiteral("privacyPreset")) == QStringLiteral("strict"));
+    }
+
+    // Invalid stored preset is re-detected from actual privacy flags.
+    QVariantMap invalid = Settings::defaults();
+    invalid[QStringLiteral("privacyPreset")] = QStringLiteral("nonsense");
+    invalid[QStringLiteral("blockPopups")] = true;
+    invalid[QStringLiteral("dnsPrefetch")] = false;
+    invalid[QStringLiteral("blockThirdPartyRequests")] = true;
+    invalid[QStringLiteral("clearOnExit")] = true;
+    writeRawSettings(invalid);
+    {
+        Settings repaired;
+        CHECK(repaired.str(QStringLiteral("privacyPreset")) == QStringLiteral("maximum"));
+    }
+
+    // Stored preset that no longer matches the flags becomes custom.
+    QVariantMap mismatched = Settings::defaults();
+    mismatched[QStringLiteral("privacyPreset")] = QStringLiteral("standard");
+    mismatched[QStringLiteral("blockPopups")] = true;
+    mismatched[QStringLiteral("dnsPrefetch")] = false;
+    writeRawSettings(mismatched);
+    {
+        Settings custom;
+        CHECK(custom.str(QStringLiteral("privacyPreset")) == QStringLiteral("custom"));
+    }
+}
+
+static void testChromiumFlags()
+{
+    const QByteArray oldLock = qgetenv("DEEPTIZ_LOCK_FPS");
+    qunsetenv("DEEPTIZ_LOCK_FPS");
+    QVariantMap values = Settings::defaults();
+    values[QStringLiteral("dohEnabled")] = true;
+    values[QStringLiteral("dohProvider")] = QStringLiteral("cloudflare");
+    values[QStringLiteral("proxyMode")] = QStringLiteral("none");
+    const QStringList flags = Settings::buildChromiumFlags(values);
+    CHECK(!flags.contains(QStringLiteral("--disable-frame-rate-limit")));
+    CHECK(flags.contains(QStringLiteral("--disable-gpu-vsync")));
+    CHECK(flags.contains(QStringLiteral("--dns-over-https-templates=https://1.1.1.1/dns-query")));
+    CHECK(flags.contains(QStringLiteral("--no-proxy-server")));
+    CHECK(flags.contains(QStringLiteral("--disable-background-networking")));
+    CHECK(flags.contains(QStringLiteral("--disable-metrics")));
+    CHECK(flags.contains(QStringLiteral("--disable-crash-reporter")));
+    if (!oldLock.isNull()) qputenv("DEEPTIZ_LOCK_FPS", oldLock);
+}
+
+static void testAdBlockerGenerate204()
+{
+    AdBlocker blocker;
+    QEventLoop loop;
+    QTimer timeout;
+    timeout.setSingleShot(true);
+    timeout.setInterval(5000);
+    QObject::connect(&timeout, &QTimer::timeout, &loop, &QEventLoop::quit);
+    QObject::connect(&blocker, &AdBlocker::rulesChanged, &loop, [&loop, &blocker]() {
+        if (!blocker.isReloading()) loop.quit();
+    });
+    blocker.reloadAsync(QStringLiteral("/generate_204?$image\n||tracker.example^"), false);
+    timeout.start();
+    if (blocker.isReloading()) loop.exec();
+    CHECK(!blocker.isReloading());
+    CHECK(blocker.hasRules());
+
+    const QUrl yt(QStringLiteral("https://www.youtube.com/generate_204?token=1"));
+    const QUrl first(QStringLiteral("https://www.youtube.com/watch?v=x"));
+    CHECK(!blocker.shouldBlock(yt, first, QWebEngineUrlRequestInfo::ResourceTypeImage));
+
+    const QUrl tracker(QStringLiteral("https://tracker.example/ad.js"));
+    CHECK(blocker.shouldBlock(tracker, first, QWebEngineUrlRequestInfo::ResourceTypeScript));
+
+    const QUrl otherProbe(QStringLiteral("https://example.com/foo/generate_204?x=1"));
+    CHECK(blocker.shouldBlock(otherProbe, first, QWebEngineUrlRequestInfo::ResourceTypeImage));
+}
+
+static void testSearchHistory()
+{
+    SearchHistoryStore store;
+    store.clear();
+    store.addSearch(QStringLiteral("  deep tiz  "), QStringLiteral("google"));
+    store.addSearch(QStringLiteral("DEEP TIZ"), QStringLiteral("yandex"));
+    store.addSearch(QStringLiteral("qt webengine"), QStringLiteral("google"));
+    CHECK(store.count() == 2);
+    const QList<SearchEntry> all = store.all();
+    CHECK(all.size() == 2);
+    if (all.size() == 2) {
+        CHECK(all.first().query == QStringLiteral("qt webengine"));
+        CHECK(all.at(1).query == QStringLiteral("DEEP TIZ"));
+        CHECK(all.at(1).engine == QStringLiteral("yandex"));
+        CHECK(all.at(1).count == 2);
+    }
+    const QList<SearchEntry> found = store.search(QStringLiteral("deep"), 10);
+    CHECK(found.size() == 1);
+    CHECK(store.search(QStringLiteral("webkit"), 10).isEmpty());
+    store.save();
+    SearchHistoryStore loaded;
+    CHECK(loaded.count() == 2);
+    CHECK(loaded.search(QStringLiteral("qt"), 10).size() == 1);
+    if (!loaded.all().isEmpty()) loaded.removeById(loaded.all().first().id);
+    CHECK(loaded.count() == 1);
+    loaded.removeById(loaded.all().first().id);
+    CHECK(loaded.count() == 0);
+    loaded.clear();
+    loaded.addSearch(QStringLiteral("one"), QStringLiteral("google"));
+    loaded.clear();
+    CHECK(loaded.count() == 0);
+}
+
 static void testFontsAndTheme()
 {
     Fonts::ensureLoaded();
@@ -216,7 +378,11 @@ int main(int argc, char** argv)
     testI18n();
     testBookmarks();
     testBookmarkPortability();
+    testSearchHistory();
     testSettings();
+    testPrivacyPresets();
+    testChromiumFlags();
+    testAdBlockerGenerate204();
     testFontsAndTheme();
     if (failures == 0) std::printf("All DeepTiz core tests passed.\n");
     else std::fprintf(stderr, "%d test(s) failed.\n", failures);

@@ -20,6 +20,7 @@ class ExtensionManager;
 class ExtensionRuntime;
 class FilterUpdater;
 class HistoryStore;
+class SearchHistoryStore;
 class Settings;
 class UpdateManager;
 class Theme;
@@ -37,6 +38,7 @@ public:
     Settings* settings() const { return m_settings; }
     Theme* theme() const { return m_theme; }
     HistoryStore* history() const { return m_history; }
+    SearchHistoryStore* searchHistory() const { return m_searchHistory; }
     BookmarkStore* bookmarks() const { return m_bookmarks; }
     AdBlocker* adBlocker() const { return m_adBlocker; }
     FilterUpdater* filterUpdater() const { return m_filterUpdater; }
@@ -48,10 +50,14 @@ public:
 
     QUrl urlFromInput(const QString& input) const;
     QString searchUrl(const QString& query) const;
+    bool isSearchInput(const QString& input) const;
+    void recordSearch(const QString& query);
     QString downloadsDir() const;
     QVariantMap buildUiState();
 
     BrowserWindow* openWindow(const QStringList& urls = {}, bool privateMode = false, bool deferInitial = false);
+    void openExternalArgs(const QStringList& args);
+    void activateExistingWindow();
     const QList<BrowserWindow*>& windows() const { return m_windows; }
     void captureSession(BrowserWindow* window);
     void restartBrowser();
@@ -100,6 +106,7 @@ private:
     Settings* m_settings = nullptr;
     Theme* m_theme = nullptr;
     HistoryStore* m_history = nullptr;
+    SearchHistoryStore* m_searchHistory = nullptr;
     BookmarkStore* m_bookmarks = nullptr;
     AdBlocker* m_adBlocker = nullptr;
     FilterUpdater* m_filterUpdater = nullptr;

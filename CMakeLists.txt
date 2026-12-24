@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(DeepTizBrowser VERSION 1.2.7 LANGUAGES C CXX)
+project(DeepTizBrowser VERSION 1.2.9 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -171,6 +171,7 @@ if(DEEPTIZ_BUILD_TESTS)
             src/settings.cpp src/settings.h
             src/fonts.cpp src/fonts.h
             src/theme.cpp src/theme.h
+            src/adblocker.cpp src/adblocker.h
         )
         target_include_directories(deeptiz-tests PRIVATE src)
         target_compile_definitions(deeptiz-tests PRIVATE
@@ -179,6 +180,7 @@ if(DEEPTIZ_BUILD_TESTS)
         )
         target_link_libraries(deeptiz-tests PRIVATE
             Qt6::Core Qt6::Gui Qt6::Widgets Qt6::Svg Qt6::Network
+            Qt6::WebEngineCore Qt6::Concurrent
         )
         add_test(NAME deeptiz-core COMMAND deeptiz-tests)
         set_tests_properties(deeptiz-core PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
