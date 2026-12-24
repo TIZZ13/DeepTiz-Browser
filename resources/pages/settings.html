@@ -1463,10 +1463,11 @@
                 <div class="setting-row">
                     <div class="label">
                         <div class="name">Провайдер DoH</div>
-                        <div class="desc">Выберите публичный DNS-сервер или укажите собственный шаблон.</div>
+                        <div class="desc">«Автоматически» использует системный DNS и безопасный DoH, когда он доступен — так один недоступный сервер не ломает сайты. Можно выбрать конкретный сервер или свой шаблон.</div>
                     </div>
                     <div class="control">
                         <select data-key="dohProvider" class="input w-md">
+                            <option value="automatic">Автоматически — системный DNS с DoH при доступности</option>
                             <option value="cloudflare">Cloudflare — 1.1.1.1</option>
                             <option value="quad9">Quad9 — dns.quad9.net</option>
                             <option value="mullvad">Mullvad DNS</option>

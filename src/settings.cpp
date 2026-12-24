@@ -115,15 +115,25 @@ Settings::Settings(QObject* parent)
         m_values[QStringLiteral("privacyPreset")] = detectPrivacyPreset(m_values);
         m_saveTimer->start();
     }
-    // Quad9 DoH could not negotiate HTTPS/SVCB records on some networks,
-    // leaving YouTube without HTTP/3 to googlevideo. Migrate old defaults to
-    // Cloudflare once; a user can still explicitly pick another provider later.
-    if (!disk.contains(QStringLiteral("dohCloudflareMigrationDone"))) {
+    // Existing installations created before the first-run setup screen should
+    // not see it again after updating. Fresh profiles have no settings file yet.
+    if (!disk.isEmpty() && disk.value(QStringLiteral("onboardingDone")).toBool()
+        && !disk.contains(QStringLiteral("setupDone"))) {
+        m_values[QStringLiteral("setupDone")] = true;
+        m_saveTimer->start();
+    }
+    // Fixed DoH endpoints broke YouTube on ISPs where 1.1.1.1 or Quad9 is
+    // unavailable. Default to Chromium's automatic secure DNS (system resolver
+    // with DoH when reachable) and migrate old implicit defaults once. Explicit
+    // Mullvad/custom choices are kept.
+    if (!disk.contains(QStringLiteral("dohAutomaticMigrationDone"))) {
         const QString provider = m_values.value(QStringLiteral("dohProvider")).toString();
-        if (provider.isEmpty() || provider == QLatin1String("quad9")) {
-            m_values[QStringLiteral("dohProvider")] = QStringLiteral("cloudflare");
-            m_values[QStringLiteral("dohUrl")] = QStringLiteral("https://1.1.1.1/dns-query");
+        if (disk.isEmpty() || provider.isEmpty() || provider == QLatin1String("cloudflare")
+            || provider == QLatin1String("quad9")) {
+            m_values[QStringLiteral("dohProvider")] = QStringLiteral("automatic");
+            m_values[QStringLiteral("dohUrl")] = QString();
         }
+        m_values[QStringLiteral("dohAutomaticMigrationDone")] = true;
         m_values[QStringLiteral("dohCloudflareMigrationDone")] = true;
         if (!disk.isEmpty()) m_saveTimer->start();
     }
@@ -190,6 +200,7 @@ QVariantMap Settings::defaults()
     m[QStringLiteral("typingSound")] = QStringLiteral("creamy");
     m[QStringLiteral("typingSoundVolume")] = 35;
     m[QStringLiteral("onboardingDone")] = false;
+    m[QStringLiteral("setupDone")] = false;
     m[QStringLiteral("newTabCustomUrl")] = QString();
     m[QStringLiteral("newTabWallpaper")] = QStringLiteral("aurora");
     m[QStringLiteral("newTabWallpaperDim")] = 0;
@@ -229,9 +240,10 @@ QVariantMap Settings::defaults()
     m[QStringLiteral("proxyHost")] = QStringLiteral("127.0.0.1");
     m[QStringLiteral("proxyPort")] = 9050;
     m[QStringLiteral("dohEnabled")] = true;
-    m[QStringLiteral("dohProvider")] = QStringLiteral("cloudflare");
-    m[QStringLiteral("dohUrl")] = QStringLiteral("https://1.1.1.1/dns-query");
+    m[QStringLiteral("dohProvider")] = QStringLiteral("automatic");
+    m[QStringLiteral("dohUrl")] = QString();
     m[QStringLiteral("dohCloudflareMigrationDone")] = true;
+    m[QStringLiteral("dohAutomaticMigrationDone")] = true;
     m[QStringLiteral("customUserAgent")] = QString();
     // Search
     m[QStringLiteral("searchEngine")] = QStringLiteral("yandex");
@@ -334,15 +346,24 @@ QStringList Settings::buildChromiumFlags(const QVariantMap& v)
 
     if (v.value(QStringLiteral("dohEnabled")).toBool() && !proxied) {
         const QString provider = v.value(QStringLiteral("dohProvider")).toString();
-        QString url;
-        if (provider == QLatin1String("cloudflare")) url = QStringLiteral("https://1.1.1.1/dns-query");
-        else if (provider == QLatin1String("mullvad")) url = QStringLiteral("https://dns.mullvad.net/dns-query");
-        else if (provider == QLatin1String("custom")) url = v.value(QStringLiteral("dohUrl")).toString().trimmed();
-        else url = QStringLiteral("https://dns.quad9.net/dns-query");
-        if (!url.isEmpty()) {
+        if (provider == QLatin1String("automatic") || provider.isEmpty()) {
+            // Chromium automatic mode tries secure DNS first and falls back to
+            // the system resolver when DoH is blocked or unavailable. No fixed
+            // template here, so one unreachable public resolver cannot break
+            // YouTube or other sites out of the box.
             flags << QStringLiteral("--enable-features=DnsOverHttps,UseDnsHttpsSvcb")
-                  << QStringLiteral("--dns-over-https-mode=automatic")
-                  << QStringLiteral("--dns-over-https-templates=%1").arg(url);
+                  << QStringLiteral("--dns-over-https-mode=automatic");
+        } else {
+            QString url;
+            if (provider == QLatin1String("cloudflare")) url = QStringLiteral("https://1.1.1.1/dns-query");
+            else if (provider == QLatin1String("mullvad")) url = QStringLiteral("https://dns.mullvad.net/dns-query");
+            else if (provider == QLatin1String("custom")) url = v.value(QStringLiteral("dohUrl")).toString().trimmed();
+            else url = QStringLiteral("https://dns.quad9.net/dns-query");
+            if (!url.isEmpty()) {
+                flags << QStringLiteral("--enable-features=DnsOverHttps,UseDnsHttpsSvcb")
+                      << QStringLiteral("--dns-over-https-mode=automatic")
+                      << QStringLiteral("--dns-over-https-templates=%1").arg(url);
+            }
         }
     }
     if (!flags.contains(QStringLiteral("--enable-features=DnsOverHttps,UseDnsHttpsSvcb"))
@@ -420,6 +441,11 @@ QVariant Settings::coerce(const QString& key, const QVariant& value) const
         }
         if (key == QLatin1String("uiFont")) return Fonts::normalizeId(sv);
         if (key == QLatin1String("language")) return I18n::isLanguage(sv) ? sv.trimmed().toLower() : QStringLiteral("en");
+        if (key == QLatin1String("dohProvider")) {
+            static const QStringList providers = { QStringLiteral("automatic"), QStringLiteral("cloudflare"),
+                QStringLiteral("quad9"), QStringLiteral("mullvad"), QStringLiteral("custom") };
+            return providers.contains(sv) ? sv : QStringLiteral("automatic");
+        }
         if (key == QLatin1String("typingStyle")) {
             static const QStringList styles = { QStringLiteral("rise"), QStringLiteral("wave"),
                 QStringLiteral("pop"), QStringLiteral("typewriter"), QStringLiteral("glow") };
@@ -570,7 +596,10 @@ void Settings::resetAll()
             || it.key() == QLatin1String("firefoxCookieImportDone")
             || it.key() == QLatin1String("googleCaptchaCookiesRestored")
             || it.key() == QLatin1String("googleEnidCleanupDone")
-            || it.key() == QLatin1String("onboardingDone")) continue;
+            || it.key() == QLatin1String("onboardingDone")
+            || it.key() == QLatin1String("setupDone")
+            || it.key() == QLatin1String("dohCloudflareMigrationDone")
+            || it.key() == QLatin1String("dohAutomaticMigrationDone")) continue;
         m_values[it.key()] = it.value();
     }
     for (auto it = def.constBegin(); it != def.constEnd(); ++it) {

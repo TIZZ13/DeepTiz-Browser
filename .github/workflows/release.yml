@@ -236,7 +236,7 @@ jobs:
       - name: Prepare release notes
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ github.ref_type == 'tag' && github.ref_name || 'v1.2.9' }}
+          RELEASE_TAG: ${{ github.ref_type == 'tag' && github.ref_name || 'v1.2.10' }}
         run: |
           notes=".github/release-notes/${RELEASE_TAG}.md"
           if [ -f "$notes" ]; then
@@ -253,7 +253,7 @@ jobs:
           cat release-body.md
       - uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || 'v1.2.9' }}
+          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || 'v1.2.10' }}
           body_path: release-body.md
           files: release-assets/*
           draft: false

@@ -13,6 +13,7 @@
 #include "stores.h"
 
 #include <QDateTime>
+#include <QDesktopServices>
 #include <QDir>
 #include <QFile>
 #include <QFileDialog>
@@ -22,6 +23,7 @@
 #include <QJsonObject>
 #include <QSaveFile>
 #include <QPointer>
+#include <QProcess>
 #include <QSet>
 #include <QStandardPaths>
 #include <QTimer>
@@ -64,6 +66,92 @@ bool rasterWallpaperOk(const QString& path)
     if (!sz.isValid() || sz.width() <= 0 || sz.height() <= 0 || sz.width() > 16384 || sz.height() > 16384)
         return false;
     return true;
+}
+
+QString runTool(const QString& program, const QStringList& args, int timeoutMs, int* exitCode = nullptr)
+{
+    const QString exe = QStandardPaths::findExecutable(program);
+    if (exe.isEmpty()) {
+        if (exitCode) *exitCode = -1;
+        return {};
+    }
+    QProcess proc;
+    proc.start(exe, args);
+    if (!proc.waitForStarted(1000)) {
+        if (exitCode) *exitCode = -1;
+        return {};
+    }
+    if (!proc.waitForFinished(timeoutMs)) {
+        proc.kill();
+        proc.waitForFinished(400);
+        if (exitCode) *exitCode = -1;
+        return {};
+    }
+    if (exitCode) *exitCode = proc.exitStatus() == QProcess::NormalExit ? proc.exitCode() : -1;
+    return QString::fromLocal8Bit(proc.readAllStandardOutput()).trimmed();
+}
+
+bool defaultBrowserIsUs()
+{
+#ifdef Q_OS_WIN
+    return false;
+#else
+    const QString desktop = QStringLiteral("deeptiz-browser.desktop");
+    const QString settings = runTool(QStringLiteral("xdg-settings"),
+                                     { QStringLiteral("get"), QStringLiteral("default-web-browser") }, 1800);
+    if (settings.endsWith(desktop, Qt::CaseInsensitive) || settings.compare(QStringLiteral("deeptiz-browser"), Qt::CaseInsensitive) == 0)
+        return true;
+    for (const QString& mime : { QStringLiteral("x-scheme-handler/https"), QStringLiteral("x-scheme-handler/http") }) {
+        const QString out = runTool(QStringLiteral("xdg-mime"),
+                                    { QStringLiteral("query"), QStringLiteral("default"), mime }, 1800);
+        if (out.endsWith(desktop, Qt::CaseInsensitive) || out.compare(QStringLiteral("deeptiz-browser"), Qt::CaseInsensitive) == 0)
+            return true;
+    }
+    return false;
+#endif
+}
+
+QVariantMap configureDefaultBrowser()
+{
+    QVariantMap out;
+#ifdef Q_OS_WIN
+    QDesktopServices::openUrl(QUrl(QStringLiteral("ms-settings:defaultapps")));
+    out[QStringLiteral("ok")] = false;
+    out[QStringLiteral("isDefault")] = false;
+    out[QStringLiteral("manual")] = true;
+    out[QStringLiteral("message")] = QStringLiteral("Открылись настройки Windows. Выбери DeepTiz в разделе «Приложения по умолчанию».");
+    return out;
+#else
+    bool attempted = false;
+    const QString desktop = QStringLiteral("deeptiz-browser.desktop");
+    int rc = -1;
+    if (!QStandardPaths::findExecutable(QStringLiteral("xdg-settings")).isEmpty()) {
+        runTool(QStringLiteral("xdg-settings"),
+                { QStringLiteral("set"), QStringLiteral("default-web-browser"), desktop }, 3500, &rc);
+        attempted = true;
+    }
+    if (!QStandardPaths::findExecutable(QStringLiteral("xdg-mime")).isEmpty()) {
+        int mimeRc = -1;
+        runTool(QStringLiteral("xdg-mime"),
+                { QStringLiteral("default"), desktop, QStringLiteral("x-scheme-handler/http"),
+                  QStringLiteral("x-scheme-handler/https"), QStringLiteral("text/html"),
+                  QStringLiteral("application/xhtml+xml") }, 3500, &mimeRc);
+        attempted = true;
+        if (mimeRc == 0) rc = 0;
+    }
+    const bool now = defaultBrowserIsUs();
+    out[QStringLiteral("ok")] = now;
+    out[QStringLiteral("isDefault")] = now;
+    out[QStringLiteral("manual")] = !now;
+    if (now) {
+        out[QStringLiteral("message")] = QStringLiteral("Готово: DeepTiz Browser выбран браузером по умолчанию.");
+    } else if (attempted) {
+        out[QStringLiteral("message")] = QStringLiteral("Система не подтвердила выбор автоматически. Открой настройки системы → «Приложения по умолчанию» и выбери DeepTiz Browser.");
+    } else {
+        out[QStringLiteral("message")] = QStringLiteral("Не удалось найти системные настройки по умолчанию. Выбери DeepTiz Browser в параметрах системы вручную.");
+    }
+    return out;
+#endif
 }
 
 } // namespace
@@ -131,7 +219,9 @@ QVariantMap PageBridge::setSetting(const QString& key, const QVariant& value)
         QStringLiteral("sessionUrls"), QStringLiteral("pinnedUrls"), QStringLiteral("blockedTotal"),
         QStringLiteral("firefoxCookieImportDone"), QStringLiteral("customWallpaperPath"),
         QStringLiteral("googleCaptchaCookiesRestored"), QStringLiteral("googleEnidCleanupDone"),
-        QStringLiteral("privacyPreset"), QStringLiteral("onboardingDone")
+        QStringLiteral("privacyPreset"), QStringLiteral("onboardingDone"),
+        QStringLiteral("setupDone"), QStringLiteral("dohCloudflareMigrationDone"),
+        QStringLiteral("dohAutomaticMigrationDone")
     };
     if (internalOnly.contains(key)) {
         out[QStringLiteral("ok")] = false;
@@ -167,12 +257,51 @@ QVariantMap PageBridge::finishOnboarding()
     if (m_tab) {
         const QUrl u = m_page ? m_page->url() : QUrl();
         if (u.scheme() == QLatin1String("deeptiz") && u.host() == QLatin1String("welcome")) {
+            const QString next = m_core->settings()->flag(QStringLiteral("setupDone"))
+                                     ? QStringLiteral("deeptiz://newtab")
+                                     : QStringLiteral("deeptiz://setup");
+            QTimer::singleShot(0, m_tab, [tab = QPointer<BrowserTab>(m_tab), next]() {
+                if (tab) tab->loadUrl(QUrl(next));
+            });
+        }
+    }
+    return out;
+}
+
+QVariantMap PageBridge::finishFirstRunSetup()
+{
+    if (!allowed()) return {};
+    m_core->settings()->setValue(QStringLiteral("setupDone"), true);
+    QVariantMap out = state();
+    out[QStringLiteral("ok")] = true;
+    if (m_tab) {
+        const QUrl u = m_page ? m_page->url() : QUrl();
+        if (u.scheme() == QLatin1String("deeptiz") && u.host() == QLatin1String("setup")) {
             QTimer::singleShot(0, m_tab, [tab = QPointer<BrowserTab>(m_tab)]() {
                 if (tab) tab->loadUrl(QUrl(QStringLiteral("deeptiz://newtab")));
             });
         }
     }
     return out;
+}
+
+bool PageBridge::isDefaultBrowser()
+{
+    if (!allowed()) return false;
+    return defaultBrowserIsUs();
+}
+
+QVariantMap PageBridge::makeDefaultBrowser()
+{
+    QVariantMap out;
+    if (!allowed()) {
+        out[QStringLiteral("ok")] = false;
+        out[QStringLiteral("isDefault")] = false;
+        out[QStringLiteral("manual")] = false;
+        out[QStringLiteral("message")] = QStringLiteral("Действие доступно только на внутренних страницах DeepTiz.");
+        return out;
+    }
+    return configureDefaultBrowser();
 }
 
 QVariantMap PageBridge::exportBookmarksFile()
@@ -232,6 +361,8 @@ QVariantMap PageBridge::exportSettingsFile()
     if (path.isEmpty()) { out[QStringLiteral("ok")] = false; return out; }
     QVariantMap data = m_core->settings()->all();
     for (const QString& k : { QStringLiteral("sessionUrls"), QStringLiteral("pinnedUrls"), QStringLiteral("onboardingDone"),
+                              QStringLiteral("setupDone"), QStringLiteral("dohCloudflareMigrationDone"),
+                              QStringLiteral("dohAutomaticMigrationDone"),
                               QStringLiteral("firefoxCookieImportDone"), QStringLiteral("googleCaptchaCookiesRestored"),
                               QStringLiteral("googleEnidCleanupDone"), QStringLiteral("blockedTotal"), QStringLiteral("customWallpaperPath"), QStringLiteral("downloadDir") }) {
         data.remove(k);
@@ -269,7 +400,9 @@ QVariantMap PageBridge::importSettingsFile()
     const QVariantMap defs = Settings::defaults();
     static const QSet<QString> blocked = {
         QStringLiteral("sessionUrls"), QStringLiteral("pinnedUrls"), QStringLiteral("customWallpaperPath"), QStringLiteral("downloadDir"),
-        QStringLiteral("onboardingDone"), QStringLiteral("firefoxCookieImportDone"),
+        QStringLiteral("onboardingDone"), QStringLiteral("setupDone"),
+        QStringLiteral("dohCloudflareMigrationDone"), QStringLiteral("dohAutomaticMigrationDone"),
+        QStringLiteral("firefoxCookieImportDone"),
         QStringLiteral("googleCaptchaCookiesRestored"), QStringLiteral("googleEnidCleanupDone"),
         QStringLiteral("blockedTotal")
     };

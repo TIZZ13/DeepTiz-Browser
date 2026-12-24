@@ -1079,7 +1079,8 @@ void BrowserWindow::closeEvent(QCloseEvent* event)
         const QUrl u = t ? t->url() : QUrl();
         if (u.scheme() == QLatin1String("deeptiz") && u.host() == QLatin1String("welcome")) {
             m_core->settings()->setValue(QStringLiteral("onboardingDone"), true);
-            break;
+        } else if (u.scheme() == QLatin1String("deeptiz") && u.host() == QLatin1String("setup")) {
+            m_core->settings()->setValue(QStringLiteral("setupDone"), true);
         }
     }
     m_core->captureSession(this);
@@ -1296,6 +1297,8 @@ void BrowserWindow::closeTab(BrowserTab* tab)
         const QUrl u = tab->url();
         if (u.scheme() == QLatin1String("deeptiz") && u.host() == QLatin1String("welcome")) {
             m_core->settings()->setValue(QStringLiteral("onboardingDone"), true);
+        } else if (u.scheme() == QLatin1String("deeptiz") && u.host() == QLatin1String("setup")) {
+            m_core->settings()->setValue(QStringLiteral("setupDone"), true);
         }
     }
     if (isSplitActive() && (tab == m_splitLeft || tab == m_splitRight)) {

@@ -265,6 +265,52 @@ static void testPrivacyPresets()
     }
 }
 
+static void testOnboardingAndDohMigration()
+{
+    const QString path = dt::configDir() + QStringLiteral("/settings.json");
+    QFile::remove(path);
+
+    {
+        Settings fresh;
+        CHECK(!fresh.flag(QStringLiteral("setupDone")));
+        CHECK(fresh.str(QStringLiteral("dohProvider")) == QStringLiteral("automatic"));
+        CHECK(fresh.str(QStringLiteral("dohUrl")).isEmpty());
+        CHECK(fresh.flag(QStringLiteral("dohAutomaticMigrationDone")));
+        fresh.setValue(QStringLiteral("dohProvider"), QStringLiteral("bogus"));
+        CHECK(fresh.str(QStringLiteral("dohProvider")) == QStringLiteral("automatic"));
+    }
+
+    // Old profile: no setupDone, fixed cloudflare DoH and old migration marker.
+    QVariantMap old = Settings::defaults();
+    old.remove(QStringLiteral("setupDone"));
+    old.remove(QStringLiteral("dohAutomaticMigrationDone"));
+    old.remove(QStringLiteral("dohCloudflareMigrationDone"));
+    old[QStringLiteral("onboardingDone")] = true;
+    old[QStringLiteral("language")] = QStringLiteral("ru");
+    old[QStringLiteral("dohProvider")] = QStringLiteral("cloudflare");
+    old[QStringLiteral("dohUrl")] = QStringLiteral("https://1.1.1.1/dns-query");
+    writeRawSettings(old);
+    {
+        Settings migrated;
+        CHECK(migrated.flag(QStringLiteral("setupDone")));
+        CHECK(migrated.str(QStringLiteral("dohProvider")) == QStringLiteral("automatic"));
+        CHECK(migrated.str(QStringLiteral("dohUrl")).isEmpty());
+    }
+
+    // Explicit Mullvad choice must survive the automatic default migration.
+    QVariantMap mullvad = Settings::defaults();
+    mullvad.remove(QStringLiteral("dohAutomaticMigrationDone"));
+    mullvad[QStringLiteral("dohProvider")] = QStringLiteral("mullvad");
+    mullvad[QStringLiteral("dohUrl")] = QStringLiteral("https://dns.mullvad.net/dns-query");
+    writeRawSettings(mullvad);
+    {
+        Settings kept;
+        CHECK(kept.str(QStringLiteral("dohProvider")) == QStringLiteral("mullvad"));
+        CHECK(kept.str(QStringLiteral("dohUrl")) == QStringLiteral("https://dns.mullvad.net/dns-query"));
+    }
+    QFile::remove(path);
+}
+
 static void testChromiumFlags()
 {
     const QByteArray oldLock = qgetenv("DEEPTIZ_LOCK_FPS");
@@ -281,6 +327,20 @@ static void testChromiumFlags()
     CHECK(flags.contains(QStringLiteral("--disable-background-networking")));
     CHECK(flags.contains(QStringLiteral("--disable-metrics")));
     CHECK(flags.contains(QStringLiteral("--disable-crash-reporter")));
+
+    // Default automatic DoH: Chromium may use DoH but must not be pinned to a
+    // fixed template that breaks resolution on networks where it is blocked.
+    QVariantMap autoValues = Settings::defaults();
+    CHECK(autoValues.value(QStringLiteral("dohProvider")).toString() == QStringLiteral("automatic"));
+    CHECK(autoValues.value(QStringLiteral("setupDone")).toBool() == false);
+    autoValues[QStringLiteral("dohEnabled")] = true;
+    autoValues[QStringLiteral("dohProvider")] = QStringLiteral("automatic");
+    autoValues[QStringLiteral("proxyMode")] = QStringLiteral("none");
+    const QStringList autoFlags = Settings::buildChromiumFlags(autoValues);
+    CHECK(autoFlags.contains(QStringLiteral("--enable-features=DnsOverHttps,UseDnsHttpsSvcb")));
+    CHECK(autoFlags.contains(QStringLiteral("--dns-over-https-mode=automatic")));
+    CHECK(!autoFlags.join(QLatin1Char(' ')).contains(QStringLiteral("--dns-over-https-templates=")));
+    CHECK(!autoFlags.contains(QStringLiteral("--disable-frame-rate-limit")));
     if (!oldLock.isNull()) qputenv("DEEPTIZ_LOCK_FPS", oldLock);
 }
 
@@ -381,6 +441,7 @@ int main(int argc, char** argv)
     testSearchHistory();
     testSettings();
     testPrivacyPresets();
+    testOnboardingAndDohMigration();
     testChromiumFlags();
     testAdBlockerGenerate204();
     testFontsAndTheme();

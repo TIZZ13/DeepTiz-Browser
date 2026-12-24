@@ -184,5 +184,6 @@
         <file>pages/downloads.html</file>
         <file>pages/error.html</file>
         <file>pages/welcome.html</file>
+        <file>pages/setup.html</file>
     </qresource>
 </RCC>

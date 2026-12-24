@@ -305,6 +305,18 @@
         .onb-privacy b svg { width: 16px; height: 16px; color: var(--accentText); flex-shrink: 0; }
         .onb-privacy p { margin: 0; font-size: 12px; line-height: 1.55; color: var(--muted); }
         .onb-finish-note { margin-top: 16px; font-size: 12px; color: var(--muted); }
+        .onb-default-card {
+            max-width: 620px;
+            margin-top: 22px;
+            padding: 16px 18px;
+            border-radius: 16px;
+            background: var(--surface);
+            border: 1px solid var(--border);
+            backdrop-filter: blur(16px);
+        }
+        .onb-default-card .onb-mini { background: transparent; border: 0; padding: 0; }
+        .onb-default-card .onb-mini-ic { width: 34px; height: 34px; }
+        .onb-default-card #defaultStatus { margin-top: 2px; line-height: 1.45; }
 
         .onb-lang-grid {
             display: grid;
@@ -409,7 +421,7 @@
                 <img src="/assets/logo-64.png" alt="">
                 <span>DeepTiz Browser</span>
             </div>
-            <span class="onb-step" id="stepLabel">1 / 5</span>
+            <span class="onb-step" id="stepLabel">1 / 6</span>
         </header>
 
         <main class="onb-wrap">
@@ -583,12 +595,30 @@
                     <h1 class="onb-title sm">Выбери язык браузера</h1>
                     <p class="onb-lead">Язык интерфейса, страниц и сайтов. Применяется сразу — поменять можно в настройках (Ctrl+,).</p>
                     <div class="onb-lang-grid" id="onbLangGrid" role="listbox" aria-label="Язык браузера"></div>
+                    <p class="onb-finish-note">На следующем шаге можно сразу сделать DeepTiz браузером по умолчанию. Язык и всё остальное потом меняется в настройках (Ctrl+,).</p>
+                </section>
+
+                <!-- 6 -->
+                <section class="onb-slide" data-slide="5">
+                    <div class="onb-eyebrow">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18a14 14 0 0 1 0-18"/></svg>
+                        Браузер по умолчанию
+                    </div>
+                    <h1 class="onb-title sm">Сделать DeepTiz основным?</h1>
+                    <p class="onb-lead">Ссылки из других программ, писем и документов будут открываться здесь. Система может показать своё окно подтверждения — это нормально.</p>
+                    <div class="onb-default-card">
+                        <div class="onb-mini">
+                            <div class="onb-mini-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 3v18M3 12h18"/></svg></div>
+                            <div><b>DeepTiz Browser</b><span id="defaultStatus">Проверяю, выбран ли браузер по умолчанию…</span></div>
+                        </div>
+                    </div>
                     <div class="onb-cta-row">
-                        <button type="button" class="onb-btn primary" id="finishBtn">Начать работу
+                        <button type="button" class="onb-btn primary" id="defaultBtn">Сделать основным и продолжить
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>
                         </button>
+                        <button type="button" class="onb-btn ghost" id="finishBtn">Не сейчас</button>
                     </div>
-                    <p class="onb-finish-note">Подсказки всегда можно найти в меню и командной палитре (Ctrl+K). Это приветствие больше не появится.</p>
+                    <p class="onb-finish-note">После этого откроется короткая настройка браузера под тебя: тема, поиск, защита и удобства. Это приветствие больше не появится.</p>
                 </section>
             </div>
         </main>
@@ -604,6 +634,7 @@
                 <button type="button" class="onb-dot" data-go="2" aria-label="Слайд 3"></button>
                 <button type="button" class="onb-dot" data-go="3" aria-label="Слайд 4"></button>
                 <button type="button" class="onb-dot" data-go="4" aria-label="Слайд 5"></button>
+                <button type="button" class="onb-dot" data-go="5" aria-label="Слайд 6"></button>
             </div>
             <button type="button" class="onb-btn primary" id="nextBtn">
                 Далее
@@ -624,6 +655,8 @@
         var nextBtn = document.getElementById('nextBtn');
         var skipBtn = document.getElementById('skipBtn');
         var finishBtn = document.getElementById('finishBtn');
+        var defaultBtn = document.getElementById('defaultBtn');
+        var defaultStatus = document.getElementById('defaultStatus');
         var heroStart = document.getElementById('heroStart');
         var stepLabel = document.getElementById('stepLabel');
         var langGrid = document.getElementById('onbLangGrid');
@@ -705,8 +738,8 @@
             try {
                 if (window.deep && deep.finishOnboarding) {
                     var res = deep.finishOnboarding();
-                    if (res && typeof res.catch === 'function') res.catch(fallback);
-                    else setTimeout(fallback, 900);
+                    if (res && typeof res.then === 'function') res.catch(fallback);
+                    else if (!res) setTimeout(fallback, 900);
                 } else fallback();
             } catch (e) { fallback(); }
         }
@@ -715,6 +748,29 @@
         nextBtn.addEventListener('click', function () { if (idx < slides.length - 1) go(idx + 1); });
         heroStart.addEventListener('click', function () { go(1); });
         finishBtn.addEventListener('click', finish);
+        if (defaultBtn) {
+            defaultBtn.addEventListener('click', function () {
+                if (!window.deep || !deep.makeDefaultBrowser) {
+                    if (defaultStatus) defaultStatus.textContent = 'Сейчас нельзя запросить смену автоматически — можно выбрать DeepTiz в настройках системы.';
+                    setTimeout(finish, 900);
+                    return;
+                }
+                defaultBtn.disabled = true;
+                if (defaultStatus) defaultStatus.textContent = 'Запрашиваю у системы…';
+                var done = function (res) {
+                    var ok = !!(res && (res.isDefault || res.ok));
+                    if (defaultStatus) {
+                        defaultStatus.textContent = (res && res.message) || (ok ? 'Готово: DeepTiz выбран браузером по умолчанию.' : 'Не удалось подтвердить автоматически. Можно выбрать DeepTiz в настройках системы.');
+                    }
+                    setTimeout(finish, (res && res.manual) ? 1800 : 900);
+                };
+                try {
+                    var res = deep.makeDefaultBrowser();
+                    if (res && typeof res.then === 'function') res.then(done).catch(function () { done(null); });
+                    else done(res);
+                } catch (e) { done(null); }
+            });
+        }
         skipBtn.addEventListener('click', finish);
         dots.forEach(function (d) {
             d.addEventListener('click', function () { go(Number(d.dataset.go || 0)); });
@@ -746,6 +802,13 @@
                     langSel = st.settings.language || 'en';
                     if (window.DT && DT.applyLanguage) DT.applyLanguage(langSel);
                     buildLangGrid();
+                }
+                if (window.deep && deep.isDefaultBrowser) {
+                    Promise.resolve(deep.isDefaultBrowser()).then(function (yes) {
+                        if (defaultStatus) defaultStatus.textContent = yes
+                            ? 'DeepTiz уже выбран браузером по умолчанию.'
+                            : 'Сейчас не выбран. Можно назначить прямо отсюда.';
+                    }).catch(function () {});
                 }
             }).catch(function () {});
         });

@@ -52,7 +52,7 @@ DeepTiz Browser — многофункциональный настольный 
 - **Полезная новая вкладка** — перетаскиваемые виджеты с коллизиями, 3 визуальных стиля, предпросмотры и включение/выключение каждого виджета.
 - **Удобство как в Firefox** — панель закладок с папками, вложенными папками, разделителями, переименованием и «призраком» при перетаскивании; панель загрузок в стиле Firefox; папки вкладок и закреплённые вкладки.
 - **Мощные инструменты без лишнего шума** — командная палитра (Ctrl+K), Split View, скриншоты, экспорт в PDF, просмотр исходного кода и DevTools.
-- **Говорит на твоём языке** — 28 языков, английский по умолчанию; переключить можно в настройках или в конце приветствия.
+- **Говорит на твоём языке** — 28 языков, английский по умолчанию; переключить можно в настройках или во время приветствия.
 - **Персонализация** — 17 встроенных шрифтов, включая Terraria и Minecraft, анимации и звуки печати, плавная прокрутка с регулируемой чувствительностью и выбор поисковика прямо в строке поиска новой вкладки.
 - **Открытый исходный код** — GPL-3.0-or-later, воспроизводимая сборка CMake, CI для Linux и Windows, модульные тесты.
 
@@ -64,6 +64,12 @@ DeepTiz Browser — **проект с открытым кодом, создан�
 - Владелец репозитория **TIZZ13 не программист и не пишет код вручную**; задачи формулируются, проверяются в ежедневном использовании и дорабатываются вместе с ИИ.
 - Сгенерированный ИИ код не гарантированно свободен от ошибок и уязвимостей. Отзывы, независимый аудит, баг-репорты и pull request от опытных разработчиков очень приветствуются.
 - Полное заявление: [AI_DISCLOSURE.md](AI_DISCLOSURE.md).
+
+## Что нового в 1.2.10
+
+- **Чистая сеть работает сразу:** DNS-over-HTTPS теперь по умолчанию в автоматическом режиме Chromium — системный DNS с DoH при доступности и безопасным откатом — вместо жёстко заданного провайдера. Чистые и старые профили с настройками по умолчанию мигрируют автоматически; явный выбор Cloudflare/Mullvad/Quad9/своего сервера сохраняется. Исправляет «Страница недоступна» в чистых сетях, где выбранный DoH-провайдер заблокирован.
+- **Предложение сделать браузер основным при первом запуске:** приветствие заканчивается новым слайдом с кнопкой «Сделать основным» (в Linux через xdg/портал, в Windows открывает настройки приложений по умолчанию) и вариантом «Не сейчас». Старые профили эти первые шаги не видят.
+- **Быстрая настройка после приветствия:** новая стеклянная страница настройки предлагает выбрать поисковик, пресет защиты, тему, панель закладок, плавную прокрутку и компактный режим перед переходом на новую вкладку; её можно пропустить, повторно она не показывается.
 
 ## Что нового в 1.2.9
 
@@ -124,7 +130,7 @@ DeepTiz Browser — **проект с открытым кодом, создан�
 ## Что нового в 1.2.0 (Hot Fix)
 
 - **Исправлен запуск Linux AppImage.** Встроенный runtime теперь запускается без FUSE/libfuse2/fusermount: автоматически используется режим распаковки и запуска (флаг `--appimage-extract-and-run` не нужен). В AppImage добавлены Wayland-плагины Qt (`libqwayland-egl`/`libqwayland-generic`/`libqwayland`), shell/decoration-плагины и плагины Wayland EGL (`wayland-graphics-integration-client`) — работает на Wayland-only окружениях с аппаратным рендерингом, а сборка идёт на Ubuntu 22.04 с более низким требованием к glibc (Debian 12, Ubuntu 22.04+ и Fedora 36+).
-- **Улучшен Flatpak-пакет.** Внутри `.flatpak` прописан адрес репозитория runtime Flathub, чтобы `flatpak install --user ./DeepTiz-Browser-1.2.9-linux-x64.flatpak` сам подтянул нужные runtime KDE и Qt WebEngine.
+- **Улучшен Flatpak-пакет.** Внутри `.flatpak` прописан адрес репозитория runtime Flathub, чтобы `flatpak install --user ./DeepTiz-Browser-1.2.10-linux-x64.flatpak` сам подтянул нужные runtime KDE и Qt WebEngine.
 - **Исправлен ввод в Gemini:** убран плавающий дублирующий оверлей букв для `contenteditable`-редакторов и отключён typing-mirror для скрытых/заэкранных/прозрачных clipboard-textarea, которые используют rich-композиторы (Google AI Mode, Gemini/Quill). Анимация печати остаётся для видимых обычных `input`/`textarea`; чаты и поиск с ИИ теперь показывают обычный текст без плавающих или улетающих в левый верхний угол букв.
 - **Больше нет вспышки стандартных настроек:** внутренние страницы теперь получают сохранённое состояние синхронно прямо в HTML (`window.__DT_BOOT_STATE`), поэтому тема, обои, шрифт, язык и поля настроек применяются до первой отрисовки, а не мигают дефолтными значениями, пока грузится QWebChannel.
 - **Дополнительное ускорение на Windows 11:** локальный прокси (если реально установлено VPN/прокси-расширение) теперь работает в отдельном потоке и не релеит трафик через UI-поток, а фоновые страницы расширений запускаются после появления первого окна. Вместе с прямым сетевым стеком Chromium без прокси-расширений и отложенным стартом запуск, открытие вкладок и загрузка страниц стали заметно быстрее.
@@ -178,7 +184,7 @@ DeepTiz Browser — **проект с открытым кодом, создан�
 - **Выбор шрифта**: 17 шрифтов (Inter, Terraria, Minecraft, JetBrains Mono, Unbounded, Russo One, Play, Comfortaa, Caveat, Pacifico, Lobster, Oswald, Philosopher, Lora, Handjet, Press Start 2P, Pixelify Sans), выровнены по визуальному размеру и применяются к интерфейсу браузера, внутренним страницам, виджетам и сайтам.
 - **Анимации и звуки печати**: 5 стилей анимации и 5 синтезированных звуков клавиш с регулируемой громкостью. Работают в адресной строке, поиске по странице, на новой вкладке, в заметке-виджете и в полях на любых сайтах (обход CSP через constructable stylesheets).
 - **Заставка при запуске** (1 с; клик/Esc пропускает вступление) с приветствием по времени суток (Доброе утро / день / вечер / ночи), анимированным пейзажем и настроением по местному времени.
-- **Приветствие первого запуска**: 5 слайдов о возможностях, горячих клавишах и мыши, приватности и выборе языка (по умолчанию английский).
+- **Приветствие первого запуска**: 6 слайдов о возможностях, горячих клавишах и мыши, приватности, выборе языка (по умолчанию английский) и предложении сделать DeepTiz основным браузером. После приветствия открывается быстрая настройка поисковика, пресета защиты, темы и интерфейса; для старых профилей оба первых шага пропускаются.
 
 ### Работа в браузере
 - **Командная палитра** (`Ctrl+K` / `Ctrl+Shift+P`): поиск по открытым вкладкам, закладкам, истории, действиям браузера, адресам и запросам Google/Яндекс; управление с клавиатуры.
@@ -197,7 +203,7 @@ DeepTiz Browser — **проект с открытым кодом, создан�
 ### Приватность и безопасность
 - **Никакой телеметрии**: в Chromium отключены metrics, crash reporter, breakpad, domain reliability, component updater, field trials, background networking, client-side phishing detection, сетевые запросы времени и загрузка моделей Optimization Guide.
 - Встроенный блокировщик рекламы и трекеров: hosts-список, EasyList/EasyPrivacy/PGL/hosts (необязательное обновление), сетевые правила Adblock Plus (`$third-party`, `$domain`, типы ресурсов, исключения), пользовательские фильтры.
-- Режим «Только HTTPS», удаление tracking-параметров, обрезка Referer, DNT и Sec-GPC, блокировка аудита гиперссылок, переключатель DNS prefetch, DoH (Quad9/Cloudflare/Mullvad/свой), режимы прокси (HTTP/SOCKS5).
+- Режим «Только HTTPS», удаление tracking-параметров, обрезка Referer, DNT и Sec-GPC, блокировка аудита гиперссылок, переключатель DNS prefetch, DoH (автоматически по умолчанию с откатом на системный DNS, либо явно Quad9/Cloudflare/Mullvad/свой), режимы прокси (HTTP/SOCKS5).
 - Защита от отпечатков: детерминированный шум Canvas/Audio, нормализация WebGL/navigator, часовой пояс UTC, отключённый WebRTC.
 - Строгие внутренние страницы: изолированная схема `deeptiz://`, строгий CSP и мост `QWebChannel`, проверяющий страницу и окно при каждом RPC-вызове.
 - Локальный эвристический сканер загрузок (сигнатуры PE/ELF/Mach-O, двойные расширения, несоответствие MIME, макросы Office VBA, активный PDF, подозрительные скрипты, EICAR). Файлы никуда не отправляются.
@@ -216,14 +222,14 @@ DeepTiz Browser — **проект с открытым кодом, создан�
 
 ### Локализация
 - **28 языков**: English (по умолчанию), Русский, Қазақша, Беларуская, Português, Deutsch, Українська, Español, Français, Italiano, Polski, Türkçe, 中文, 日本語, 한국어, العربية, हिन्दी, Bahasa Indonesia, Nederlands, Svenska, Čeština, Română, Eesti, Latviešu, Lietuvių, Tiếng Việt, فارسی, עברית.
-- Названия языков всегда показываются на их родном языке. Выберите язык на последнем слайде приветствия или в **Настройки → Внешний вид → Язык браузера**. Применяется сразу к страницам, виджетам, меню и подсказкам.
+- Названия языков всегда показываются на их родном языке. Выберите язык на слайде выбора языка в приветствии или в **Настройки → Внешний вид → Язык браузера**. Применяется сразу к страницам, виджетам, меню и подсказкам.
 
 ## Установка
 
 ### Windows 10/11
 Скачайте из [Releases](https://github.com/TIZZ13/DeepTiz-Browser/releases):
-- **`DeepTiz-Browser-1.2.9-win64-setup.exe`** — установщик с ярлыками в меню «Пуск» и на рабочем столе, деинсталлятором и встроенным Qt WebEngine.
-- **`DeepTiz-Browser-1.2.9-win64.zip`** — портативная сборка.
+- **`DeepTiz-Browser-1.2.10-win64-setup.exe`** — установщик с ярлыками в меню «Пуск» и на рабочем столе, деинсталлятором и встроенным Qt WebEngine.
+- **`DeepTiz-Browser-1.2.10-win64.zip`** — портативная сборка.
 
 Требования: Windows 10/11 x64, GPU с WebGL, **2 ГБ ОЗУ**. Потребление памяти снижается автоматически: фоновые вкладки замораживаются и выгружаются с учётом свободной памяти, число процессов-рендереров ограничивается на слабых машинах, а переводы интерфейса загружаются только для активного языка.
 
@@ -232,22 +238,22 @@ DeepTiz Browser — **проект с открытым кодом, создан�
 
 - **Flatpak (рекомендуется для любого дистрибутива: Fedora, Arch, Debian, Ubuntu, openSUSE, Bazzite, SteamOS с Flatpak).**
   ```bash
-  flatpak install --user ./DeepTiz-Browser-1.2.9-linux-x64.flatpak
+  flatpak install --user ./DeepTiz-Browser-1.2.10-linux-x64.flatpak
   flatpak run io.github.tizz13.DeepTizBrowser
   ```
   В пакет встроен адрес runtime-репозитория Flathub; если Flatpak предложит установить runtime — подтверди (или заранее выполни `flatpak install --user flathub org.kde.Platform//6.11 io.qt.qtwebengine.BaseApp//6.11`). Обновления Flatpak приходят через `flatpak update` (встроенный апдейтер показывает подсказку и не трогает файлы Flatpak). Ошибка «Нет такого файла или каталога» означает, что `.flatpak` лежит в другой папке — сначала перейди в папку загрузок (`cd ~/Downloads` или `cd ~/Pobrane`).
 - **AppImage (один файл, работает без FUSE/libfuse2; любой x64-дистрибутив с glibc 2.35+).**
   ```bash
-  chmod +x DeepTiz-Browser-1.2.9-linux-x64.AppImage
-  ./DeepTiz-Browser-1.2.9-linux-x64.AppImage
+  chmod +x DeepTiz-Browser-1.2.10-linux-x64.AppImage
+  ./DeepTiz-Browser-1.2.10-linux-x64.AppImage
   ```
   Внутри AppImage собственный runtime, который распаковывает и запускает браузер без FUSE; если файловый менеджер открывает файл в текстовом редакторе вместо запуска — запусти командами из терминала выше.
 - **`.deb` для Debian/Ubuntu (только там, где есть `apt`).**
   ```bash
-  sudo apt install ./DeepTiz-Browser-1.2.9-linux-amd64.deb
+  sudo apt install ./DeepTiz-Browser-1.2.10-linux-amd64.deb
   ```
   Устанавливает `/usr/bin/deeptiz-browser`, ярлык в меню приложений (desktop entry), иконки hicolor, метаданные AppStream и документацию. Зависимости: Qt 6 Widgets/WebEngine/WebChannel/Qml/Svg/Network/Concurrent/Sql. На Fedora/Arch/openSUSE используй Flatpak или AppImage — команды `apt` там нет.
-- **`DeepTiz-Browser-1.2.9-linux-x64.tar.gz`** — портативный архив со структурой `usr/` (нужен системный Qt 6 WebEngine).
+- **`DeepTiz-Browser-1.2.10-linux-x64.tar.gz`** — портативный архив со структурой `usr/` (нужен системный Qt 6 WebEngine).
 
 Ярлык создаётся в меню приложений; для установки только для текущего пользователя можно скопировать `assets/deeptiz-browser.desktop` в `~/.local/share/applications/`.
 
@@ -271,18 +277,18 @@ ctest --test-dir build --output-on-failure
 Упаковка:
 ```bash
 BUILD_DIR=build DIST_DIR=dist ./packaging/linux/package.sh
-# dist/DeepTiz-Browser-1.2.9-linux-x64.tar.gz
-# dist/DeepTiz-Browser-1.2.9-linux-amd64.deb
+# dist/DeepTiz-Browser-1.2.10-linux-x64.tar.gz
+# dist/DeepTiz-Browser-1.2.10-linux-amd64.deb
 
 # AppImage (linuxdeploy/appimagetool скачаются в build/appimage-tools при первом запуске)
 BUILD_DIR=build DIST_DIR=dist ./packaging/linux/appimage.sh
-# dist/DeepTiz-Browser-1.2.9-linux-x64.AppImage
+# dist/DeepTiz-Browser-1.2.10-linux-x64.AppImage
 
 # Flatpak-пакет (нужны flatpak-builder и org.kde.Platform/org.kde.Sdk/io.qt.qtwebengine.BaseApp 6.11)
 flatpak-builder --user --force-clean --disable-rofiles-fuse --default-branch=stable \
   --repo=flatpak-repo build-flatpak packaging/flatpak/io.github.tizz13.DeepTizBrowser.yml
 flatpak build-bundle --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo \
-  flatpak-repo dist/DeepTiz-Browser-1.2.9-linux-x64.flatpak \
+  flatpak-repo dist/DeepTiz-Browser-1.2.10-linux-x64.flatpak \
   io.github.tizz13.DeepTizBrowser stable
 ```
 
@@ -294,7 +300,7 @@ cmake --build build --config Release
 ctest --test-dir build -C Release --output-on-failure
 pwsh packaging/windows/package.ps1 -BuildDir build -Configuration Release
 ```
-Скрипт запускает `windeployqt` и создаёт `dist/DeepTiz-Browser-1.2.9-win64.zip`. Скрипт Inno Setup `packaging/windows/deeptiz.iss` собирает установщик `.exe` с ярлыками в меню «Пуск» и на рабочем столе.
+Скрипт запускает `windeployqt` и создаёт `dist/DeepTiz-Browser-1.2.10-win64.zip`. Скрипт Inno Setup `packaging/windows/deeptiz.iss` собирает установщик `.exe` с ярлыками в меню «Пуск» и на рабочем столе.
 
 ### Непрерывная интеграция и релизы
 - `.github/workflows/ci.yml`: собирает и тестирует Linux и Windows на каждый push/PR, загружает пакеты.
@@ -330,7 +336,7 @@ assets/            логотипы, иконки, Windows .rc/.ico, desktop ent
 docs/              архитектура и медиа для README (скриншоты, GIF)
 packaging/         упаковка для Linux (.deb/tar.gz/AppImage/Flatpak) и Windows (windeployqt/Inno Setup)
 resources/
-  pages/           внутренние страницы deeptiz:// (newtab, settings, history, bookmarks, downloads, welcome, error)
+  pages/           внутренние страницы deeptiz:// (newtab, settings, history, bookmarks, downloads, welcome, setup, error)
   scripts/         typingfx.js, livewall.js, widgets.js, fontfx.js, i18n/<lang>.js, stealth/antifp
   i18n/            словари по языкам (meta.json + <lang>.json), генерируются tools/build_i18n.py
   fonts/           17 встроенных шрифтов (TTF + WOFF2) и уведомления OFL

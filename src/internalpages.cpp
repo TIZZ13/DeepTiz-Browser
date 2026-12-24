@@ -17,7 +17,7 @@ const QStringList& pageHosts()
     static const QStringList hosts = {
         QStringLiteral("newtab"), QStringLiteral("settings"), QStringLiteral("history"),
         QStringLiteral("bookmarks"), QStringLiteral("downloads"), QStringLiteral("error"),
-        QStringLiteral("welcome")
+        QStringLiteral("welcome"), QStringLiteral("setup")
     };
     return hosts;
 }

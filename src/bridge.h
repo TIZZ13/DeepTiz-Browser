@@ -31,6 +31,9 @@ public:
     Q_INVOKABLE QString getWallpaperDataUrl();
     Q_INVOKABLE QVariantMap importFirefoxCookies();
     Q_INVOKABLE QVariantMap finishOnboarding();
+    Q_INVOKABLE QVariantMap finishFirstRunSetup();
+    Q_INVOKABLE bool isDefaultBrowser();
+    Q_INVOKABLE QVariantMap makeDefaultBrowser();
     Q_INVOKABLE QVariantMap exportBookmarksFile();
     Q_INVOKABLE QVariantMap importBookmarksFile();
     Q_INVOKABLE QVariantMap exportSettingsFile();

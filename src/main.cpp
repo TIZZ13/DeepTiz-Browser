@@ -98,6 +98,19 @@ static void prepareBootFlags()
     for (auto it = stored.constBegin(); it != stored.constEnd(); ++it) {
         if (boot.contains(it.key())) boot.insert(it.key(), it.value());
     }
+    // Keep the very first updated launch consistent with Settings migration:
+    // old fixed DoH endpoints must not be pinned before AppCore loads settings.
+    static const QStringList validProviders = { QStringLiteral("automatic"), QStringLiteral("cloudflare"),
+        QStringLiteral("quad9"), QStringLiteral("mullvad"), QStringLiteral("custom") };
+    QString provider = boot.value(QStringLiteral("dohProvider")).toString();
+    if (!validProviders.contains(provider)) provider = QStringLiteral("automatic");
+    if (!stored.contains(QStringLiteral("dohAutomaticMigrationDone"))
+        && (stored.isEmpty() || provider.isEmpty()
+            || provider == QLatin1String("cloudflare") || provider == QLatin1String("quad9"))) {
+        provider = QStringLiteral("automatic");
+        boot[QStringLiteral("dohUrl")] = QString();
+    }
+    boot[QStringLiteral("dohProvider")] = provider;
     Settings::applyChromiumFlags(boot);
 }
 
@@ -216,7 +229,7 @@ int main(int argc, char** argv)
 #ifdef DEEPTIZ_VERSION
     QCoreApplication::setApplicationVersion(QStringLiteral(DEEPTIZ_VERSION));
 #else
-    QCoreApplication::setApplicationVersion(QStringLiteral("1.2.9"));
+    QCoreApplication::setApplicationVersion(QStringLiteral("1.2.10"));
 #endif
 #if defined(Q_OS_WIN)
     SetCurrentProcessExplicitAppUserModelID(L"DeepTiz.Browser.1");

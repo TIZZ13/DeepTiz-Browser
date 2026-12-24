@@ -52,7 +52,7 @@ DeepTiz Browser is a feature-rich desktop browser with its own interface — not
 - **Useful new tab** — draggable widgets with collision physics, 3 visual styles, previews, and per-widget toggles.
 - **Firefox-grade workflows** — bookmarks toolbar with folders, nested folders, separators, inline rename and drag ghost; Firefox-style downloads panel; tab folders and pinned tabs.
 - **Power tools, no clutter** — command palette (Ctrl+K), Split View, screenshots, PDF export, view source, and DevTools.
-- **Speaks your language** — 28 languages with English as the default; switch any time in Settings or at the end of onboarding.
+- **Speaks your language** — 28 languages with English as the default; switch any time in Settings or during onboarding.
 - **Personal** — 17 bundled fonts including Terraria and Minecraft, typing animations and key sounds, smooth wheel scrolling with adjustable sensitivity, and a custom search-engine picker right in the new-tab search bar.
 - **Open source** — GPL-3.0-or-later, reproducible CMake builds, Linux + Windows CI, and unit tests.
 
@@ -64,6 +64,12 @@ DeepTiz Browser is an **AI-assisted, non-coder-maintained** open-source project:
 - The repository owner **TIZZ13 is not a programmer and does not write code manually**; tasks are described, reviewed, tested in daily use, and iterated together with AI.
 - AI-generated code is not guaranteed to be bug-free or secure. Reviews, independent audits, bug reports, and pull requests from experienced developers are very welcome.
 - Full statement: [AI_DISCLOSURE.md](AI_DISCLOSURE.md).
+
+## What's new in 1.2.10
+
+- **Clean out-of-the-box networking:** DNS-over-HTTPS now defaults to Chromium's automatic mode — system DNS with DoH when available, with safe fallback — instead of a fixed provider. Clean profiles and existing default profiles are migrated automatically; explicit Cloudflare/Mullvad/Quad9/custom choices are preserved. Fixes “Страница недоступна” on clean networks where a pinned DoH provider was blocked.
+- **First-run default-browser prompt:** the welcome tour ends with a new slide offering to make DeepTiz Browser the default browser (on Linux via the desktop portal/xdg settings; on Windows it opens the default-apps settings page), plus “Not now”. Existing profiles skip the first-run prompts.
+- **Quick setup after welcome:** a new glass-style setup page offers search engine, protection preset, theme, bookmarks bar, smooth scrolling and compact mode before opening the new tab; it can be skipped and is not shown again after completion.
 
 ## What's new in 1.2.9
 
@@ -124,7 +130,7 @@ DeepTiz Browser is an **AI-assisted, non-coder-maintained** open-source project:
 ## What's new in 1.2.0 (Hot Fix)
 
 - **Linux AppImage launch fixes.** The bundled runtime now starts without FUSE/libfuse2/fusermount by using its extract-and-run path automatically (no `--appimage-extract-and-run` needed). The AppImage bundles Qt Wayland platform plugins (`libqwayland-egl`/`libqwayland-generic`/`libqwayland`), shell/decoration plugins and the Wayland EGL client-buffer integration plugins (`wayland-graphics-integration-client`) so Wayland-only desktops work with accelerated rendering, and it is built on Ubuntu 22.04 for a lower glibc requirement (works on Debian 12, Ubuntu 22.04+ and Fedora 36+).
-- **Flatpak bundle improvement.** The `.flatpak` embeds the Flathub runtime repository URL so `flatpak install --user ./DeepTiz-Browser-1.2.9-linux-x64.flatpak` can resolve the required KDE/Qt WebEngine runtimes.
+- **Flatpak bundle improvement.** The `.flatpak` embeds the Flathub runtime repository URL so `flatpak install --user ./DeepTiz-Browser-1.2.10-linux-x64.flatpak` can resolve the required KDE/Qt WebEngine runtimes.
 - **Gemini prompt input fixed:** removed the floating duplicated ghost-glyph overlay for `contenteditable` rich editors and stopped attaching the typing mirror to hidden/off-screen/transparent clipboard textareas used by rich composers (Google AI Mode, Gemini/Quill). Typing animations stay inline for visible regular inputs and textareas; AI chat/search inputs now show plain native text without floating or top-left duplicated letters.
 - **No more flash of default settings:** internal pages now receive their saved state synchronously in the HTML (`window.__DT_BOOT_STATE`), so theme, wallpaper, font, language and settings controls are applied before the first paint instead of flashing defaults while QWebChannel loads.
 - **Deeper Windows 11 speedups:** the local proxy (when a VPN/proxy extension is actually installed) now runs on its own worker thread instead of relaying traffic through the UI thread, and extension background pages start after the first window appears. Combined with direct Chromium networking when no proxy extension exists and deferred startup work, launch, tab opening and page loading are much faster.
@@ -178,7 +184,7 @@ DeepTiz Browser is an **AI-assisted, non-coder-maintained** open-source project:
 - **Font picker**: 17 fonts (Inter, Terraria, Minecraft, JetBrains Mono, Unbounded, Russo One, Play, Comfortaa, Caveat, Pacifico, Lobster, Oswald, Philosopher, Lora, Handjet, Press Start 2P, Pixelify Sans), normalized for consistent visual size and applied to browser chrome, internal pages, widgets, and websites.
 - **Typing animations & key sounds**: 5 animation styles and 5 synthesized key sounds, live-adjustable volume. Works in address bar, Find bar, new tab, widgets note, and text fields on any website (bypasses site CSP via constructable stylesheets).
 - **Startup splash** (1 s; click/Esc skips the intro) with time-of-day greeting (Good morning / day / evening / night), animated scenery, and local time-aware mood.
-- **First-run onboarding**: 5 slides covering features, mouse/keyboard shortcuts, privacy, and language selection (English default).
+- **First-run onboarding**: 6 slides covering features, mouse/keyboard shortcuts, privacy, language selection (English default), and an offer to make DeepTiz the default browser. After welcome, a quick setup page helps choose search engine, protection preset, theme and interface options; both first-run steps are skipped for existing profiles.
 
 ### Browsing
 - **Command palette** (`Ctrl+K` / `Ctrl+Shift+P`): search open tabs, bookmarks, history, browser actions, URLs, and Google/Yandex queries; keyboard-driven.
@@ -197,7 +203,7 @@ DeepTiz Browser is an **AI-assisted, non-coder-maintained** open-source project:
 ### Privacy & Security
 - **No telemetry**: Chromium metrics, crash reporter, breakpad, domain reliability, component updater, field trials, background networking, client-side phishing detection, network time queries, and Optimization Guide model downloads are disabled.
 - Built-in ad/tracker blocker: hosts list, EasyList/EasyPrivacy/PGL/hosts lists (optional update), Adblock Plus network rules (`$third-party`, `$domain`, resource types, exceptions), custom filters.
-- HTTPS-only mode, tracking-parameter stripping, Referer trimming, DNT & Sec-GPC, hyperlink audit blocking, DNS prefetch toggle, DoH (Quad9/Cloudflare/Mullvad/custom), proxy modes (HTTP/SOCKS5).
+- HTTPS-only mode, tracking-parameter stripping, Referer trimming, DNT & Sec-GPC, hyperlink audit blocking, DNS prefetch toggle, DoH (automatic by default with system fallback, or explicit Quad9/Cloudflare/Mullvad/custom), proxy modes (HTTP/SOCKS5).
 - Anti-fingerprinting: deterministic Canvas/Audio noise, WebGL/navigator normalization, UTC timezone, WebRTC disabled.
 - Strict internal pages: isolated `deeptiz://` scheme, strict CSP, and a `QWebChannel` bridge that validates the calling page and window on every RPC.
 - Local heuristic download scanner (PE/ELF/Mach-O signatures, double extensions, MIME mismatch, Office VBA macros, active PDF content, suspicious scripts, EICAR). No file is uploaded.
@@ -222,8 +228,8 @@ DeepTiz Browser is an **AI-assisted, non-coder-maintained** open-source project:
 
 ### Windows 10/11
 Download from [Releases](https://github.com/TIZZ13/DeepTiz-Browser/releases):
-- **`DeepTiz-Browser-1.2.9-win64-setup.exe`** — installer with Start Menu and Desktop shortcuts, uninstaller, and bundled Qt WebEngine runtime.
-- **`DeepTiz-Browser-1.2.9-win64.zip`** — portable build.
+- **`DeepTiz-Browser-1.2.10-win64-setup.exe`** — installer with Start Menu and Desktop shortcuts, uninstaller, and bundled Qt WebEngine runtime.
+- **`DeepTiz-Browser-1.2.10-win64.zip`** — portable build.
 
 System requirements: Windows 10/11 x64, GPU with WebGL, **2 GB RAM**. Memory usage is kept low automatically: background tabs are frozen and unloaded based on available RAM, renderer processes are capped on low-memory systems, and interface translations are loaded only for the active language.
 
@@ -232,22 +238,22 @@ Before running the commands below, open a terminal in the folder where you downl
 
 - **Flatpak (recommended for any distribution: Fedora, Arch, Debian, Ubuntu, openSUSE, Bazzite, SteamOS with Flatpak).**
   ```bash
-  flatpak install --user ./DeepTiz-Browser-1.2.9-linux-x64.flatpak
+  flatpak install --user ./DeepTiz-Browser-1.2.10-linux-x64.flatpak
   flatpak run io.github.tizz13.DeepTizBrowser
   ```
   The bundle embeds the Flathub runtime repo; if Flatpak asks to install the runtime, confirm it (or run `flatpak install --user flathub org.kde.Platform//6.11 io.qt.qtwebengine.BaseApp//6.11` first). Flatpak updates are delivered through `flatpak update` (the in-app updater shows a note instead of replacing Flatpak files). The error “No such file or directory” means the `.flatpak` file is not in the current folder — `cd` to your Downloads folder first.
 - **AppImage (single file, works without FUSE/libfuse2; any x64 distribution with glibc 2.35+).**
   ```bash
-  chmod +x DeepTiz-Browser-1.2.9-linux-x64.AppImage
-  ./DeepTiz-Browser-1.2.9-linux-x64.AppImage
+  chmod +x DeepTiz-Browser-1.2.10-linux-x64.AppImage
+  ./DeepTiz-Browser-1.2.10-linux-x64.AppImage
   ```
   The AppImage includes a custom runtime that extracts and starts without FUSE; if your file manager opens it in a text editor instead of running, use the terminal commands above.
 - **Debian/Ubuntu `.deb` (only for distributions that have `apt`).**
   ```bash
-  sudo apt install ./DeepTiz-Browser-1.2.9-linux-amd64.deb
+  sudo apt install ./DeepTiz-Browser-1.2.10-linux-amd64.deb
   ```
   Installs `/usr/bin/deeptiz-browser`, desktop entry (application menu shortcut), hicolor icons, AppStream metadata, and docs. Dependencies include Qt 6 Widgets/WebEngine/WebChannel/Qml/Svg/Network/Concurrent/Sql. On Fedora/Arch/openSUSE use Flatpak or AppImage instead — `apt` does not exist there.
-- **`DeepTiz-Browser-1.2.9-linux-x64.tar.gz`** — portable archive with `usr/` layout (requires system Qt 6 WebEngine installed).
+- **`DeepTiz-Browser-1.2.10-linux-x64.tar.gz`** — portable archive with `usr/` layout (requires system Qt 6 WebEngine installed).
 
 A desktop shortcut is created in the application menu; you can also copy `assets/deeptiz-browser.desktop` to `~/.local/share/applications/` for a per-user install.
 
@@ -271,18 +277,18 @@ ctest --test-dir build --output-on-failure
 Package:
 ```bash
 BUILD_DIR=build DIST_DIR=dist ./packaging/linux/package.sh
-# dist/DeepTiz-Browser-1.2.9-linux-x64.tar.gz
-# dist/DeepTiz-Browser-1.2.9-linux-amd64.deb
+# dist/DeepTiz-Browser-1.2.10-linux-x64.tar.gz
+# dist/DeepTiz-Browser-1.2.10-linux-amd64.deb
 
 # AppImage (downloads linuxdeploy/appimagetool into build/appimage-tools on first run)
 BUILD_DIR=build DIST_DIR=dist ./packaging/linux/appimage.sh
-# dist/DeepTiz-Browser-1.2.9-linux-x64.AppImage
+# dist/DeepTiz-Browser-1.2.10-linux-x64.AppImage
 
 # Flatpak bundle (requires flatpak-builder and org.kde.Platform/org.kde.Sdk/io.qt.qtwebengine.BaseApp 6.11)
 flatpak-builder --user --force-clean --disable-rofiles-fuse --default-branch=stable \
   --repo=flatpak-repo build-flatpak packaging/flatpak/io.github.tizz13.DeepTizBrowser.yml
 flatpak build-bundle --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo \
-  flatpak-repo dist/DeepTiz-Browser-1.2.9-linux-x64.flatpak \
+  flatpak-repo dist/DeepTiz-Browser-1.2.10-linux-x64.flatpak \
   io.github.tizz13.DeepTizBrowser stable
 ```
 
@@ -294,7 +300,7 @@ cmake --build build --config Release
 ctest --test-dir build -C Release --output-on-failure
 pwsh packaging/windows/package.ps1 -BuildDir build -Configuration Release
 ```
-The script runs `windeployqt` and creates `dist/DeepTiz-Browser-1.2.9-win64.zip`. The Inno Setup script `packaging/windows/deeptiz.iss` builds the `.exe` installer (Start Menu + Desktop shortcut).
+The script runs `windeployqt` and creates `dist/DeepTiz-Browser-1.2.10-win64.zip`. The Inno Setup script `packaging/windows/deeptiz.iss` builds the `.exe` installer (Start Menu + Desktop shortcut).
 
 ### Continuous Integration & Releases
 - `.github/workflows/ci.yml`: builds and tests Linux and Windows on every push/PR, uploads packages.
@@ -330,7 +336,7 @@ assets/            logos, icons, Windows .rc/.ico, desktop entry, AppStream meta
 docs/              architecture and README media (screenshots, GIF)
 packaging/         Linux (.deb/tar.gz/AppImage/Flatpak) and Windows (windeployqt/Inno Setup) packaging
 resources/
-  pages/           internal deeptiz:// pages (newtab, settings, history, bookmarks, downloads, welcome, error)
+  pages/           internal deeptiz:// pages (newtab, settings, history, bookmarks, downloads, welcome, setup, error)
   scripts/         typingfx.js, livewall.js, widgets.js, fontfx.js, i18n/<lang>.js, stealth/antifp
   i18n/            per-language dictionaries (meta.json + <lang>.json), generated by tools/build_i18n.py
   fonts/           17 bundled fonts (TTF + WOFF2) and OFL notices

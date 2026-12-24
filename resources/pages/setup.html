@@ -1,0 +1,500 @@
+<!doctype html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Быстрая настройка — DeepTiz Browser</title>
+    <link rel="icon" href="/assets/logo-64.png">
+    <link rel="stylesheet" href="/assets/common.css">
+    <script>//__QWEBCHANNEL__</script>
+    <script src="/assets/common.js"></script>
+    <script>if (window.top !== window.self) { document.documentElement.innerHTML = ''; }</script>
+    <style>
+        html, body { height: 100%; }
+        body.setup {
+            margin: 0;
+            min-height: 100vh;
+            overflow-x: hidden;
+            background: var(--bgDeep);
+            color: var(--text);
+        }
+        .setup-bg {
+            position: fixed;
+            inset: -12%;
+            z-index: 0;
+            pointer-events: none;
+            background:
+                radial-gradient(46% 44% at 14% 16%, color-mix(in srgb, var(--accent) 34%, transparent) 0%, transparent 72%),
+                radial-gradient(42% 40% at 86% 22%, rgba(150, 126, 176, .15) 0%, transparent 72%),
+                radial-gradient(54% 48% at 52% 92%, color-mix(in srgb, var(--accent) 22%, transparent) 0%, transparent 74%);
+            filter: blur(14px) saturate(104%);
+            opacity: .85;
+        }
+        .setup-page {
+            position: relative;
+            z-index: 1;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            padding: 22px 34px 56px;
+        }
+        .setup-top {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 16px;
+        }
+        .setup-brand {
+            display: inline-flex;
+            align-items: center;
+            gap: 11px;
+            font-size: 14px;
+            font-weight: 600;
+            letter-spacing: -.01em;
+        }
+        .setup-brand img { width: 30px; height: 30px; border-radius: 9px; display: block; }
+        .setup-step {
+            font-size: 11px;
+            color: var(--muted);
+            padding: 5px 10px;
+            border-radius: 999px;
+            border: 1px solid var(--border);
+            background: rgba(255, 255, 255, .035);
+        }
+        .setup-main {
+            width: 100%;
+            max-width: 900px;
+            margin: 0 auto;
+            padding: 44px 0 10px;
+        }
+        .setup-eyebrow {
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+            padding: 5px 10px;
+            border-radius: 999px;
+            border: 1px solid color-mix(in srgb, var(--accent) 42%, var(--border));
+            background: color-mix(in srgb, var(--accent) 16%, transparent);
+            color: var(--accentText);
+            font-size: 10.5px;
+            font-weight: 600;
+            letter-spacing: .09em;
+            text-transform: uppercase;
+            margin-bottom: 16px;
+        }
+        .setup-eyebrow svg { width: 12px; height: 12px; }
+        .setup-head h1 {
+            margin: 0;
+            font-size: clamp(28px, 4vw, 44px);
+            line-height: 1.08;
+            letter-spacing: -.035em;
+            font-weight: 600;
+        }
+        .setup-head p {
+            margin: 10px 0 0;
+            max-width: 620px;
+            font-size: 14px;
+            line-height: 1.5;
+            color: var(--muted);
+        }
+        .setup-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 12px;
+            margin-top: 26px;
+        }
+        .setup-card {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 18px;
+            padding: 17px 18px 18px;
+            backdrop-filter: blur(18px);
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, .035);
+        }
+        .setup-card.span2 { grid-column: 1 / -1; }
+        .setup-card-head { display: flex; align-items: flex-start; gap: 11px; margin-bottom: 13px; }
+        .setup-ic {
+            width: 32px;
+            height: 32px;
+            flex-shrink: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 10px;
+            color: var(--accentText);
+            background: color-mix(in srgb, var(--accent) 18%, transparent);
+        }
+        .setup-ic svg { width: 16px; height: 16px; }
+        .setup-card h2 { margin: 0; font-size: 13.5px; font-weight: 600; }
+        .setup-card-head p { margin: 3px 0 0; font-size: 11.5px; line-height: 1.45; color: var(--muted); }
+        .setup-seg {
+            display: flex;
+            gap: 6px;
+            flex-wrap: wrap;
+        }
+        .setup-chip {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 7px;
+            min-height: 34px;
+            padding: 6px 13px;
+            border-radius: 10px;
+            border: 1px solid var(--border);
+            background: rgba(255, 255, 255, .035);
+            color: var(--muted);
+            font: inherit;
+            font-size: 12px;
+            font-weight: 500;
+            cursor: pointer;
+            transition: background .16s var(--ease), border-color .16s var(--ease), color .16s var(--ease), transform .16s var(--ease);
+        }
+        .setup-chip:hover { background: rgba(255, 255, 255, .075); border-color: var(--borderStrong); color: var(--text); }
+        .setup-chip:active { transform: scale(.985); }
+        .setup-chip.active {
+            background: color-mix(in srgb, var(--accent) 24%, transparent);
+            border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
+            color: var(--text);
+        }
+        .setup-presets { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+        .setup-preset {
+            display: flex;
+            flex-direction: column;
+            align-items: flex-start;
+            gap: 3px;
+            padding: 10px 12px;
+            border-radius: 12px;
+            border: 1px solid var(--border);
+            background: rgba(255, 255, 255, .03);
+            color: var(--text);
+            font: inherit;
+            text-align: left;
+            cursor: pointer;
+            transition: background .16s var(--ease), border-color .16s var(--ease), transform .16s var(--ease);
+        }
+        .setup-preset:hover { background: rgba(255, 255, 255, .065); border-color: var(--borderStrong); }
+        .setup-preset:active { transform: scale(.985); }
+        .setup-preset.active {
+            background: color-mix(in srgb, var(--accent) 22%, transparent);
+            border-color: color-mix(in srgb, var(--accent) 58%, var(--border));
+        }
+        .setup-preset b { font-size: 12px; font-weight: 600; }
+        .setup-preset span { font-size: 10.5px; line-height: 1.38; color: var(--muted); }
+        .setup-themes { display: flex; flex-wrap: wrap; gap: 7px; margin-bottom: 15px; }
+        .setup-toggle-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 14px;
+            padding: 9px 0;
+            border-top: 1px solid rgba(255, 255, 255, .055);
+        }
+        .setup-toggle-row:first-of-type { border-top: none; }
+        .setup-toggle-row b { display: block; font-size: 12px; font-weight: 500; }
+        .setup-toggle-row span { display: block; font-size: 11px; color: var(--muted); margin-top: 1px; }
+        .setup-switch { position: relative; width: 38px; height: 22px; flex-shrink: 0; display: inline-block; }
+        .setup-switch input { position: absolute; opacity: 0; width: 0; height: 0; }
+        .setup-switch i {
+            position: absolute;
+            inset: 0;
+            border-radius: 999px;
+            background: rgba(255, 255, 255, .13);
+            border: 1px solid rgba(255, 255, 255, .1);
+            transition: background .16s var(--ease), border-color .16s var(--ease);
+            cursor: pointer;
+        }
+        .setup-switch i::after {
+            content: '';
+            position: absolute;
+            top: 2px;
+            left: 2px;
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            background: #fff;
+            box-shadow: 0 1px 4px rgba(0, 0, 0, .35);
+            transition: transform .16s var(--ease);
+        }
+        .setup-switch input:checked + i {
+            background: color-mix(in srgb, var(--accent) 78%, #fff 6%);
+            border-color: color-mix(in srgb, var(--accent) 65%, #fff 12%);
+        }
+        .setup-switch input:checked + i::after { transform: translateX(16px); }
+        .setup-default-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; }
+        .setup-default-status { font-size: 11.5px; color: var(--muted); line-height: 1.45; flex: 1; min-width: 180px; }
+        .setup-actions {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
+            margin-top: 24px;
+        }
+        .setup-btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            border: 1px solid var(--border);
+            background: rgba(255, 255, 255, .045);
+            color: var(--text);
+            font: inherit;
+            font-size: 13px;
+            font-weight: 500;
+            padding: 10px 16px;
+            border-radius: 11px;
+            cursor: pointer;
+            transition: background .16s var(--ease), border-color .16s var(--ease), transform .16s var(--ease), opacity .16s var(--ease);
+        }
+        .setup-btn:hover { background: rgba(255, 255, 255, .085); border-color: var(--borderStrong); }
+        .setup-btn:active { transform: scale(.985); }
+        .setup-btn.primary {
+            background: var(--accent);
+            border-color: color-mix(in srgb, var(--accent) 75%, white 12%);
+            color: #fff;
+        }
+        .setup-btn.primary:hover { background: var(--accentHover); }
+        .setup-btn.ghost { background: transparent; }
+        .setup-btn.small { padding: 7px 12px; font-size: 12px; border-radius: 9px; }
+        .setup-btn:disabled { opacity: .5; cursor: default; }
+        .setup-btn svg { width: 15px; height: 15px; }
+        .setup-note { margin: 13px 0 0; font-size: 11.5px; color: var(--muted); }
+        @media (max-width: 720px) {
+            .setup-page { padding: 20px 18px 44px; }
+            .setup-main { padding-top: 28px; }
+            .setup-grid { grid-template-columns: 1fr; }
+            .setup-presets { grid-template-columns: 1fr; }
+        }
+        html.no-anim * { transition: none !important; animation: none !important; }
+    </style>
+</head>
+<body class="setup">
+    <div class="setup-bg" aria-hidden="true"></div>
+    <div class="setup-page">
+        <header class="setup-top">
+            <div class="setup-brand">
+                <img src="/assets/logo-64.png" alt="">
+                <span>DeepTiz Browser</span>
+            </div>
+            <span class="setup-step">Быстрая настройка</span>
+        </header>
+
+        <main class="setup-main">
+            <div class="setup-head">
+                <div class="setup-eyebrow">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
+                    После приветствия
+                </div>
+                <h1>Настроим под себя</h1>
+                <p>Пара быстрых переключателей для комфортной работы. Ничего не навязываем — всё можно поменять позже в настройках.</p>
+            </div>
+
+            <div class="setup-grid">
+                <section class="setup-card">
+                    <div class="setup-card-head">
+                        <div class="setup-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4-4"/></svg></div>
+                        <div>
+                            <h2>Поиск</h2>
+                            <p>По умолчанию в адресной строке и на новой вкладке.</p>
+                        </div>
+                    </div>
+                    <div class="setup-seg" id="searchSeg">
+                        <button type="button" class="setup-chip" data-search="yandex">Яндекс</button>
+                        <button type="button" class="setup-chip" data-search="google">Google</button>
+                    </div>
+                </section>
+
+                <section class="setup-card">
+                    <div class="setup-card-head">
+                        <div class="setup-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18a14 14 0 0 1 0-18"/></svg></div>
+                        <div>
+                            <h2>Браузер по умолчанию</h2>
+                            <p>Чтобы ссылки из других программ открывались в DeepTiz.</p>
+                        </div>
+                    </div>
+                    <div class="setup-default-row">
+                        <span class="setup-default-status" id="setupDefaultStatus">Проверяю текущий выбор…</span>
+                        <button type="button" class="setup-btn small" id="setupDefaultBtn">Сделать основным</button>
+                    </div>
+                </section>
+
+                <section class="setup-card span2">
+                    <div class="setup-card-head">
+                        <div class="setup-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4 6v6c0 5 3.4 8.2 8 9 4.6-.8 8-4 8-9V6z"/><path d="m9 12 2 2 4-4"/></svg></div>
+                        <div>
+                            <h2>Защита</h2>
+                            <p>Блокировка рекламы и слежки уже включена. Выбери желаемый уровень — потом можно изменить или настроить вручную.</p>
+                        </div>
+                    </div>
+                    <div class="setup-presets" id="presetSeg">
+                        <button type="button" class="setup-preset" data-preset="standard"><b>Стандартная</b><span>Баланс приватности и максимальной совместимости сайтов.</span></button>
+                        <button type="button" class="setup-preset" data-preset="strict"><b>Строгая</b><span>Больше блокировки: всплывающие окна, рефереры, трекеры.</span></button>
+                        <button type="button" class="setup-preset" data-preset="maximum"><b>Максимальная</b><span>Строгие правила, блокировка сторонних запросов и очистка при выходе.</span></button>
+                    </div>
+                </section>
+
+                <section class="setup-card span2">
+                    <div class="setup-card-head">
+                        <div class="setup-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 9h18"/></svg></div>
+                        <div>
+                            <h2>Внешний вид и удобство</h2>
+                            <p>Тема и поведение интерфейса. Меняется сразу, без перезапуска.</p>
+                        </div>
+                    </div>
+                    <div class="setup-themes" id="themeSeg">
+                        <button type="button" class="setup-chip" data-theme="abyss">Бездна</button>
+                        <button type="button" class="setup-chip" data-theme="midnight">Полночь</button>
+                        <button type="button" class="setup-chip" data-theme="slate">Графит</button>
+                        <button type="button" class="setup-chip" data-theme="ocean">Океан</button>
+                        <button type="button" class="setup-chip" data-theme="carbon">Уголь</button>
+                    </div>
+                    <div class="setup-toggle-row">
+                        <div><b>Панель закладок</b><span>Показывать панель под адресной строкой.</span></div>
+                        <label class="setup-switch"><input type="checkbox" data-key="showBookmarksBar"><i></i></label>
+                    </div>
+                    <div class="setup-toggle-row">
+                        <div><b>Плавная прокрутка</b><span>Мягкое движение страницы при прокрутке.</span></div>
+                        <label class="setup-switch"><input type="checkbox" data-key="smoothScrolling"><i></i></label>
+                    </div>
+                    <div class="setup-toggle-row">
+                        <div><b>Компактный интерфейс</b><span>Меньше отступов — больше места для страниц.</span></div>
+                        <label class="setup-switch"><input type="checkbox" data-key="compactMode"><i></i></label>
+                    </div>
+                </section>
+            </div>
+
+            <div class="setup-actions">
+                <button type="button" class="setup-btn primary" id="startBtn">Начать работу
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>
+                </button>
+                <button type="button" class="setup-btn ghost" id="skipBtn">Пропустить настройку</button>
+            </div>
+            <p class="setup-note">Все параметры можно изменить позже в Настройках (Ctrl+,).</p>
+        </main>
+    </div>
+
+    <script>
+    (function () {
+        'use strict';
+        var $ = function (id) { return document.getElementById(id); };
+        var current = null;
+        var finishing = false;
+        var defaultBtn = $('setupDefaultBtn');
+        var defaultStatus = $('setupDefaultStatus');
+
+        function applyState(st) {
+            if (!st || !st.settings) return;
+            current = st;
+            var s = st.settings;
+            document.querySelectorAll('#searchSeg [data-search]').forEach(function (el) {
+                el.classList.toggle('active', el.dataset.search === (s.searchEngine || 'yandex'));
+            });
+            document.querySelectorAll('#presetSeg [data-preset]').forEach(function (el) {
+                el.classList.toggle('active', el.dataset.preset === (s.privacyPreset || 'standard'));
+            });
+            document.querySelectorAll('#themeSeg [data-theme]').forEach(function (el) {
+                el.classList.toggle('active', el.dataset.theme === (s.theme || 'abyss'));
+            });
+            document.querySelectorAll('.setup-switch input[data-key]').forEach(function (el) {
+                el.checked = !!s[el.dataset.key];
+            });
+        }
+
+        function withResult(res, fn) {
+            if (res && typeof res.then === 'function') return res.then(fn).catch(function () {});
+            try { fn(res); } catch (e) {}
+            return null;
+        }
+
+        function setSetting(key, value) {
+            if (!window.deep || !deep.setSetting) return;
+            withResult(deep.setSetting(key, value), function (res) {
+                if (res && res.settings) applyState(res);
+            });
+        }
+
+        function finish() {
+            if (finishing) return;
+            finishing = true;
+            var startBtn = $('startBtn');
+            if (startBtn) startBtn.disabled = true;
+            var fallback = function () {
+                try { if (window.deep && deep.openUrl) deep.openUrl('deeptiz://newtab'); } catch (e) {}
+            };
+            if (!window.deep || !deep.finishFirstRunSetup) { fallback(); return; }
+            try {
+                var res = deep.finishFirstRunSetup();
+                if (res && typeof res.then === 'function') {
+                    res.then(function (r) { if (!r || !r.ok) fallback(); }).catch(function () {
+                        finishing = false;
+                        if (startBtn) startBtn.disabled = false;
+                        fallback();
+                    });
+                } else if (!res || !res.ok) {
+                    fallback();
+                }
+            } catch (e) {
+                finishing = false;
+                if (startBtn) startBtn.disabled = false;
+                fallback();
+            }
+        }
+
+        document.querySelectorAll('#searchSeg [data-search]').forEach(function (el) {
+            el.addEventListener('click', function () { setSetting('searchEngine', el.dataset.search); });
+        });
+        document.querySelectorAll('#presetSeg [data-preset]').forEach(function (el) {
+            el.addEventListener('click', function () {
+                if (!window.deep || !deep.applyPrivacyPreset) return;
+                withResult(deep.applyPrivacyPreset(el.dataset.preset), function (res) {
+                    if (res && res.settings) applyState(res);
+                });
+            });
+        });
+        document.querySelectorAll('#themeSeg [data-theme]').forEach(function (el) {
+            el.addEventListener('click', function () {
+                var theme = el.dataset.theme;
+                if (window.DT && DT.applyTheme) DT.applyTheme(theme);
+                setSetting('theme', theme);
+            });
+        });
+        document.querySelectorAll('.setup-switch input[data-key]').forEach(function (el) {
+            el.addEventListener('change', function () { setSetting(el.dataset.key, !!el.checked); });
+        });
+        if (defaultBtn) {
+            defaultBtn.addEventListener('click', function () {
+                if (!window.deep || !deep.makeDefaultBrowser) return;
+                defaultBtn.disabled = true;
+                if (defaultStatus) defaultStatus.textContent = 'Запрашиваю у системы…';
+                withResult(deep.makeDefaultBrowser(), function (res) {
+                    defaultBtn.disabled = false;
+                    var ok = !!(res && (res.isDefault || res.ok));
+                    if (defaultStatus) defaultStatus.textContent = (res && res.message) || (ok ? 'Готово: DeepTiz выбран браузером по умолчанию.' : 'Не удалось подтвердить автоматически — выбери DeepTiz в настройках системы.');
+                    if (ok && defaultBtn) defaultBtn.textContent = 'Основной';
+                });
+            });
+        }
+        $('startBtn').addEventListener('click', finish);
+        $('skipBtn').addEventListener('click', finish);
+
+        var bootState = DT.bootState ? DT.bootState() : null;
+        if (bootState && bootState.settings) applyState(bootState);
+
+        DT.connect(function (deep) {
+            if (!deep) return;
+            deep.getState().then(function (st) {
+                applyState(st);
+            }).catch(function () {});
+            if (deep.isDefaultBrowser) {
+                Promise.resolve(deep.isDefaultBrowser()).then(function (yes) {
+                    if (defaultStatus) defaultStatus.textContent = yes
+                        ? 'DeepTiz уже выбран браузером по умолчанию.'
+                        : 'Сейчас не выбран. Можно назначить прямо отсюда.';
+                    if (yes && defaultBtn) defaultBtn.textContent = 'Основной';
+                }).catch(function () {
+                    if (defaultStatus) defaultStatus.textContent = 'Можно выбрать DeepTiz в настройках системы.';
+                });
+            }
+        });
+    })();
+    </script>
+</body>
+</html>

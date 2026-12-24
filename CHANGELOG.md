@@ -2,6 +2,16 @@
 
 All notable changes to DeepTiz Browser are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.2.10] — 2026-12-24
+
+### Added
+- **First-run default-browser prompt:** the welcome tour now has a 6th slide offering to make DeepTiz the default browser (Linux `xdg-settings`/`xdg-mime` with portal fallback, Windows opens default-apps settings) or skip.
+- **Post-welcome quick setup page (`deeptiz://setup`):** glass-style first-run page for search engine, protection preset, theme, bookmarks bar, smooth scrolling and compact mode; skipping or finishing marks setup done and opens the new tab.
+- **Unit tests and isolated probes** for automatic DoH flags, old-profile migrations, default-browser buttons, onboarding persistence, and clean-profile network defaults.
+
+### Fixed
+- **Clean out-of-the-box networking / “Страница недоступна”:** DoH now defaults to Chromium automatic mode (system DNS with DoH when available and safe fallback) instead of a pinned Cloudflare template that fails on networks where that provider is blocked. Existing default profiles migrate automatically; explicit Mullvad/custom choices are preserved; explicit Cloudflare/Quad9/custom options remain available.
+
 ## [1.2.9] — 2026-12-24
 
 ### Added

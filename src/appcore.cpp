@@ -388,6 +388,14 @@ void AppCore::start(const QStringList& args)
             } else if (mode == QLatin1String("homepage") && !m_settings->str(QStringLiteral("homepage")).trimmed().isEmpty()) {
                 initial << urlFromInput(m_settings->str(QStringLiteral("homepage"))).toString();
             }
+        } else if (!privateFlag && !m_settings->flag(QStringLiteral("setupDone"))) {
+            // После приветствия один раз предлагаем быстро настроить браузер.
+            initial << QStringLiteral("deeptiz://setup");
+            if (mode == QLatin1String("restore") && !m_restoreUrls.isEmpty()) {
+                initial += m_restoreUrls;
+            } else if (mode == QLatin1String("homepage") && !m_settings->str(QStringLiteral("homepage")).trimmed().isEmpty()) {
+                initial << urlFromInput(m_settings->str(QStringLiteral("homepage"))).toString();
+            }
         } else if (mode == QLatin1String("restore") && !m_restoreUrls.isEmpty()) {
             initial = m_restoreUrls;
         } else if (mode == QLatin1String("homepage") && !m_settings->str(QStringLiteral("homepage")).trimmed().isEmpty()) {

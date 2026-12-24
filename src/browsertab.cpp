@@ -116,7 +116,7 @@ bool BrowserPage::acceptNavigationRequest(const QUrl& url, NavigationType type, 
             static const QStringList pages = {
                 QStringLiteral("newtab"), QStringLiteral("settings"), QStringLiteral("history"),
                 QStringLiteral("bookmarks"), QStringLiteral("downloads"), QStringLiteral("error"),
-                QStringLiteral("welcome")
+                QStringLiteral("welcome"), QStringLiteral("setup")
             };
             if (!pages.contains(url.host().toLower())) return false;
             // Внутренние страницы открываются только из наших страниц/адресной строки
