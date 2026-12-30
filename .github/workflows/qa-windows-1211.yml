@@ -1,4 +1,4 @@
-name: QA Windows 1.2.11 (evidence only, no binary upload)
+name: QA Windows 1.2.11 (final verified candidate only)
 
 on:
   push:
@@ -31,6 +31,21 @@ jobs:
           if ((git rev-parse HEAD).Trim() -ne 'e76209ed5697dc54827eed152394c765f1a83adc') { throw 'Unexpected source commit' }
           if (git status --porcelain --untracked-files=no) { throw 'Unexpected tracked modifications' }
           if ((Get-Content .github/qt-version -Raw).Trim() -ne '6.12.1') { throw 'Unexpected Qt version' }
+      - name: Gate final Windows packaging on verified public corresponding source and notices
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $r = Invoke-RestMethod 'https://api.github.com/repos/TIZZ13/DeepTiz-Browser/releases/tags/v1.2.11'
+          $expected = @(
+            @{name='DeepTiz-Browser-1.2.11-third-party-sources.tar';size=1526784000;sha='c1324be805c312d6bd623a8b79a264b99051d36eb67aa0ddda31b04523471a2b'},
+            @{name='QT-6.12.1-WebEngine-6.140.1-SOURCE-LICENSE-TEXTS.zip';size=2577688;sha='62ffa2fac93b124e7bedff8a61fbb201c787b309a3d39fe779c7cca4bee46bfa'},
+            @{name='THIRD-PARTY-SOURCE-REBUILD.md';size=11240;sha='c5e10771420b3ebc2d4cfd3f8fa2d643a294c89a8299bb4b4f7b480bbc8ed6e2'},
+            @{name='THIRD-PARTY-SOURCE-MANIFEST.sha256';size=51597;sha='7e4595d7c6c88b1a6f7f8151e4f17fe960e5a0c315da614e8ebc3a949'}
+          )
+          foreach ($e in $expected) {
+            $a = @($r.assets | Where-Object { $_.name -eq $e.name })
+            if ($a.Count -ne 1 -or $a[0].state -ne 'uploaded' -or $a[0].size -ne $e.size -or $a[0].digest -ne ('sha256:'+$e.sha) -or $a[0].browser_download_url -ne ('https://github.com/TIZZ13/DeepTiz-Browser/releases/download/v1.2.11/'+$e.name)) { throw "Public source companion unavailable/mismatched: $($e.name)" }
+            Write-Host "PASS exact public asset $($e.name) $($e.size) $($e.sha)"
+          }
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
@@ -82,32 +97,41 @@ jobs:
             if (-not (Get-ChildItem $stage -Recurse -File -Filter $n | Select-Object -First 1)) { throw "Missing deployment item: $n" }
           }
           if ((Get-FileHash build\deeptiz-browser.exe -Algorithm SHA256).Hash -ne (Get-FileHash "$stage\deeptiz-browser.exe" -Algorithm SHA256).Hash) { throw 'Deployed application differs from the tested build' }
-          # Packaging-only correction: unmodified release CRT DLLs from official VS REDIST.
-          # Microsoft redistribution terms apply; this job generates evidence only, not public binaries.
-          if (-not $env:VCToolsRedistDir) { throw 'Official VS redistributable directory unavailable' }
-          $redist = (Resolve-Path $env:VCToolsRedistDir).Path
-          $dirs = @(Get-ChildItem (Join-Path $redist 'x64') -Directory | Where-Object { $_.Name -match '^Microsoft\.VC[0-9]+\.CRT$' })
-          if ($dirs.Count -ne 1) { throw 'Ambiguous official x64 release CRT' }
-          $crtDir = $dirs[0]
-          $records = @()
-          foreach ($dll in Get-ChildItem $crtDir.FullName -File -Filter '*.dll') {
-            if ($dll.Name -match '(?i)d\.dll$') { throw "Unexpected debug DLL: $($dll.Name)" }
-            $sig = Get-AuthenticodeSignature $dll.FullName
-            if ($sig.Status -ne 'Valid') { throw "Unverified official CRT signature: $($dll.Name) $($sig.Status)" }
-            $dest = Join-Path $stage $dll.Name
-            Copy-Item $dll.FullName $dest -Force
-            $hash = (Get-FileHash $dll.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
-            if ((Get-FileHash $dest -Algorithm SHA256).Hash.ToLowerInvariant() -ne $hash) { throw "CRT copy changed: $($dll.Name)" }
-            $records += [ordered]@{name=$dll.Name;version=$dll.VersionInfo.FileVersion;bytes=$dll.Length;sha256=$hash;signature='Valid';source=("VC/Redist/MSVC/"+(Split-Path $redist -Leaf)+"/x64/"+$crtDir.Name+"/"+$dll.Name)}
-          }
-          foreach ($required in @('msvcp140.dll','msvcp140_1.dll','vcruntime140.dll','vcruntime140_1.dll')) {
-            if (-not ($records | Where-Object { $_.name -eq $required })) { throw "Official app-local runtime missing $required" }
-          }
-          # The old stage only copied vc_redist.exe without running it. App-local deployment
-          # removes that unused installer in this disposable candidate stage, not system components.
+          # Conservative external prerequisite, no Microsoft VC installer or app-local CRT redistribution.
           if (Test-Path (Join-Path $stage 'vc_redist.x64.exe')) { Remove-Item -LiteralPath (Join-Path $stage 'vc_redist.x64.exe') }
-          $records | ConvertTo-Json -Depth 4 | Set-Content dist\MSVC-REDIST.json -Encoding utf8
-          Write-Host "App-local signed release CRT DLLs: $($records.Count)"
+          # Supported Windows already supplies D3DCompiler_47; do not redistribute a system copy.
+          if (Test-Path (Join-Path $stage 'd3dcompiler_47.dll')) { Remove-Item -LiteralPath (Join-Path $stage 'd3dcompiler_47.dll') }
+          $forbidden = @(Get-ChildItem $stage -Recurse -File | Where-Object { $_.Name -match '(?i)^(msvcp140.*\.dll|vcruntime140.*\.dll|concrt140\.dll|vc_redist.*\.exe|d3dcompiler_47\.dll)$' })
+          if ($forbidden.Count) { throw "Unexpected Microsoft prereq/system binaries in distributable stage: $($forbidden.Name -join ',')" }
+          if (-not $env:VCToolsVersion) { throw 'MSVC compiler version unavailable' }
+          $minimum = [version]$env:VCToolsVersion
+          $records = @()
+          foreach ($n in @('msvcp140.dll','msvcp140_1.dll','vcruntime140.dll','vcruntime140_1.dll','d3dcompiler_47.dll')) {
+            $f = Get-Item -LiteralPath (Join-Path "$env:SystemRoot\System32" $n)
+            $sig = Get-AuthenticodeSignature $f.FullName
+            if ($sig.Status -ne 'Valid') { throw "System prerequisite signature not valid: $n $($sig.Status)" }
+            $v = [regex]::Match($f.VersionInfo.FileVersion,'\d+\.\d+\.\d+(?:\.\d+)?').Value
+            if (-not $v) { throw "System prerequisite version not found: $n" }
+            if ($n -ne 'd3dcompiler_47.dll' -and [version]$v -lt $minimum) { throw "Hosted Windows runtime too old: $n $v < $minimum" }
+            $records += [ordered]@{name=$n;version=$v;bytes=$f.Length;sha256=(Get-FileHash $f.FullName -Algorithm SHA256).Hash.ToLowerInvariant();signature='Valid';origin='Windows System32, not redistributed'}
+          }
+          [ordered]@{minimum_runtime=$minimum.ToString();official_prerequisite='https://aka.ms/vc14/vc_redist.x64.exe';official_instructions='https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist?view=msvc-180';system_files=$records} | ConvertTo-Json -Depth 5 | Set-Content dist\MSVC-PREREQUISITE.json -Encoding utf8
+          @"
+          DeepTiz Browser 1.2.11 Windows x64 — prerequisites / Требования
+
+          Supported OS: Windows 10 1809 or later / Windows 11 x64.
+          Requires current Microsoft Visual C++ v14 Redistributable (x64), version at least $minimum.
+          If missing or too old, install the official Microsoft runtime before launching or installing DeepTiz.
+          Microsoft direct x64 download: https://aka.ms/vc14/vc_redist.x64.exe
+          Official instructions: https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist?view=msvc-180
+          The browser does not bundle, download or silently install this Microsoft component.
+
+          Поддерживаемая ОС: Windows 10 1809 или новее / Windows 11 x64.
+          Нужен актуальный Microsoft Visual C++ v14 Redistributable (x64), не старее $minimum.
+          Если его нет или версия слишком старая, сначала установи официальный компонент по ссылке Microsoft выше.
+          DeepTiz не включает, не скачивает и не устанавливает этот компонент автоматически.
+          "@ | Set-Content (Join-Path $stage 'WINDOWS-PREREQUISITES.txt') -Encoding utf8BOM
+          Write-Host "Verified genuine System32 CRT prerequisite, minimum build $minimum; no redistributed VC binaries."
       - name: Include Qt runtime provenance and license material
         run: |
           $ErrorActionPreference = 'Stop'
@@ -128,7 +152,7 @@ jobs:
             Copy-Item $sbom dist\qt-sdk-sbom -Recurse -Force
             Write-Host "Qt SDK SBOM files: $(@(Get-ChildItem $sbom -Recurse -File).Count)"
           } else { Write-Warning 'Qt SDK SBOM directory absent; full runtime source/notice review remains pending' }
-          Copy-Item dist\MSVC-REDIST.json (Join-Path $notices 'MSVC-REDIST.json')
+          Copy-Item dist\MSVC-PREREQUISITE.json (Join-Path $notices 'MSVC-PREREQUISITE.json')
           foreach ($n in @('dxcompiler.dll','dxil.dll')) {
             $version = (Get-Item (Join-Path $stage $n)).VersionInfo.ProductVersion
             if ($version -notmatch '21d28f727') { throw "DXC source correspondence changed: $n $version" }
@@ -138,78 +162,33 @@ jobs:
           if ((Get-FileHash (Join-Path $notices 'DXC-LICENSE.TXT') -Algorithm SHA256).Hash.ToLowerInvariant() -ne '27a49e35d1da96eba18fba54bc882667ff0ff8c0254f16f2b6e165d605ba7df8') { throw 'License text hash mismatch: DXC-LICENSE.TXT' }
           [IO.File]::WriteAllBytes((Join-Path $notices 'DXC-ThirdPartyNotices.txt'), [Convert]::FromBase64String('TWljcm9zb2Z0L0RpcmVjdFhTaGFkZXJDb21waWxlcgoKVEhJUkQtUEFSVFkgU09GVFdBUkUgTk9USUNFUyBBTkQgSU5GT1JNQVRJT04KCkRvIE5vdCBUcmFuc2xhdGUgb3IgTG9jYWxpemUKClRoaXMgcHJvamVjdCBpbmNvcnBvcmF0ZXMgY29tcG9uZW50cyBmcm9tIHRoZSBwcm9qZWN0cyBsaXN0ZWQgYmVsb3cuIFRoZQpvcmlnaW5hbCBjb3B5cmlnaHQgbm90aWNlcyBhbmQgdGhlIGxpY2Vuc2VzIHVuZGVyIHdoaWNoIE1pY3Jvc29mdCByZWNlaXZlZApzdWNoIGNvbXBvbmVudHMgYXJlIHNldCBmb3J0aCBiZWxvdy4gTWljcm9zb2Z0IHJlc2VydmVzIGFsbCByaWdodHMgbm90CmV4cHJlc3NseSBncmFudGVkIGhlcmVpbiwgd2hldGhlciBieSBpbXBsaWNhdGlvbiwgZXN0b3BwZWwgb3Igb3RoZXJ3aXNlLgoKCiogTExWTQoKPT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09CkxMVk0gUmVsZWFzZSBMaWNlbnNlCj09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PQpVbml2ZXJzaXR5IG9mIElsbGlub2lzL05DU0EKT3BlbiBTb3VyY2UgTGljZW5zZQoKQ29weXJpZ2h0IChjKSAyMDAzLTIwMTUgVW5pdmVyc2l0eSBvZiBJbGxpbm9pcyBhdCBVcmJhbmEtQ2hhbXBhaWduLgpBbGwgcmlnaHRzIHJlc2VydmVkLgoKRGV2ZWxvcGVkIGJ5OgoKICAgIExMVk0gVGVhbQoKICAgIFVuaXZlcnNpdHkgb2YgSWxsaW5vaXMgYXQgVXJiYW5hLUNoYW1wYWlnbgoKICAgIGh0dHA6Ly9sbHZtLm9yZwoKUGVybWlzc2lvbiBpcyBoZXJlYnkgZ3JhbnRlZCwgZnJlZSBvZiBjaGFyZ2UsIHRvIGFueSBwZXJzb24gb2J0YWluaW5nIGEgY29weSBvZgp0aGlzIHNvZnR3YXJlIGFuZCBhc3NvY2lhdGVkIGRvY3VtZW50YXRpb24gZmlsZXMgKHRoZSAiU29mdHdhcmUiKSwgdG8gZGVhbCB3aXRoCnRoZSBTb2Z0d2FyZSB3aXRob3V0IHJlc3RyaWN0aW9uLCBpbmNsdWRpbmcgd2l0aG91dCBsaW1pdGF0aW9uIHRoZSByaWdodHMgdG8KdXNlLCBjb3B5LCBtb2RpZnksIG1lcmdlLCBwdWJsaXNoLCBkaXN0cmlidXRlLCBzdWJsaWNlbnNlLCBhbmQvb3Igc2VsbCBjb3BpZXMKb2YgdGhlIFNvZnR3YXJlLCBhbmQgdG8gcGVybWl0IHBlcnNvbnMgdG8gd2hvbSB0aGUgU29mdHdhcmUgaXMgZnVybmlzaGVkIHRvIGRvCnNvLCBzdWJqZWN0IHRvIHRoZSBmb2xsb3dpbmcgY29uZGl0aW9uczoKCiAgICAqIFJlZGlzdHJpYnV0aW9ucyBvZiBzb3VyY2UgY29kZSBtdXN0IHJldGFpbiB0aGUgYWJvdmUgY29weXJpZ2h0IG5vdGljZSwKICAgICAgdGhpcyBsaXN0IG9mIGNvbmRpdGlvbnMgYW5kIHRoZSBmb2xsb3dpbmcgZGlzY2xhaW1lcnMuCgogICAgKiBSZWRpc3RyaWJ1dGlvbnMgaW4gYmluYXJ5IGZvcm0gbXVzdCByZXByb2R1Y2UgdGhlIGFib3ZlIGNvcHlyaWdodCBub3RpY2UsCiAgICAgIHRoaXMgbGlzdCBvZiBjb25kaXRpb25zIGFuZCB0aGUgZm9sbG93aW5nIGRpc2NsYWltZXJzIGluIHRoZQogICAgICBkb2N1bWVudGF0aW9uIGFuZC9vciBvdGhlciBtYXRlcmlhbHMgcHJvdmlkZWQgd2l0aCB0aGUgZGlzdHJpYnV0aW9uLgoKICAgICogTmVpdGhlciB0aGUgbmFtZXMgb2YgdGhlIExMVk0gVGVhbSwgVW5pdmVyc2l0eSBvZiBJbGxpbm9pcyBhdAogICAgICBVcmJhbmEtQ2hhbXBhaWduLCBub3IgdGhlIG5hbWVzIG9mIGl0cyBjb250cmlidXRvcnMgbWF5IGJlIHVzZWQgdG8KICAgICAgZW5kb3JzZSBvciBwcm9tb3RlIHByb2R1Y3RzIGRlcml2ZWQgZnJvbSB0aGlzIFNvZnR3YXJlIHdpdGhvdXQgc3BlY2lmaWMKICAgICAgcHJpb3Igd3JpdHRlbiBwZXJtaXNzaW9uLgoKVEhFIFNPRlRXQVJFIElTIFBST1ZJREVEICJBUyBJUyIsIFdJVEhPVVQgV0FSUkFOVFkgT0YgQU5ZIEtJTkQsIEVYUFJFU1MgT1IKSU1QTElFRCwgSU5DTFVESU5HIEJVVCBOT1QgTElNSVRFRCBUTyBUSEUgV0FSUkFOVElFUyBPRiBNRVJDSEFOVEFCSUxJVFksIEZJVE5FU1MKRk9SIEEgUEFSVElDVUxBUiBQVVJQT1NFIEFORCBOT05JTkZSSU5HRU1FTlQuICBJTiBOTyBFVkVOVCBTSEFMTCBUSEUKQ09OVFJJQlVUT1JTIE9SIENPUFlSSUdIVCBIT0xERVJTIEJFIExJQUJMRSBGT1IgQU5ZIENMQUlNLCBEQU1BR0VTIE9SIE9USEVSCkxJQUJJTElUWSwgV0hFVEhFUiBJTiBBTiBBQ1RJT04gT0YgQ09OVFJBQ1QsIFRPUlQgT1IgT1RIRVJXSVNFLCBBUklTSU5HIEZST00sCk9VVCBPRiBPUiBJTiBDT05ORUNUSU9OIFdJVEggVEhFIFNPRlRXQVJFIE9SIFRIRSBVU0UgT1IgT1RIRVIgREVBTElOR1MgV0lUSCBUSEUKU09GVFdBUkUuCgo9PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT0KQ29weXJpZ2h0cyBhbmQgTGljZW5zZXMgZm9yIFRoaXJkIFBhcnR5IFNvZnR3YXJlIERpc3RyaWJ1dGVkIHdpdGggTExWTToKPT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09ClRoZSBMTFZNIHNvZnR3YXJlIGNvbnRhaW5zIGNvZGUgd3JpdHRlbiBieSB0aGlyZCBwYXJ0aWVzLiAgU3VjaCBzb2Z0d2FyZSB3aWxsCmhhdmUgaXRzIG93biBpbmRpdmlkdWFsIExJQ0VOU0UuVFhUIGZpbGUgaW4gdGhlIGRpcmVjdG9yeSBpbiB3aGljaCBpdCBhcHBlYXJzLgpUaGlzIGZpbGUgd2lsbCBkZXNjcmliZSB0aGUgY29weXJpZ2h0cywgbGljZW5zZSwgYW5kIHJlc3RyaWN0aW9ucyB3aGljaCBhcHBseQp0byB0aGF0IGNvZGUuCgpUaGUgZGlzY2xhaW1lciBvZiB3YXJyYW50eSBpbiB0aGUgVW5pdmVyc2l0eSBvZiBJbGxpbm9pcyBPcGVuIFNvdXJjZSBMaWNlbnNlCmFwcGxpZXMgdG8gYWxsIGNvZGUgaW4gdGhlIExMVk0gRGlzdHJpYnV0aW9uLCBhbmQgbm90aGluZyBpbiBhbnkgb2YgdGhlCm90aGVyIGxpY2Vuc2VzIGdpdmVzIHBlcm1pc3Npb24gdG8gdXNlIHRoZSBuYW1lcyBvZiB0aGUgTExWTSBUZWFtIG9yIHRoZQpVbml2ZXJzaXR5IG9mIElsbGlub2lzIHRvIGVuZG9yc2Ugb3IgcHJvbW90ZSBwcm9kdWN0cyBkZXJpdmVkIGZyb20gdGhpcwpTb2Z0d2FyZS4KClRoZSBmb2xsb3dpbmcgcGllY2VzIG9mIHNvZnR3YXJlIGhhdmUgYWRkaXRpb25hbCBvciBhbHRlcm5hdGUgY29weXJpZ2h0cywKbGljZW5zZXMsIGFuZC9vciByZXN0cmljdGlvbnM6CgpQcm9ncmFtICAgICAgICAgICAgIERpcmVjdG9yeQotLS0tLS0tICAgICAgICAgICAgIC0tLS0tLS0tLQpPcGVuQlNEIHJlZ2V4ICAgICAgIGxsdm0vbGliL1N1cHBvcnQve3JlZyosIENPUFlSSUdIVC5yZWdleH0KcHl5YW1sIHRlc3RzICAgICAgICBsbHZtL3Rlc3QvWUFNTFBhcnNlci97Ki5kYXRhLCBMSUNFTlNFLlRYVH0KbWQ1IGNvbnRyaWJ1dGlvbnMgICBsbHZtL2xpYi9TdXBwb3J0L01ENS5jcHAgbGx2bS9pbmNsdWRlL2xsdm0vU3VwcG9ydC9NRDUuaAoKCiogdG9vbHNcY2xhbmcKCj09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PQpMTFZNIFJlbGVhc2UgTGljZW5zZQo9PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT0KVW5pdmVyc2l0eSBvZiBJbGxpbm9pcy9OQ1NBCk9wZW4gU291cmNlIExpY2Vuc2UKCkNvcHlyaWdodCAoYykgMjAwNy0yMDE1IFVuaXZlcnNpdHkgb2YgSWxsaW5vaXMgYXQgVXJiYW5hLUNoYW1wYWlnbi4KQWxsIHJpZ2h0cyByZXNlcnZlZC4KCkRldmVsb3BlZCBieToKCiAgICBMTFZNIFRlYW0KCiAgICBVbml2ZXJzaXR5IG9mIElsbGlub2lzIGF0IFVyYmFuYS1DaGFtcGFpZ24KCiAgICBodHRwOi8vbGx2bS5vcmcKClBlcm1pc3Npb24gaXMgaGVyZWJ5IGdyYW50ZWQsIGZyZWUgb2YgY2hhcmdlLCB0byBhbnkgcGVyc29uIG9idGFpbmluZyBhIGNvcHkgb2YKdGhpcyBzb2Z0d2FyZSBhbmQgYXNzb2NpYXRlZCBkb2N1bWVudGF0aW9uIGZpbGVzICh0aGUgIlNvZnR3YXJlIiksIHRvIGRlYWwgd2l0aAp0aGUgU29mdHdhcmUgd2l0aG91dCByZXN0cmljdGlvbiwgaW5jbHVkaW5nIHdpdGhvdXQgbGltaXRhdGlvbiB0aGUgcmlnaHRzIHRvCnVzZSwgY29weSwgbW9kaWZ5LCBtZXJnZSwgcHVibGlzaCwgZGlzdHJpYnV0ZSwgc3VibGljZW5zZSwgYW5kL29yIHNlbGwgY29waWVzCm9mIHRoZSBTb2Z0d2FyZSwgYW5kIHRvIHBlcm1pdCBwZXJzb25zIHRvIHdob20gdGhlIFNvZnR3YXJlIGlzIGZ1cm5pc2hlZCB0byBkbwpzbywgc3ViamVjdCB0byB0aGUgZm9sbG93aW5nIGNvbmRpdGlvbnM6CgogICAgKiBSZWRpc3RyaWJ1dGlvbnMgb2Ygc291cmNlIGNvZGUgbXVzdCByZXRhaW4gdGhlIGFib3ZlIGNvcHlyaWdodCBub3RpY2UsCiAgICAgIHRoaXMgbGlzdCBvZiBjb25kaXRpb25zIGFuZCB0aGUgZm9sbG93aW5nIGRpc2NsYWltZXJzLgoKICAgICogUmVkaXN0cmlidXRpb25zIGluIGJpbmFyeSBmb3JtIG11c3QgcmVwcm9kdWNlIHRoZSBhYm92ZSBjb3B5cmlnaHQgbm90aWNlLAogICAgICB0aGlzIGxpc3Qgb2YgY29uZGl0aW9ucyBhbmQgdGhlIGZvbGxvd2luZyBkaXNjbGFpbWVycyBpbiB0aGUKICAgICAgZG9jdW1lbnRhdGlvbiBhbmQvb3Igb3RoZXIgbWF0ZXJpYWxzIHByb3ZpZGVkIHdpdGggdGhlIGRpc3RyaWJ1dGlvbi4KCiAgICAqIE5laXRoZXIgdGhlIG5hbWVzIG9mIHRoZSBMTFZNIFRlYW0sIFVuaXZlcnNpdHkgb2YgSWxsaW5vaXMgYXQKICAgICAgVXJiYW5hLUNoYW1wYWlnbiwgbm9yIHRoZSBuYW1lcyBvZiBpdHMgY29udHJpYnV0b3JzIG1heSBiZSB1c2VkIHRvCiAgICAgIGVuZG9yc2Ugb3IgcHJvbW90ZSBwcm9kdWN0cyBkZXJpdmVkIGZyb20gdGhpcyBTb2Z0d2FyZSB3aXRob3V0IHNwZWNpZmljCiAgICAgIHByaW9yIHdyaXR0ZW4gcGVybWlzc2lvbi4KClRIRSBTT0ZUV0FSRSBJUyBQUk9WSURFRCAiQVMgSVMiLCBXSVRIT1VUIFdBUlJBTlRZIE9GIEFOWSBLSU5ELCBFWFBSRVNTIE9SCklNUExJRUQsIElOQ0xVRElORyBCVVQgTk9UIExJTUlURUQgVE8gVEhFIFdBUlJBTlRJRVMgT0YgTUVSQ0hBTlRBQklMSVRZLCBGSVRORVNTCkZPUiBBIFBBUlRJQ1VMQVIgUFVSUE9TRSBBTkQgTk9OSU5GUklOR0VNRU5ULiAgSU4gTk8gRVZFTlQgU0hBTEwgVEhFCkNPTlRSSUJVVE9SUyBPUiBDT1BZUklHSFQgSE9MREVSUyBCRSBMSUFCTEUgRk9SIEFOWSBDTEFJTSwgREFNQUdFUyBPUiBPVEhFUgpMSUFCSUxJVFksIFdIRVRIRVIgSU4gQU4gQUNUSU9OIE9GIENPTlRSQUNULCBUT1JUIE9SIE9USEVSV0lTRSwgQVJJU0lORyBGUk9NLApPVVQgT0YgT1IgSU4gQ09OTkVDVElPTiBXSVRIIFRIRSBTT0ZUV0FSRSBPUiBUSEUgVVNFIE9SIE9USEVSIERFQUxJTkdTIFdJVEggVEhFClNPRlRXQVJFLgoKPT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09ClRoZSBMTFZNIHNvZnR3YXJlIGNvbnRhaW5zIGNvZGUgd3JpdHRlbiBieSB0aGlyZCBwYXJ0aWVzLiAgU3VjaCBzb2Z0d2FyZSB3aWxsCmhhdmUgaXRzIG93biBpbmRpdmlkdWFsIExJQ0VOU0UuVFhUIGZpbGUgaW4gdGhlIGRpcmVjdG9yeSBpbiB3aGljaCBpdCBhcHBlYXJzLgpUaGlzIGZpbGUgd2lsbCBkZXNjcmliZSB0aGUgY29weXJpZ2h0cywgbGljZW5zZSwgYW5kIHJlc3RyaWN0aW9ucyB3aGljaCBhcHBseQp0byB0aGF0IGNvZGUuCgpUaGUgZGlzY2xhaW1lciBvZiB3YXJyYW50eSBpbiB0aGUgVW5pdmVyc2l0eSBvZiBJbGxpbm9pcyBPcGVuIFNvdXJjZSBMaWNlbnNlCmFwcGxpZXMgdG8gYWxsIGNvZGUgaW4gdGhlIExMVk0gRGlzdHJpYnV0aW9uLCBhbmQgbm90aGluZyBpbiBhbnkgb2YgdGhlCm90aGVyIGxpY2Vuc2VzIGdpdmVzIHBlcm1pc3Npb24gdG8gdXNlIHRoZSBuYW1lcyBvZiB0aGUgTExWTSBUZWFtIG9yIHRoZQpVbml2ZXJzaXR5IG9mIElsbGlub2lzIHRvIGVuZG9yc2Ugb3IgcHJvbW90ZSBwcm9kdWN0cyBkZXJpdmVkIGZyb20gdGhpcwpTb2Z0d2FyZS4KCgoqIHRlc3RcWUFNTFBhcnNlcgoKQ29weXJpZ2h0IChjKSAyMDA2IEtpcmlsbCBTaW1vbm92CgpQZXJtaXNzaW9uIGlzIGhlcmVieSBncmFudGVkLCBmcmVlIG9mIGNoYXJnZSwgdG8gYW55IHBlcnNvbiBvYnRhaW5pbmcgYSBjb3B5IG9mCnRoaXMgc29mdHdhcmUgYW5kIGFzc29jaWF0ZWQgZG9jdW1lbnRhdGlvbiBmaWxlcyAodGhlICJTb2Z0d2FyZSIpLCB0byBkZWFsIGluCnRoZSBTb2Z0d2FyZSB3aXRob3V0IHJlc3RyaWN0aW9uLCBpbmNsdWRpbmcgd2l0aG91dCBsaW1pdGF0aW9uIHRoZSByaWdodHMgdG8KdXNlLCBjb3B5LCBtb2RpZnksIG1lcmdlLCBwdWJsaXNoLCBkaXN0cmlidXRlLCBzdWJsaWNlbnNlLCBhbmQvb3Igc2VsbCBjb3BpZXMKb2YgdGhlIFNvZnR3YXJlLCBhbmQgdG8gcGVybWl0IHBlcnNvbnMgdG8gd2hvbSB0aGUgU29mdHdhcmUgaXMgZnVybmlzaGVkIHRvIGRvCnNvLCBzdWJqZWN0IHRvIHRoZSBmb2xsb3dpbmcgY29uZGl0aW9uczoKClRoZSBhYm92ZSBjb3B5cmlnaHQgbm90aWNlIGFuZCB0aGlzIHBlcm1pc3Npb24gbm90aWNlIHNoYWxsIGJlIGluY2x1ZGVkIGluIGFsbApjb3BpZXMgb3Igc3Vic3RhbnRpYWwgcG9ydGlvbnMgb2YgdGhlIFNvZnR3YXJlLgoKVEhFIFNPRlRXQVJFIElTIFBST1ZJREVEICJBUyBJUyIsIFdJVEhPVVQgV0FSUkFOVFkgT0YgQU5ZIEtJTkQsIEVYUFJFU1MgT1IKSU1QTElFRCwgSU5DTFVESU5HIEJVVCBOT1QgTElNSVRFRCBUTyBUSEUgV0FSUkFOVElFUyBPRiBNRVJDSEFOVEFCSUxJVFksCkZJVE5FU1MgRk9SIEEgUEFSVElDVUxBUiBQVVJQT1NFIEFORCBOT05JTkZSSU5HRU1FTlQuIElOIE5PIEVWRU5UIFNIQUxMIFRIRQpBVVRIT1JTIE9SIENPUFlSSUdIVCBIT0xERVJTIEJFIExJQUJMRSBGT1IgQU5ZIENMQUlNLCBEQU1BR0VTIE9SIE9USEVSCkxJQUJJTElUWSwgV0hFVEhFUiBJTiBBTiBBQ1RJT04gT0YgQ09OVFJBQ1QsIFRPUlQgT1IgT1RIRVJXSVNFLCBBUklTSU5HIEZST00sCk9VVCBPRiBPUiBJTiBDT05ORUNUSU9OIFdJVEggVEhFIFNPRlRXQVJFIE9SIFRIRSBVU0UgT1IgT1RIRVIgREVBTElOR1MgSU4gVEhFClNPRlRXQVJFLgoKKiBpbmNsdWRlXGxsdm1cU3VwcG9ydAoKTExWTSBTeXN0ZW0gSW50ZXJmYWNlIExpYnJhcnkKLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLQpUaGUgTExWTSBTeXN0ZW0gSW50ZXJmYWNlIExpYnJhcnkgaXMgbGljZW5zZWQgdW5kZXIgdGhlIElsbGlub2lzIE9wZW4gU291cmNlCkxpY2Vuc2UgYW5kIGhhcyB0aGUgZm9sbG93aW5nIGFkZGl0aW9uYWwgY29weXJpZ2h0OgoKQ29weXJpZ2h0IChDKSAyMDA0IGVYdGVuc2libGUgU3lzdGVtcywgSW5jLgoKKiBPcGVuQlNEIHJlZ2V4CgokT3BlbkJTRDogQ09QWVJJR0hULHYgMS4zIDIwMDMvMDYvMDIgMjA6MTg6MzYgbWlsbGVydCBFeHAgJAoKQ29weXJpZ2h0IDE5OTIsIDE5OTMsIDE5OTQgSGVucnkgU3BlbmNlci4gIEFsbCByaWdodHMgcmVzZXJ2ZWQuClRoaXMgc29mdHdhcmUgaXMgbm90IHN1YmplY3QgdG8gYW55IGxpY2Vuc2Ugb2YgdGhlIEFtZXJpY2FuIFRlbGVwaG9uZQphbmQgVGVsZWdyYXBoIENvbXBhbnkgb3Igb2YgdGhlIFJlZ2VudHMgb2YgdGhlIFVuaXZlcnNpdHkgb2YgQ2FsaWZvcm5pYS4KClBlcm1pc3Npb24gaXMgZ3JhbnRlZCB0byBhbnlvbmUgdG8gdXNlIHRoaXMgc29mdHdhcmUgZm9yIGFueSBwdXJwb3NlIG9uCmFueSBjb21wdXRlciBzeXN0ZW0sIGFuZCB0byBhbHRlciBpdCBhbmQgcmVkaXN0cmlidXRlIGl0LCBzdWJqZWN0CnRvIHRoZSBmb2xsb3dpbmcgcmVzdHJpY3Rpb25zOgoKMS4gVGhlIGF1dGhvciBpcyBub3QgcmVzcG9uc2libGUgZm9yIHRoZSBjb25zZXF1ZW5jZXMgb2YgdXNlIG9mIHRoaXMKICAgc29mdHdhcmUsIG5vIG1hdHRlciBob3cgYXdmdWwsIGV2ZW4gaWYgdGhleSBhcmlzZSBmcm9tIGZsYXdzIGluIGl0LgoKMi4gVGhlIG9yaWdpbiBvZiB0aGlzIHNvZnR3YXJlIG11c3Qgbm90IGJlIG1pc3JlcHJlc2VudGVkLCBlaXRoZXIgYnkKICAgZXhwbGljaXQgY2xhaW0gb3IgYnkgb21pc3Npb24uICBTaW5jZSBmZXcgdXNlcnMgZXZlciByZWFkIHNvdXJjZXMsCiAgIGNyZWRpdHMgbXVzdCBhcHBlYXIgaW4gdGhlIGRvY3VtZW50YXRpb24uCgozLiBBbHRlcmVkIHZlcnNpb25zIG11c3QgYmUgcGxhaW5seSBtYXJrZWQgYXMgc3VjaCwgYW5kIG11c3Qgbm90IGJlCiAgIG1pc3JlcHJlc2VudGVkIGFzIGJlaW5nIHRoZSBvcmlnaW5hbCBzb2Z0d2FyZS4gIFNpbmNlIGZldyB1c2VycwogICBldmVyIHJlYWQgc291cmNlcywgY3JlZGl0cyBtdXN0IGFwcGVhciBpbiB0aGUgZG9jdW1lbnRhdGlvbi4KCjQuIFRoaXMgbm90aWNlIG1heSBub3QgYmUgcmVtb3ZlZCBvciBhbHRlcmVkLgoKPS09LT0tPS09LT0tPS09LT0tPS09LT0tPS09LT0tPS09LT0tPS09LT0tPS09LT0tPS09LT0tPS09LT0tPS09LT0tPS09LT0tPQovKi0KICogQ29weXJpZ2h0IChjKSAxOTk0CiAqCVRoZSBSZWdlbnRzIG9mIHRoZSBVbml2ZXJzaXR5IG9mIENhbGlmb3JuaWEuICBBbGwgcmlnaHRzIHJlc2VydmVkLgogKgogKiBSZWRpc3RyaWJ1dGlvbiBhbmQgdXNlIGluIHNvdXJjZSBhbmQgYmluYXJ5IGZvcm1zLCB3aXRoIG9yIHdpdGhvdXQKICogbW9kaWZpY2F0aW9uLCBhcmUgcGVybWl0dGVkIHByb3ZpZGVkIHRoYXQgdGhlIGZvbGxvd2luZyBjb25kaXRpb25zCiAqIGFyZSBtZXQ6CiAqIDEuIFJlZGlzdHJpYnV0aW9ucyBvZiBzb3VyY2UgY29kZSBtdXN0IHJldGFpbiB0aGUgYWJvdmUgY29weXJpZ2h0CiAqICAgIG5vdGljZSwgdGhpcyBsaXN0IG9mIGNvbmRpdGlvbnMgYW5kIHRoZSBmb2xsb3dpbmcgZGlzY2xhaW1lci4KICogMi4gUmVkaXN0cmlidXRpb25zIGluIGJpbmFyeSBmb3JtIG11c3QgcmVwcm9kdWNlIHRoZSBhYm92ZSBjb3B5cmlnaHQKICogICAgbm90aWNlLCB0aGlzIGxpc3Qgb2YgY29uZGl0aW9ucyBhbmQgdGhlIGZvbGxvd2luZyBkaXNjbGFpbWVyIGluIHRoZQogKiAgICBkb2N1bWVudGF0aW9uIGFuZC9vciBvdGhlciBtYXRlcmlhbHMgcHJvdmlkZWQgd2l0aCB0aGUgZGlzdHJpYnV0aW9uLgogKiAzLiBOZWl0aGVyIHRoZSBuYW1lIG9mIHRoZSBVbml2ZXJzaXR5IG5vciB0aGUgbmFtZXMgb2YgaXRzIGNvbnRyaWJ1dG9ycwogKiAgICBtYXkgYmUgdXNlZCB0byBlbmRvcnNlIG9yIHByb21vdGUgcHJvZHVjdHMgZGVyaXZlZCBmcm9tIHRoaXMgc29mdHdhcmUKICogICAgd2l0aG91dCBzcGVjaWZpYyBwcmlvciB3cml0dGVuIHBlcm1pc3Npb24uCiAqCiAqIFRISVMgU09GVFdBUkUgSVMgUFJPVklERUQgQlkgVEhFIFJFR0VOVFMgQU5EIENPTlRSSUJVVE9SUyBgYEFTIElTJycgQU5ECiAqIEFOWSBFWFBSRVNTIE9SIElNUExJRUQgV0FSUkFOVElFUywgSU5DTFVESU5HLCBCVVQgTk9UIExJTUlURUQgVE8sIFRIRQogKiBJTVBMSUVEIFdBUlJBTlRJRVMgT0YgTUVSQ0hBTlRBQklMSVRZIEFORCBGSVRORVNTIEZPUiBBIFBBUlRJQ1VMQVIgUFVSUE9TRQogKiBBUkUgRElTQ0xBSU1FRC4gIElOIE5PIEVWRU5UIFNIQUxMIFRIRSBSRUdFTlRTIE9SIENPTlRSSUJVVE9SUyBCRSBMSUFCTEUKICogRk9SIEFOWSBESVJFQ1QsIElORElSRUNULCBJTkNJREVOVEFMLCBTUEVDSUFMLCBFWEVNUExBUlksIE9SIENPTlNFUVVFTlRJQUwKICogREFNQUdFUyAoSU5DTFVESU5HLCBCVVQgTk9UIExJTUlURUQgVE8sIFBST0NVUkVNRU5UIE9GIFNVQlNUSVRVVEUgR09PRFMKICogT1IgU0VSVklDRVM7IExPU1MgT0YgVVNFLCBEQVRBLCBPUiBQUk9GSVRTOyBPUiBCVVNJTkVTUyBJTlRFUlJVUFRJT04pCiAqIEhPV0VWRVIgQ0FVU0VEIEFORCBPTiBBTlkgVEhFT1JZIE9GIExJQUJJTElUWSwgV0hFVEhFUiBJTiBDT05UUkFDVCwgU1RSSUNUCiAqIExJQUJJTElUWSwgT1IgVE9SVCAoSU5DTFVESU5HIE5FR0xJR0VOQ0UgT1IgT1RIRVJXSVNFKSBBUklTSU5HIElOIEFOWSBXQVkKICogT1VUIE9GIFRIRSBVU0UgT0YgVEhJUyBTT0ZUV0FSRSwgRVZFTiBJRiBBRFZJU0VEIE9GIFRIRSBQT1NTSUJJTElUWSBPRgogKiBTVUNIIERBTUFHRS4KICoKICoJQCgjKUNPUFlSSUdIVAk4LjEgKEJlcmtlbGV5KSAzLzE2Lzk0CiAqLwoKKiBsaWJcSGVhZGVycyBGaWxlcwoKUGVybWlzc2lvbiBpcyBoZXJlYnkgZ3JhbnRlZCwgZnJlZSBvZiBjaGFyZ2UsIHRvIGFueSBwZXJzb24gb2J0YWluaW5nIGEgY29weQpvZiB0aGlzIHNvZnR3YXJlIGFuZCBhc3NvY2lhdGVkIGRvY3VtZW50YXRpb24gZmlsZXMgKHRoZSAiU29mdHdhcmUiKSwgdG8gZGVhbAppbiB0aGUgU29mdHdhcmUgd2l0aG91dCByZXN0cmljdGlvbiwgaW5jbHVkaW5nIHdpdGhvdXQgbGltaXRhdGlvbiB0aGUgcmlnaHRzCnRvIHVzZSwgY29weSwgbW9kaWZ5LCBtZXJnZSwgcHVibGlzaCwgZGlzdHJpYnV0ZSwgc3VibGljZW5zZSwgYW5kL29yIHNlbGwKY29waWVzIG9mIHRoZSBTb2Z0d2FyZSwgYW5kIHRvIHBlcm1pdCBwZXJzb25zIHRvIHdob20gdGhlIFNvZnR3YXJlIGlzCmZ1cm5pc2hlZCB0byBkbyBzbywgc3ViamVjdCB0byB0aGUgZm9sbG93aW5nIGNvbmRpdGlvbnM6CgpUaGUgYWJvdmUgY29weXJpZ2h0IG5vdGljZSBhbmQgdGhpcyBwZXJtaXNzaW9uIG5vdGljZSBzaGFsbCBiZSBpbmNsdWRlZCBpbgphbGwgY29waWVzIG9yIHN1YnN0YW50aWFsIHBvcnRpb25zIG9mIHRoZSBTb2Z0d2FyZS4KClRIRSBTT0ZUV0FSRSBJUyBQUk9WSURFRCAiQVMgSVMiLCBXSVRIT1VUIFdBUlJBTlRZIE9GIEFOWSBLSU5ELCBFWFBSRVNTIE9SCklNUExJRUQsIElOQ0xVRElORyBCVVQgTk9UIExJTUlURUQgVE8gVEhFIFdBUlJBTlRJRVMgT0YgTUVSQ0hBTlRBQklMSVRZLApGSVRORVNTIEZPUiBBIFBBUlRJQ1VMQVIgUFVSUE9TRSBBTkQgTk9OSU5GUklOR0VNRU5ULiBJTiBOTyBFVkVOVCBTSEFMTCBUSEUKQVVUSE9SUyBPUiBDT1BZUklHSFQgSE9MREVSUyBCRSBMSUFCTEUgRk9SIEFOWSBDTEFJTSwgREFNQUdFUyBPUiBPVEhFUgpMSUFCSUxJVFksIFdIRVRIRVIgSU4gQU4gQUNUSU9OIE9GIENPTlRSQUNULCBUT1JUIE9SIE9USEVSV0lTRSwgQVJJU0lORyBGUk9NLApPVVQgT0YgT1IgSU4gQ09OTkVDVElPTiBXSVRIIFRIRSBTT0ZUV0FSRSBPUiBUSEUgVVNFIE9SIE9USEVSIERFQUxJTkdTIElOClRIRSBTT0ZUV0FSRS4K'))
           if ((Get-FileHash (Join-Path $notices 'DXC-ThirdPartyNotices.txt') -Algorithm SHA256).Hash.ToLowerInvariant() -ne '19512a5d0a015ef16d167272c164da49a604614a786206212a80ad486ed0be6d') { throw 'License text hash mismatch: DXC-ThirdPartyNotices.txt' }
-          foreach ($n in @('d3dcompiler_47.dll','dxcompiler.dll','dxil.dll')) {
+          foreach ($n in @('dxcompiler.dll','dxil.dll')) {
             $f = Get-Item (Join-Path $stage $n)
             Write-Host "$n $($f.VersionInfo.ProductVersion) $((Get-FileHash $f.FullName -Algorithm SHA256).Hash)"
           }
-          # Rebuild and verify the exact source-license kit on disposable runner, never publish runtime/source binaries here.
+          # Public source assets were digest-verified at job start. Download only small companion texts.
+          foreach ($n in @('QT-6.12.1-WebEngine-6.140.1-SOURCE-LICENSE-TEXTS.zip','THIRD-PARTY-SOURCE-REBUILD.md','THIRD-PARTY-SOURCE-MANIFEST.sha256')) {
+            curl.exe --fail --location --retry 3 --max-time 120 --silent --show-error ('https://github.com/TIZZ13/DeepTiz-Browser/releases/download/v1.2.11/'+$n) -o (Join-Path $notices $n)
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          if ((Get-FileHash (Join-Path $notices 'THIRD-PARTY-SOURCE-REBUILD.md') -Algorithm SHA256).Hash.ToLowerInvariant() -ne 'c5e10771420b3ebc2d4cfd3f8fa2d643a294c89a8299bb4b4f7b480bbc8ed6e2') { throw 'Source rebuild instructions changed' }
+          if ((Get-FileHash (Join-Path $notices 'THIRD-PARTY-SOURCE-MANIFEST.sha256') -Algorithm SHA256).Hash.ToLowerInvariant() -ne '7e4595d7c6c88b1a6f7f8151e4f17fe960e5a0c315da614e8ebc3a949') { throw 'Public source manifest changed' }
           @'
-          #!/usr/bin/env python3
-          """Regenerate the reviewed Qt source-license ZIP from official exact source archives.
-          Do not install or extract source trees; downloads in disposable runner scratch."""
-          import base64,hashlib,json,pathlib,re,subprocess,sys,tarfile,tempfile,zipfile
-          manifest=base64.b64decode('WwogIHsKICAgICJmaWxlbmFtZSI6ICJxdGJhc2UtZXZlcnl3aGVyZS1zcmMtNi4xMi4xLnRhci54eiIsCiAgICAidXJsIjogImh0dHBzOi8vZG93bmxvYWQucXQuaW8vb2ZmaWNpYWxfcmVsZWFzZXMvcXQvNi4xMi82LjEyLjEvc3VibW9kdWxlcy9xdGJhc2UtZXZlcnl3aGVyZS1zcmMtNi4xMi4xLnRhci54eiIsCiAgICAib2ZmaWNpYWxfc2hhMjU2IjogImNkODM3YmI5ZmQ2MzFlMjA0MzlhMDRlYWEwYzJmMjUyZjE5YWQ5MmZkZjVhZGYxMDIyOWQwZmJjMmZhYjJkNTMiLAogICAgImJ5dGVzX2Zyb21faGVhZCI6IDUxNTA3MjAwLAogICAgInNvdXJjZV9ieXRlc192ZXJpZmllZCI6IHRydWUsCiAgICAiYWN0dWFsX2J5dGVzIjogNTE1MDcyMDAKICB9LAogIHsKICAgICJmaWxlbmFtZSI6ICJxdGRlY2xhcmF0aXZlLWV2ZXJ5d2hlcmUtc3JjLTYuMTIuMS50YXIueHoiLAogICAgInVybCI6ICJodHRwczovL2Rvd25sb2FkLnF0LmlvL29mZmljaWFsX3JlbGVhc2VzL3F0LzYuMTIvNi4xMi4xL3N1Ym1vZHVsZXMvcXRkZWNsYXJhdGl2ZS1ldmVyeXdoZXJlLXNyYy02LjEyLjEudGFyLnh6IiwKICAgICJvZmZpY2lhbF9zaGEyNTYiOiAiOTE4NTNlNTJkN2JhOTU4YmZkODVlYTQ2YjVlZmNmNGEzYjI4YjAyZTdiY2QwZTdjOTdhN2I3OTdlZDZkMWVjYyIsCiAgICAiYnl0ZXNfZnJvbV9oZWFkIjogMzkxNzgxOTYsCiAgICAic291cmNlX2J5dGVzX3ZlcmlmaWVkIjogdHJ1ZSwKICAgICJhY3R1YWxfYnl0ZXMiOiAzOTE3ODE5NgogIH0sCiAgewogICAgImZpbGVuYW1lIjogInF0c3ZnLWV2ZXJ5d2hlcmUtc3JjLTYuMTIuMS50YXIueHoiLAogICAgInVybCI6ICJodHRwczovL2Rvd25sb2FkLnF0LmlvL29mZmljaWFsX3JlbGVhc2VzL3F0LzYuMTIvNi4xMi4xL3N1Ym1vZHVsZXMvcXRzdmctZXZlcnl3aGVyZS1zcmMtNi4xMi4xLnRhci54eiIsCiAgICAib2ZmaWNpYWxfc2hhMjU2IjogIjZhNzE1N2E5YTA1NTZhMTI5YWU2NTgyYzdmYmU1N2EwZDZjMGI4MzA4M2NmY2JkMzhkNWQ0YTkzYjMwYzQ2ZTEiLAogICAgImJ5dGVzX2Zyb21faGVhZCI6IDIzNDI5NjAsCiAgICAic291cmNlX2J5dGVzX3ZlcmlmaWVkIjogdHJ1ZSwKICAgICJhY3R1YWxfYnl0ZXMiOiAyMzQyOTYwCiAgfSwKICB7CiAgICAiZmlsZW5hbWUiOiAicXR0b29scy1ldmVyeXdoZXJlLXNyYy02LjEyLjEudGFyLnh6IiwKICAgICJ1cmwiOiAiaHR0cHM6Ly9kb3dubG9hZC5xdC5pby9vZmZpY2lhbF9yZWxlYXNlcy9xdC82LjEyLzYuMTIuMS9zdWJtb2R1bGVzL3F0dG9vbHMtZXZlcnl3aGVyZS1zcmMtNi4xMi4xLnRhci54eiIsCiAgICAib2ZmaWNpYWxfc2hhMjU2IjogIjBkM2QxYTdlYmEzMmQxNDc3ZjM2MjExZmI1MjdjMmM3NWY2MGNiMTBmM2RkYzQxZmRiODA0ZmQ5NDE0N2I2NDAiLAogICAgImJ5dGVzX2Zyb21faGVhZCI6IDEwOTM3NzkyLAogICAgInNvdXJjZV9ieXRlc192ZXJpZmllZCI6IHRydWUsCiAgICAiYWN0dWFsX2J5dGVzIjogMTA5Mzc3OTIKICB9LAogIHsKICAgICJmaWxlbmFtZSI6ICJxdHRyYW5zbGF0aW9ucy1ldmVyeXdoZXJlLXNyYy02LjEyLjEudGFyLnh6IiwKICAgICJ1cmwiOiAiaHR0cHM6Ly9kb3dubG9hZC5xdC5pby9vZmZpY2lhbF9yZWxlYXNlcy9xdC82LjEyLzYuMTIuMS9zdWJtb2R1bGVzL3F0dHJhbnNsYXRpb25zLWV2ZXJ5d2hlcmUtc3JjLTYuMTIuMS50YXIueHoiLAogICAgIm9mZmljaWFsX3NoYTI1NiI6ICI1ZDUzN2EwYjg0OWRmOWEwNTg2ZmIyMDQzNWNlMjMyYmMzZTIxZTk1MDI1MTM0ZjZlYThmNWNjMTk2MjIxNThhIiwKICAgICJieXRlc19mcm9tX2hlYWQiOiAxNzcwMDA0LAogICAgInNvdXJjZV9ieXRlc192ZXJpZmllZCI6IHRydWUsCiAgICAiYWN0dWFsX2J5dGVzIjogMTc3MDAwNAogIH0sCiAgewogICAgImZpbGVuYW1lIjogInF0d2ViY2hhbm5lbC1ldmVyeXdoZXJlLXNyYy02LjEyLjEudGFyLnh6IiwKICAgICJ1cmwiOiAiaHR0cHM6Ly9kb3dubG9hZC5xdC5pby9vZmZpY2lhbF9yZWxlYXNlcy9xdC82LjEyLzYuMTIuMS9zdWJtb2R1bGVzL3F0d2ViY2hhbm5lbC1ldmVyeXdoZXJlLXNyYy02LjEyLjEudGFyLnh6IiwKICAgICJvZmZpY2lhbF9zaGEyNTYiOiAiMWJiYWY5YTIzZjgwN2YzZDFkZDc0OWI4NWJkOWMxNDVlOGVlOWNhOTM2MWUwMGIyMzIxODk3OTA0MjA5ZDA5ZSIsCiAgICAiYnl0ZXNfZnJvbV9oZWFkIjogMTk3MzU2LAogICAgInNvdXJjZV9ieXRlc192ZXJpZmllZCI6IHRydWUsCiAgICAiYWN0dWFsX2J5dGVzIjogMTk3MzU2CiAgfSwKICB7CiAgICAiZmlsZW5hbWUiOiAicXRwb3NpdGlvbmluZy1ldmVyeXdoZXJlLXNyYy02LjEyLjEudGFyLnh6IiwKICAgICJ1cmwiOiAiaHR0cHM6Ly9kb3dubG9hZC5xdC5pby9vZmZpY2lhbF9yZWxlYXNlcy9xdC82LjEyLzYuMTIuMS9zdWJtb2R1bGVzL3F0cG9zaXRpb25pbmctZXZlcnl3aGVyZS1zcmMtNi4xMi4xLnRhci54eiIsCiAgICAib2ZmaWNpYWxfc2hhMjU2IjogIjhkOGEyNzY2MGM1MmM0NWFkNzFhYjU1Mjk2OGMxYjA3MzkxMmNkMDlhNGViODY0ZWY2N2I3ZDYxMzNlNzRmZWYiLAogICAgImJ5dGVzX2Zyb21faGVhZCI6IDY2MjU3MiwKICAgICJzb3VyY2VfYnl0ZXNfdmVyaWZpZWQiOiB0cnVlLAogICAgImFjdHVhbF9ieXRlcyI6IDY2MjU3MgogIH0sCiAgewogICAgImZpbGVuYW1lIjogInF0d2F5bGFuZC1ldmVyeXdoZXJlLXNyYy02LjEyLjEudGFyLnh6IiwKICAgICJ1cmwiOiAiaHR0cHM6Ly9kb3dubG9hZC5xdC5pby9vZmZpY2lhbF9yZWxlYXNlcy9xdC82LjEyLzYuMTIuMS9zdWJtb2R1bGVzL3F0d2F5bGFuZC1ldmVyeXdoZXJlLXNyYy02LjEyLjEudGFyLnh6IiwKICAgICJvZmZpY2lhbF9zaGEyNTYiOiAiMjI2Y2FmY2ZkM2I4YzAwOWYxNzhkMTU3ZDA3NzJmOTAyZjZlZTY5M2VlMzlkMjE5YWJhNTBlZWYwNDczYzE0MyIsCiAgICAiYnl0ZXNfZnJvbV9oZWFkIjogOTA4MTI0LAogICAgInNvdXJjZV9ieXRlc192ZXJpZmllZCI6IHRydWUsCiAgICAiYWN0dWFsX2J5dGVzIjogOTA4MTI0CiAgfSwKICB7CiAgICAiZmlsZW5hbWUiOiAicXR3ZWJ2aWV3LWV2ZXJ5d2hlcmUtc3JjLTYuMTIuMS50YXIueHoiLAogICAgInVybCI6ICJodHRwczovL2Rvd25sb2FkLnF0LmlvL29mZmljaWFsX3JlbGVhc2VzL3F0LzYuMTIvNi4xMi4xL3N1Ym1vZHVsZXMvcXR3ZWJ2aWV3LWV2ZXJ5d2hlcmUtc3JjLTYuMTIuMS50YXIueHoiLAogICAgIm9mZmljaWFsX3NoYTI1NiI6ICI0YjQyYTI2MTI0N2IwYzYxODgyMTZkMDI2NzU0YzJjNzc5ZjYyMmExZTVjY2E1Yjg2MzMzOWUzNmMxMzMyNzk4IiwKICAgICJieXRlc19mcm9tX2hlYWQiOiAxMjczMDQsCiAgICAic291cmNlX2J5dGVzX3ZlcmlmaWVkIjogdHJ1ZSwKICAgICJhY3R1YWxfYnl0ZXMiOiAxMjczMDQKICB9LAogIHsKICAgICJmaWxlbmFtZSI6ICJxdHdlYmVuZ2luZS1ldmVyeXdoZXJlLXNyYy02LjE0MC4xLnRhci54eiIsCiAgICAidXJsIjogImh0dHBzOi8vZG93bmxvYWQucXQuaW8vb2ZmaWNpYWxfcmVsZWFzZXMvcXR3ZWJlbmdpbmUvNi4xNDAvNi4xNDAuMS9zcmMvcXR3ZWJlbmdpbmUtZXZlcnl3aGVyZS1zcmMtNi4xNDAuMS50YXIueHoiLAogICAgIm9mZmljaWFsX3NoYTI1NiI6ICI0MTE3OGU1MGMwN2M1YzJkMzNlNjg1MmI3ZWNhNTBhNDUxMjRhNDkyODcyZmMwY2FkNmFkMDU2Y2I0ZTZmOWQzIiwKICAgICJieXRlc19mcm9tX2hlYWQiOiA1ODMxODI3OTYsCiAgICAic291cmNlX2J5dGVzX3ZlcmlmaWVkIjogdHJ1ZSwKICAgICJhY3R1YWxfYnl0ZXMiOiA1ODMxODI3OTYKICB9Cl0K')
-          readme=base64.b64decode('RGVlcFRpeiAxLjIuMTEgY2FuZGlkYXRlOiBleGFjdCBvZmZpY2lhbCBRdCBzb3VyY2UgbGljZW5zZSBhbmQgYXR0cmlidXRpb24gdGV4dHMgKG5vdCBhIGZpbmFsIHBhY2thZ2UgY2xlYXJhbmNlKS4KQWxsIHNvdXJjZSBhcmNoaXZlcyBoYXZlIGJlZW4gZG93bmxvYWRlZCBvbmNlIGZyb20gb2ZmaWNpYWwgUXQgYW5kIFNIQS0yNTYgdmVyaWZpZWQuClRoaXMgWklQIGRlZHVwbGljYXRlcyBzZWxlY3RlZCBzb3VyY2UgbGljZW5zZS9hdHRyaWJ1dGlvbiBkb2N1bWVudHMgYnl0ZS1mb3ItYnl0ZTsgZWFjaCBleGFjdCBvcmlnaW5hbCBhcmNoaXZlIHBhdGggbWFwcyB0byBhIFNIQS0yNTYgZG9jdW1lbnQgaWRlbnRpZmllciBpbiBxdC1saWNlbnNlLXNvdXJjZS1pbmRleC5qc29uLiBTb3VyY2UgdGV4dCBjb3ZlcmFnZSBpcyBicm9hZGVyIHRoYW4gYSBydW50aW1lLW9ubHkgaW52ZW50b3J5IGFuZCBkb2VzIG5vdCBwcm92ZSB3aGljaCB0aGlyZC1wYXJ0eSBjb2RlIHdhcyBsaW5rZWQsIG5vciByZXBsYWNlIGFjdHVhbCBydW50aW1lIGludmVudG9yeSwgZ2VuZXJhdGVkIENocm9taXVtIG5vdGljZXMsIG9yIHRoZSBmdWxsIGNvcnJlc3BvbmRpbmcgc291cmNlIGFyY2hpdmUgYWNjZXNzL3JlbGluayByaWdodHMuCkZpbGVzIGFyZSBub3QgZWRpdGVkLiBQbGFpbiB0ZXh0IG1heSBpbmNsdWRlIG5vdGljZXMgZnJvbSBjb2RlIG5vdCBzaGlwcGVkLiBSZWZlciB0byBhY3R1YWwgY29tcG9uZW50IHZlcnNpb25zLCBkaXN0cmlidXRpb24gcmlnaHRzLCBzZXBhcmF0ZWx5IGhvc3RlZCB2ZXJpZmllZCBzb3VyY2UgYW5kIHJlYnVpbGQgaW5zdHJ1Y3Rpb25zIGFmdGVyIHJlbGVhc2UgcmV2aWV3Lgo=')
-          assert hashlib.sha256(manifest).hexdigest()=='4d2fea9c8e2254e7b5abbdc49649b1de3ab7b694ffd22343791f0a09d5766538'
-          assert hashlib.sha256(readme).hexdigest()=='8197935edd2a71684d9fec0bd39dfdf4b1d591caf96f92f2950302bbf29d7b78'
-          notices=pathlib.Path(sys.argv[1]); evidence=pathlib.Path(sys.argv[2])
-          rows=json.loads(manifest);assert len(rows)==10 and all(r['source_bytes_verified'] for r in rows)
-          lic_name=re.compile(r'^(?:license(?:[._-].*)?|copying(?:[._-].*)?|copyright(?:[._-].*)?|third[_-]?party[_-]?notices(?:[._-].*)?|notice(?:[._-].*)?|authors(?:[._-].*)?|(?:lgpl|gpl)[0-9._-]*(?:\.txt)?|readme\.chromium|qt_attributions?\.json|reuse\.toml|credits\.html)$',re.I)
-          index=[];skipped=[];byarchive={}
-          with tempfile.TemporaryDirectory(prefix='deeptiz-qt-source-license-') as tmp:
-              scratch=pathlib.Path(tmp);out=scratch/'texts';out.mkdir()
-              for r in rows:
-                  assert r['url'].startswith('https://download.qt.io/official_releases/')
-                  archive=scratch/r['filename'];assert archive.parent==scratch
-                  subprocess.run(['curl.exe','--fail','--location','--retry','3','--max-time','600','--silent','--show-error',r['url'],'-o',str(archive)],check=True)
-                  with archive.open('rb') as f:actual=hashlib.file_digest(f,'sha256').hexdigest()
-                  assert actual==r['official_sha256'] and archive.stat().st_size==r['actual_bytes'],r['filename']
-                  n=0;total=0
-                  with tarfile.open(archive,mode='r|xz',stream=True) as tar:
-                      for m in tar:
-                          if not m.isreg():continue
-                          p=pathlib.PurePosixPath(m.name);nm=p.name
-                          include=(lic_name.fullmatch(nm) is not None or any(x=='LICENSES' for x in p.parts) or nm=='dep5' and '.reuse' in p.parts)
-                          if not include:continue
-                          if m.size>16*1024*1024:
-                              skipped.append({'archive':r['filename'],'path':m.name,'bytes':m.size,'reason':'large; exact source retained'});continue
-                          f=tar.extractfile(m);assert f is not None
-                          data=f.read();assert len(data)==m.size
-                          h=hashlib.sha256(data).hexdigest();dst=out/h
-                          if not dst.exists():dst.write_bytes(data)
-                          index.append({'archive':r['filename'],'path':m.name,'sha256':h,'bytes':len(data)});n+=1;total+=len(data)
-                  byarchive[r['filename']]={'selected_texts':n,'selected_logical_bytes':total}
-                  print('Verified official source and selected licenses',r['filename'],n,total,flush=True)
-                  archive.unlink()
-              index_bytes=(json.dumps({'coverage':'source license/attribution metadata and notices matching selected source paths only; actual linked/non-ELF inventory and generated credits separate review','archives':byarchive,'files':index,'skipped':skipped},indent=2)+'\n').encode()
-              assert hashlib.sha256(index_bytes).hexdigest()=='661be610e898e3a0ee60f01301fc334f4b289d49c84321b8e5d5fa019efe5c88'
-              assert len(index)==3003 and len(list(out.iterdir()))==1873
-              kit=notices/'QT-6.12.1-WebEngine-6.140.1-SOURCE-LICENSE-TEXTS.zip'
-              def add(z,name,data):
-                  i=zipfile.ZipInfo(name,date_time=(2026,12,30,7,0,0));i.create_system=3;i.external_attr=0o644<<16;i.compress_type=zipfile.ZIP_DEFLATED
-                  z.writestr(i,data,compress_type=zipfile.ZIP_DEFLATED,compresslevel=6)
-              with zipfile.ZipFile(kit,'w',compression=zipfile.ZIP_DEFLATED,compresslevel=6) as z:
-                  add(z,'README.txt',readme)
-                  add(z,'qt-license-source-index.json',index_bytes)
-                  add(z,'qt-corresponding-source-verified.json',manifest)
-                  for f in sorted(out.iterdir()):
-                      b=f.read_bytes();assert hashlib.sha256(b).hexdigest()==f.name
-                      try:b.decode('utf-8');ext='.txt'
-                      except UnicodeDecodeError:ext='.original'
-                      add(z,'licenses/by-sha256/'+f.name+ext,b)
-              with zipfile.ZipFile(kit) as z:
-                  assert z.testzip() is None and len(z.infolist())==1876
-                  assert z.read('qt-license-source-index.json')==index_bytes and z.read('qt-corresponding-source-verified.json')==manifest
-                  for n in z.namelist():
-                      if n.startswith('licenses/by-sha256/'):assert hashlib.sha256(z.read(n)).hexdigest()==pathlib.PurePosixPath(n).name.split('.')[0]
+          import pathlib,zipfile,hashlib,json,re,sys
+          notices=pathlib.Path(sys.argv[1]);evidence=pathlib.Path(sys.argv[2])
+          kit=notices/'QT-6.12.1-WebEngine-6.140.1-SOURCE-LICENSE-TEXTS.zip'
+          with kit.open('rb') as f:assert hashlib.file_digest(f,'sha256').hexdigest()=='62ffa2fac93b124e7bedff8a61fbb201c787b309a3d39fe779c7cca4bee46bfa'
+          with zipfile.ZipFile(kit) as z:
+              assert z.testzip() is None and len(z.infolist())==1876
+              m=z.read('qt-corresponding-source-verified.json');idx=z.read('qt-license-source-index.json')
+              assert hashlib.sha256(m).hexdigest()=='4d2fea9c8e2254e7b5abbdc49649b1de3ab7b694ffd22343791f0a09d5766538'
+              assert hashlib.sha256(idx).hexdigest()=='661be610e898e3a0ee60f01301fc334f4b289d49c84321b8e5d5fa019efe5c88'
+              x=json.loads(idx);assert len(x['files'])==3003
+              for n in z.namelist():
+                  if n.startswith('licenses/by-sha256/'):assert hashlib.sha256(z.read(n)).hexdigest()==pathlib.PurePosixPath(n).name.split('.')[0]
               for name,sha in [('LGPL-3.0.txt','da7eabb7bafdf7d3ae5e9f223aa5bdc1eece45ac569dc21b3b037520b4464768'),('LGPL-2.1.txt','fa6f36630bb1e0c571d34b2bbdf188d08495c9dbf58f28cac112f303fc1f58fb')]:
-                  b=(out/sha).read_bytes();assert hashlib.sha256(b).hexdigest()==sha;(notices/name).write_bytes(b)
-              with kit.open('rb') as f:kit_hash=hashlib.file_digest(f,'sha256').hexdigest()
-              result={'qt_source_manifest_sha256':hashlib.sha256(manifest).hexdigest(),'license_index_sha256':hashlib.sha256(index_bytes).hexdigest(),'source_archives_verified':len(rows),'license_paths':len(index),'dedup_license_texts':len(list(out.iterdir())),'kit_sha256':kit_hash,'kit_bytes':kit.stat().st_size,'kit_member_bytes_verified':True}
-              (evidence/'QT-SOURCE-LICENSE-EVIDENCE.json').write_text(json.dumps(result,indent=2)+'\n')
-              print(json.dumps(result),flush=True)
-              (notices/'QT-CORRESPONDING-SOURCE.json').write_bytes(manifest)
-          # Readable runtime-specific vendor-generated Chromium license texts from the installed SDK.
+                  b=z.read('licenses/by-sha256/'+sha+'.txt');assert hashlib.sha256(b).hexdigest()==sha;(notices/name).write_bytes(b)
+              (notices/'QT-CORRESPONDING-SOURCE.json').write_bytes(m)
           sbom=notices/'qt-sdk-sbom'/'qtwebengine-chromium-webengine-6.140.1.spdx.json'
           b=sbom.read_bytes();assert hashlib.sha256(b).hexdigest()=='851b79366a90013f5d3ac3dde99afbc50fda622a63865a9f2c460c277cc5b8d4'
           x=json.loads(b);packages=x['packages'];infos=x['hasExtractedLicensingInfos']
@@ -220,12 +199,13 @@ jobs:
           for i in infos:
               ident=i['licenseId'];packs=[(q.get('name'),q.get('versionInfo') or 'version not separately listed') for q in packages if ident in re.findall(r'LicenseRef-[A-Za-z0-9_.-]+',q.get('licenseConcluded',''))]
               out.extend(['\n'+'='*72+'\n',ident+'\n','Applicable SDK records: '+', '.join(a+' ('+b+')' for a,b in packs)+'\n','\n',i['extractedText'],'\n'])
-          (notices/'WINDOWS-CHROMIUM-SBOM-NOTICES.txt').write_bytes(''.join(out).encode())
-          print('Exact Chromium SDK source notice coverage',len(packages),'components /',len(refs),'full license texts')
-          '@ | Set-Content (Join-Path $env:RUNNER_TEMP 'deeptiz-qt-source-kit.py') -Encoding utf8
-          python (Join-Path $env:RUNNER_TEMP 'deeptiz-qt-source-kit.py') $notices (Resolve-Path dist).Path
-          if ($LASTEXITCODE -ne 0) { throw 'Qt license/source-kit verification failed' }
-          if (-not (Test-Path (Join-Path $notices 'WINDOWS-CHROMIUM-SBOM-NOTICES.txt'))) { throw 'Actual Chromium runtime notices missing' }
+          notice=notices/'WINDOWS-CHROMIUM-SBOM-NOTICES.txt';notice.write_bytes(''.join(out).encode())
+          result={'source_kit_public_sha256':'c1324be805c312d6bd623a8b79a264b99051d36eb67aa0ddda31b04523471a2b','source_kit_public_bytes':1526784000,'license_zip_sha256':'62ffa2fac93b124e7bedff8a61fbb201c787b309a3d39fe779c7cca4bee46bfa','license_index_sha256':hashlib.sha256(idx).hexdigest(),'license_paths':3003,'dedup_license_texts':1873,'kit_member_bytes_verified':True,'windows_chromium_spdx_sha256':hashlib.sha256(sbom.read_bytes()).hexdigest(),'chromium_records':len(packages),'chromium_full_license_texts':len(refs),'chromium_notice_sha256':hashlib.sha256(notice.read_bytes()).hexdigest()}
+          (evidence/'QT-SOURCE-LICENSE-EVIDENCE.json').write_text(json.dumps(result,indent=2)+'\n')
+          print(json.dumps(result),flush=True)
+          '@ | Set-Content (Join-Path $env:RUNNER_TEMP 'deeptiz-verify-source-kit.py') -Encoding utf8
+          python (Join-Path $env:RUNNER_TEMP 'deeptiz-verify-source-kit.py') $notices (Resolve-Path dist).Path
+          if ($LASTEXITCODE -ne 0) { throw 'Public source/license kit verification failed' }
           @"
           DeepTiz Browser 1.2.11 Windows x64 runtime notices.
           Source: https://github.com/TIZZ13/DeepTiz-Browser/tree/e76209ed5697dc54827eed152394c765f1a83adc
@@ -238,11 +218,11 @@ jobs:
           Chromium 140.0.7339.264, security backports 158.0.8127.89: https://wiki.qt.io/QtWebEngine/ChromiumVersions
           DXC/dxil source commit: https://github.com/microsoft/DirectXShaderCompiler/tree/21d28f727ad395b59394815ef76012e432f7e4e5
           LGPL replacement: close DeepTiz, unpack the ZIP in a separate directory, replace the ABI-compatible Qt runtime DLLs/plugins/WebEngine resources there with your own source build, and run deeptiz-browser.exe. No signature check of a user-modified app-local Qt runtime is imposed by DeepTiz; rebuild the app from the exact published source with your Qt prefix if needed.
-          Exact Qt source archive URLs, SHA-256 and sizes are in QT-CORRESPONDING-SOURCE.json; the source-license kit maps original source paths to exact notices. The published release should provide equivalent no-charge access to the matching corresponding source; use its source manifest, and request the exact source through the project repository if an archive is unavailable. The exact build, packaging and source-replacement instructions accompany the source distribution.
+          Exact Qt source archive URLs, SHA-256 and sizes are in QT-CORRESPONDING-SOURCE.json; the source-license kit maps original source paths to exact notices. Full corresponding third-party source is available at https://github.com/TIZZ13/DeepTiz-Browser/releases/download/v1.2.11/DeepTiz-Browser-1.2.11-third-party-sources.tar (1526784000 bytes, SHA-256 c1324be805c312d6bd623a8b79a264b99051d36eb67aa0ddda31b04523471a2b). Exact manifest and rebuild instructions accompany this package. Request restored source through the project repository if a source link becomes unavailable.
           Qt SDK license directories copied from the downloaded official SDK: $i.
           Qt runtime deployment by windeployqt; packaged runtime/license provenance must be reviewed before public release.
-          Microsoft Visual C++ app-local unmodified release CRT DLLs came from the official VS redist directory, with SHA-256, version and signature evidence in MSVC-REDIST.json. Public redistribution remains subject to applicable Microsoft license terms.
-          Inno Setup review candidate is unsigned. No independent audit or Windows 10/11 physical-machine test is implied.
+          Microsoft Visual C++ v14 x64 runtime is a separate official Microsoft prerequisite, not redistributed or installed by this application. The hosted runner system-runtime version/signature evidence is in MSVC-PREREQUISITE.json. See WINDOWS-PREREQUISITES.txt. Windows system D3DCompiler_47.dll is not redistributed.
+          DeepTiz Setup is unsigned. No independent audit or Windows 10/11 physical-machine test is implied.
           "@ | Set-Content (Join-Path $notices 'RUNTIME-NOTICE.txt') -Encoding utf8
           $zip = Join-Path (Resolve-Path dist).Path 'DeepTiz-Browser-1.2.11-win64.zip'
           Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $zip -Force
@@ -271,7 +251,41 @@ jobs:
           if (-not $iscc) { throw 'ISCC.exe not found' }
           $stage = (Resolve-Path 'dist\DeepTiz-Browser-1.2.11-win64').Path
           $out = (Resolve-Path dist).Path
-          & $iscc.FullName "/DMyAppVersion=1.2.11" "/DSourceDir=$stage" "/DOutputDir=$out" 'packaging\windows\deeptiz.iss'
+          # Packaging-only installer overlay: provide the official prerequisite and fail before installing
+          # if the supported VC runtime is absent/too old. Never download or install it automatically.
+          $minimum = [version]$env:VCToolsVersion
+          $iss = Get-Content 'packaging\windows\deeptiz.iss' -Raw
+          if (-not $iss.Contains('LicenseFile={#SourceDir}\LICENSE') -or $iss.Contains('[Code]')) { throw 'Unexpected installer source' }
+          $iss = $iss.Replace('LicenseFile={#SourceDir}\LICENSE',('LicenseFile={#SourceDir}\LICENSE'+[Environment]::NewLine+'InfoBeforeFile={#SourceDir}\WINDOWS-PREREQUISITES.txt'+[Environment]::NewLine+'MinVersion=10.0.17763'))
+          $prerequisiteCode = @'
+
+          [Code]
+          function HasRequiredVC(const Name: String): Boolean;
+          var V: Int64;
+          begin
+            Result := GetPackedVersion(ExpandConstant('{sys}\') + Name, V);
+            if Result then Result := ComparePackedVersion(V, PackVersionComponents(__MAJOR__, __MINOR__, __BUILD__, 0)) >= 0;
+          end;
+
+          function InitializeSetup(): Boolean;
+          var Msg: String;
+          begin
+            Result := HasRequiredVC('msvcp140.dll') and HasRequiredVC('msvcp140_1.dll') and HasRequiredVC('vcruntime140.dll') and HasRequiredVC('vcruntime140_1.dll');
+            if not Result then
+            begin
+              if ActiveLanguage = 'russian' then
+                Msg := 'Для DeepTiz требуется Microsoft Visual C++ v14 Redistributable (x64) __VERSION__ или новее. Установите официальный компонент Microsoft, затем запустите установщик снова: https://aka.ms/vc14/vc_redist.x64.exe'
+              else
+                Msg := 'DeepTiz requires Microsoft Visual C++ v14 Redistributable (x64) __VERSION__ or newer. Install the official Microsoft prerequisite, then run Setup again: https://aka.ms/vc14/vc_redist.x64.exe';
+              SuppressibleMsgBox(Msg, mbError, MB_OK, IDOK);
+            end;
+          end;
+          '@
+          $iss += $prerequisiteCode.Replace('__MAJOR__',[string]$minimum.Major).Replace('__MINOR__',[string]$minimum.Minor).Replace('__BUILD__',[string]$minimum.Build).Replace('__VERSION__',[string]$minimum)
+          $recipe = Join-Path $env:RUNNER_TEMP 'deeptiz-final-prerequisite.iss'
+          $iss | Set-Content $recipe -Encoding utf8BOM
+          Copy-Item $recipe dist\WINDOWS-FINAL-INSTALLER-RECIPE.iss
+          & $iscc.FullName "/DMyAppVersion=1.2.11" "/DSourceDir=$stage" "/DOutputDir=$out" $recipe
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           if (-not (Test-Path 'dist\DeepTiz-Browser-1.2.11-win64-setup.exe')) { throw 'Expected setup not produced' }
       - name: Smoke test extracted ZIP and real installed executable on disposable runner
@@ -329,7 +343,7 @@ jobs:
               def log_message(self, *args): pass
           web = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Fixture)
           threading.Thread(target=web.serve_forever, daemon=True).start()
-          def loaded_app_local(pid, exe):
+          def loaded_runtime_paths(pid, exe):
               kernel=ctypes.WinDLL('kernel32',use_last_error=True); psapi=ctypes.WinDLL('psapi',use_last_error=True)
               kernel.OpenProcess.argtypes=[wintypes.DWORD,wintypes.BOOL,wintypes.DWORD]; kernel.OpenProcess.restype=wintypes.HANDLE
               kernel.CloseHandle.argtypes=[wintypes.HANDLE]; kernel.CloseHandle.restype=wintypes.BOOL
@@ -350,9 +364,11 @@ jobs:
                   result={}
                   for name in wanted:
                       actual=paths.get(name)
-                      if actual is None or os.path.normcase(str(actual.resolve()))!=os.path.normcase(str((exe.parent/name).resolve())):
-                          raise RuntimeError('DLL did not load from app-local directory: '+name+' '+str(actual))
-                      result[name]='application directory'
+                      external=not name.startswith('qt6')
+                      expected=(pathlib.Path(os.environ['SystemRoot'])/'System32'/name) if external else (exe.parent/name)
+                      if actual is None or os.path.normcase(str(actual.resolve()))!=os.path.normcase(str(expected.resolve())):
+                          raise RuntimeError('DLL source mismatch: '+name+' '+str(actual)+' expected '+str(expected))
+                      result[name]='Windows system prerequisite' if external else 'application directory'
                   return result
               finally: kernel.CloseHandle(handle)
           def smoke(exe, profile):
@@ -382,7 +398,7 @@ jobs:
                               for t in targets:
                                   actual=urllib.parse.urlsplit(t.get('url',''))
                                   if actual.hostname=='127.0.0.1' and actual.port==web.server_port and t.get('title','').startswith('DT-QA-PASS|') and len(hits)>start_hits:
-                                      modules=loaded_app_local(proc.pid,exe)
+                                      modules=loaded_runtime_paths(proc.pid,exe)
                                       ok=True
                                       return {'javascript_fixture':'pass','title':t['title'],'process_started':True,'http_requests':len(hits)-start_hits,'loaded_modules':modules}
                           except (OSError,ValueError) as err: last_error=str(err)
@@ -552,6 +568,20 @@ jobs:
           # Generate only the actual checksum lines (no signatures or release writes).
           $lines | Set-Content dist\SHA256SUMS -Encoding ascii
           if (git status --porcelain --untracked-files=no) { throw 'Tracked application source changed during build' }
+      - name: Upload authorized real candidate packages after source gate and successful full QA
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-1.2.11-final-candidates-verified-QA
+          path: |
+            dist/DeepTiz-Browser-1.2.11-win64.zip
+            dist/DeepTiz-Browser-1.2.11-win64-setup.exe
+            dist/SHA256SUMS
+            dist/WINDOWS-QA.json
+            dist/WINDOWS-UPGRADE-QA.json
+          if-no-files-found: error
+          retention-days: 3
+          compression-level: 0
       - name: Upload evidence only (no runtime binaries or release files)
         if: always()
         uses: actions/upload-artifact@v4
@@ -561,8 +591,9 @@ jobs:
             dist/WINDOWS-QA.json
             dist/WINDOWS-UPGRADE-QA.json
             dist/QT-SOURCE-LICENSE-EVIDENCE.json
-            dist/MSVC-REDIST.json
+            dist/MSVC-PREREQUISITE.json
             dist/WINDOWS-RUNTIME-INVENTORY.tsv
+            dist/WINDOWS-FINAL-INSTALLER-RECIPE.iss
             dist/qt-sdk-sbom/
             dist/SHA256SUMS
           if-no-files-found: warn
