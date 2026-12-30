@@ -1,0 +1,26 @@
+Package: libssl3t64
+Source: openssl
+Priority: required
+Section: libs
+Installed-Size: 6615
+Maintainer: Ubuntu Developers <ubuntu-devel-discuss@lists.ubuntu.com>
+Architecture: amd64
+Version: 3.0.13-0ubuntu3.18
+Replaces: libssl3
+Provides: libssl3 (= 3.0.13-0ubuntu3.18)
+Depends: libc6 (>= 2.38)
+Breaks: libssl3 (<< 3.0.13-0ubuntu3.18)
+Filename: pool/main/o/openssl/libssl3t64_3.0.13-0ubuntu3.18_amd64.deb
+Size: 1944668
+MD5sum: 116a939342cd673b35be62d72a55fbea
+SHA1: fcc3bdac0f739d0ca8376ea3fc0359ba0a21c193
+SHA256: c2c941886904b537c1ce781eb0f6a4ff212c57daa699a1c721863693422049b9
+SHA512: ecb57b5fcb1114786d4cfb6bea41a5b2d367c7d444a9acf9b1ecf3c2ccd6deb427cc9a55eddb36687d968d9768582fe35b6ca459a03eded7dd530418884f3dfb
+Homepage: https://www.openssl.org/
+Description: Secure Sockets Layer toolkit - shared libraries
+Description-md5: 88547c6206c7fbc4fcc7d09ce100d210
+Multi-Arch: same
+Original-Maintainer: Debian OpenSSL Team <pkg-openssl-devel@alioth-lists.debian.net>
+Origin: Ubuntu
+Bugs: https://bugs.launchpad.net/ubuntu/+filebug
+Task: cloud-minimal, minimal, server-minimal

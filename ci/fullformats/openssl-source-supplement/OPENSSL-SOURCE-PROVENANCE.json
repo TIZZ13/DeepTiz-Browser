@@ -1,0 +1,63 @@
+{
+  "official_binary_package": {
+    "filename": "pool/main/o/openssl/libssl3t64_3.0.13-0ubuntu3.18_amd64.deb",
+    "url": "https://security.ubuntu.com/ubuntu/pool/main/o/openssl/libssl3t64_3.0.13-0ubuntu3.18_amd64.deb",
+    "sha256": "c2c941886904b537c1ce781eb0f6a4ff212c57daa699a1c721863693422049b9",
+    "bytes": 1944668,
+    "package": "libssl3t64:amd64",
+    "version": "3.0.13-0ubuntu3.18",
+    "source": "openssl",
+    "source_version": "3.0.13-0ubuntu3.18"
+  },
+  "ELF": {
+    "libcrypto.so.3": {
+      "package_member": "./usr/lib/x86_64-linux-gnu/libcrypto.so.3",
+      "sha256": "2785b623b3867b92d9c996b65b475a2e7ea048fd62155b80db5fbc1ead88b05e",
+      "bytes": 5309400,
+      "build_id": "114bda52add56f05c5df7a9c7c02fe0e57091a34"
+    },
+    "libssl.so.3": {
+      "package_member": "./usr/lib/x86_64-linux-gnu/libssl.so.3",
+      "sha256": "4d1e02ad7927d724df5b3d59d6ec4f5a04e871fb74daf01c18d0714e2fafed2f",
+      "bytes": 696512,
+      "build_id": "4b2a8dc392bc42b518726b7e5ee3a08a828f418d"
+    }
+  },
+  "source_files": {
+    "openssl_3.0.13.orig.tar.gz": {
+      "sha256": "88525753f79d3bec27d2fa7c66aa0b92b3aa9498dafd93d7cfa4b3780cdae313",
+      "bytes": 15294843,
+      "url": "https://security.ubuntu.com/ubuntu/pool/main/o/openssl/openssl_3.0.13.orig.tar.gz"
+    },
+    "openssl_3.0.13-0ubuntu3.18.debian.tar.xz": {
+      "sha256": "41357bbeb710374973860b34f260e89d9dbd9a1ba3f46e2e78051562635ef6cd",
+      "bytes": 230764,
+      "url": "https://security.ubuntu.com/ubuntu/pool/main/o/openssl/openssl_3.0.13-0ubuntu3.18.debian.tar.xz"
+    },
+    "openssl_3.0.13-0ubuntu3.18.dsc": {
+      "sha256": "cfececb74b9fda42437d811ae18541a29dc4fba956b0630003f20873a8637513",
+      "bytes": 2342,
+      "url": "https://security.ubuntu.com/ubuntu/pool/main/o/openssl/openssl_3.0.13-0ubuntu3.18.dsc"
+    }
+  },
+  "source_kit_orig_member": "distro-original-sources/openssl_3.0.13.orig.tar.gz",
+  "source_kit_sha256": "c1324be805c312d6bd623a8b79a264b99051d36eb67aa0ddda31b04523471a2b",
+  "source_copyright_sha256": "6a7da622fe0637a334d2a8fc470852d2ffb77d9a2b2f930f854e32a41ad6ef35",
+  "upstream_license_sha256": "7d5450cb2d142651b8afa315b5f238efc805dad827d91ba367d8516bc9d49e7a",
+  "ubuntu_archive_key_fingerprint": "F6ECB3762474EDA9D21B7022871920D1991BC93C",
+  "InRelease_sha256": "5fde1b8b8a9352494cb8abec2bd333ad4502a9ec65dbd1ee17f7318a0205929a",
+  "signed_index_refs": {
+    "main/source/Sources.xz": {
+      "sha256": "b9593d3e465aa0f6a9b87627f0131544f1d62e79634ac490984951d579d51c69",
+      "bytes": 358072,
+      "url": "https://security.ubuntu.com/ubuntu/dists/noble-security/main/source/by-hash/SHA256/b9593d3e465aa0f6a9b87627f0131544f1d62e79634ac490984951d579d51c69"
+    },
+    "main/binary-amd64/Packages.xz": {
+      "sha256": "41188c5bf036cc4bdc5cee6f7bc54a69bd91e7fb15db8529eba9d769c05cc927",
+      "bytes": 1318736,
+      "url": "https://security.ubuntu.com/ubuntu/dists/noble-security/main/binary-amd64/by-hash/SHA256/41188c5bf036cc4bdc5cee6f7bc54a69bd91e7fb15db8529eba9d769c05cc927"
+    }
+  },
+  "security_notice": "https://ubuntu.com/security/notices/USN-9466-1",
+  "verification": "Ubuntu archive 2018 official key fingerprint verified, InRelease GPG signature VALIDSIG, SHA256/bytes of source and binary indexes and exact signed package files verified. Upstream orig archived in 1.2.11 companion; developer .dsc signature not independently checked beyond signed archive index."
+}

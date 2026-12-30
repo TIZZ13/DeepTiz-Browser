@@ -1,0 +1,40 @@
+Package: openssl
+Binary: openssl, libssl3t64, libcrypto3-udeb, libssl3-udeb, libssl-dev, libssl-doc
+Version: 3.0.13-0ubuntu3.18
+Priority: required
+Section: utils
+Maintainer: Ubuntu Developers <ubuntu-devel-discuss@lists.ubuntu.com>
+Build-Depends: dpkg-dev (>= 1.22.5), debhelper-compat (= 13)
+Architecture: any all
+Standards-Version: 4.6.2
+Format: 3.0 (quilt)
+Directory: pool/main/o/openssl
+Files:
+ c15e53a62711002901d3515ac8b30b86 15294843 openssl_3.0.13.orig.tar.gz
+ 4976dd18a29105b9c9655a4418136a74 230764 openssl_3.0.13-0ubuntu3.18.debian.tar.xz
+ 2c3520666b7ada0734539ea8df887485 2342 openssl_3.0.13-0ubuntu3.18.dsc
+Checksums-Sha1:
+ 18b985dcd3fc0bab54cc4bfc10fa9a80ce9e345d 15294843 openssl_3.0.13.orig.tar.gz
+ a31e2cad5277dd6c4b6adab4a22df05d89b68e31 230764 openssl_3.0.13-0ubuntu3.18.debian.tar.xz
+ 1a482302392acfd87f018ddc92fb76899a38b1be 2342 openssl_3.0.13-0ubuntu3.18.dsc
+Checksums-Sha256:
+ 88525753f79d3bec27d2fa7c66aa0b92b3aa9498dafd93d7cfa4b3780cdae313 15294843 openssl_3.0.13.orig.tar.gz
+ 41357bbeb710374973860b34f260e89d9dbd9a1ba3f46e2e78051562635ef6cd 230764 openssl_3.0.13-0ubuntu3.18.debian.tar.xz
+ cfececb74b9fda42437d811ae18541a29dc4fba956b0630003f20873a8637513 2342 openssl_3.0.13-0ubuntu3.18.dsc
+Checksums-Sha512:
+ 22f4096781f0b075f5bf81bd39a0f97e111760dfa73b6f858f6bb54968a7847944d74969ae10f9a51cc21a2f4af20d9a4c463649dc824f5e439e196d6764c4f9 15294843 openssl_3.0.13.orig.tar.gz
+ d85e7dd5a89875fa0253e1c4903d4dd34bc823075df68797846c458759863fc666d60e04860c3936226e5bee903a9f49b9257c8ad66b7ece9a1201fdca9db2b9 230764 openssl_3.0.13-0ubuntu3.18.debian.tar.xz
+ c953985a6233d4b8e0cfc74f6c9d9b302843859cd30b4135869015d7918c9f8bbf8f6e9d41d1aa841e7eed3808268ad424a2e351959bb407d5bce26cd9195b23 2342 openssl_3.0.13-0ubuntu3.18.dsc
+Homepage: https://www.openssl.org/
+Uploaders: Christoph Martin <christoph.martin@uni-mainz.de>, Kurt Roeckx <kurt@roeckx.be>, Sebastian Andrzej Siewior <sebastian@breakpoint.cc>
+Vcs-Browser: https://salsa.debian.org/debian/openssl
+Vcs-Git: https://salsa.debian.org/debian/openssl.git
+Testsuite: autopkgtest
+Testsuite-Triggers: perl
+Package-List: libcrypto3-udeb udeb debian-installer optional arch=any profile=!noudeb
+ libssl-dev deb libdevel optional arch=any
+ libssl-doc deb doc optional arch=all
+ libssl3-udeb udeb debian-installer optional arch=any profile=!noudeb
+ libssl3t64 deb libs optional arch=any
+ openssl deb utils optional arch=any
+Original-Maintainer: Debian OpenSSL Team <pkg-openssl-devel@alioth-lists.debian.net>

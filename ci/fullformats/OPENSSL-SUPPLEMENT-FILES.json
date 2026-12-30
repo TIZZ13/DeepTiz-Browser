@@ -1,0 +1,42 @@
+[
+  {
+    "name": "OPENSSL-SOURCE-PROVENANCE.json",
+    "sha256": "e859159ecfb66c9002d01926a9bb90d9662f3c6134ccd09123982cfd62debb24",
+    "bytes": 3404
+  },
+  {
+    "name": "OPENSSL-UPSTREAM-LICENSE.txt",
+    "sha256": "7d5450cb2d142651b8afa315b5f238efc805dad827d91ba367d8516bc9d49e7a",
+    "bytes": 10175
+  },
+  {
+    "name": "README.md",
+    "sha256": "239de14c73691b465187ee127ccbd058dc251bbee42abf10578e8f5671d8753a",
+    "bytes": 2257
+  },
+  {
+    "name": "libssl3t64-signed-index-stanza.txt",
+    "sha256": "cd6ecc72ee466beb62ad96de01ea0d20c9d18e2cd52554353c6db8062e2cbf65",
+    "bytes": 1071
+  },
+  {
+    "name": "openssl-copyright",
+    "sha256": "6a7da622fe0637a334d2a8fc470852d2ffb77d9a2b2f930f854e32a41ad6ef35",
+    "bytes": 2543
+  },
+  {
+    "name": "openssl-signed-index-stanza.txt",
+    "sha256": "75b0dcc46a994addcbd3857397e366c08c4abeb2cb0e45ce1b93390c8fd24197",
+    "bytes": 2476
+  },
+  {
+    "name": "openssl_3.0.13-0ubuntu3.18.debian.tar.xz",
+    "sha256": "41357bbeb710374973860b34f260e89d9dbd9a1ba3f46e2e78051562635ef6cd",
+    "bytes": 230764
+  },
+  {
+    "name": "openssl_3.0.13-0ubuntu3.18.dsc",
+    "sha256": "cfececb74b9fda42437d811ae18541a29dc4fba956b0630003f20873a8637513",
+    "bytes": 2342
+  }
+]
