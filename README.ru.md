@@ -4,6 +4,11 @@
 
 <h1 align="center">DeepTiz Browser</h1>
 
+<h3 align="center">
+  <a href="https://github.com/TIZZ13/DeepTiz-Browser/releases/tag/v1.2.11">⬇ Скачать DeepTiz Browser 1.2.11</a>
+  · <a href="https://github.com/TIZZ13/DeepTiz-Browser/releases/tag/v1.2.10">Предыдущая 1.2.10</a>
+</h3>
+
 <p align="center">
   Спокойный, приватный браузер с открытым исходным кодом на Chromium (Qt 6 WebEngine) —<br>
   матовый Liquid Glass, живые обои и виджеты, без собственной аналитики браузера.
@@ -26,9 +31,6 @@
   <img alt="Независимый аудит" src="https://img.shields.io/badge/independent%20audit-not%20yet-critical">
   <img alt="Происхождение сборки" src="https://img.shields.io/badge/build%20provenance-verify%20asset-2f6f8f">
 </p>
-
-> [!NOTE]
-> **1.2.11 — ограниченный публичный prerelease.** Только явно приложенные, проверенные нативные Arch/CachyOS x86-64 пакеты; нет обещания Windows, Ubuntu/Debian, AppImage или Flatpak установщиков. Две семьи шрифтов с неподтверждённым правом распространения исключены из публичного исходника и бинарника; системные кодеки не включены. См. [Установка](#установка-публичной-предварительной-версии-1211).
 
 > [!IMPORTANT]
 > **Проект создан с помощью ИИ, а его автор не умеет программировать.** Код, дизайн, документация и переводы DeepTiz Browser созданы с помощью ИИ-агентов. Автор, [TIZZ13](https://github.com/TIZZ13), не пишет код и не умеет программировать — проект придумывает, тестирует и использует человек, а реализацию выполняет ИИ. Подробнее: [AI_DISCLOSURE.md](AI_DISCLOSURE.md).
@@ -149,41 +151,69 @@ DeepTiz Browser — **проект с открытым кодом, создан�
 - **28 языков**: English, Русский, Қазақша, Беларуская, Português, Deutsch, Українська, Español, Français, Italiano, Polski, Türkçe, 中文, 日本語, 한국어, العربية, हिन्दी, Bahasa Indonesia, Nederlands, Svenska, Čeština, Română, Eesti, Latviešu, Lietuvių, Tiếng Việt, فارسی, עברית.
 - Названия языков всегда показываются на их родном языке. Выберите язык на слайде выбора языка в приветствии или в **Настройки → Внешний вид → Язык браузера**. Применяется сразу к страницам, виджетам, меню и подсказкам.
 
-## Установка публичной предварительной версии (1.2.11)
+## Установка DeepTiz Browser 1.2.11
 
-**Ограниченный prerelease только для проверенного нативного Arch/CachyOS x86-64.** В проекте остаются цели сборки Windows, AppImage, Flatpak и Debian/Ubuntu, но этот выпуск не обещает готовые или проверенные установщики для них. В публичной копии 15 проверенных семейств OFL; прежний выбор Terraria заменяется на Caveat, Minecraft Rus — на Pixelify Sans (см. [FONT_LICENSES.md](FONT_LICENSES.md)). Qt, Chromium, FFmpeg и proprietary-библиотеки кодеков не распространяются внутри этих архивов; поддержка звука/видео зависит от системного Qt WebEngine. Не гарантируется работа всех кодеков, сайтов, расширений, дистрибутивов или старых CPU.
+Скачивай файлы со [страницы релиза 1.2.11](https://github.com/TIZZ13/DeepTiz-Browser/releases/tag/v1.2.11). Перед запуском сверь приложенные `SHA256SUMS`: SHA-256 подтверждает целостность, а не личность издателя. На Linux используй `sha256sum --check --ignore-missing SHA256SUMS`, на Windows — `Get-FileHash -Algorithm SHA256 <имя-файла>` в PowerShell.
 
-Скачивай только реально приложенные к [опубликованному prerelease](https://github.com/TIZZ13/DeepTiz-Browser/releases/tag/v1.2.11) файлы и `SHA256SUMS`. В папке загрузки проверь сумму:
+### Windows x64
 
-```bash
-sha256sum --check --ignore-missing SHA256SUMS
-```
+Qt 6.12 поддерживает Windows 10 версии 1809 или новее и Windows 11 x86-64. [Финальная проверка Windows x64 в CI](https://github.com/TIZZ13/DeepTiz-Browser/actions/runs/52706532362): CTest 2/2, реальные запуски распакованного ZIP и установленного Setup, JavaScript-страница и системные зависимости успешно проверены. Отдельный физический ПК с Windows 10/11 пока не проверен.
 
-Это проверка целостности, но не независимая подпись издателя. Запускай только файл с совпадающей суммой. Предварительный выпуск устанавливается вручную; обычное обновление стабильного канала не обязано его предлагать.
+- `DeepTiz-Browser-1.2.11-win64-setup.exe` — обычный установщик с ярлыком в меню «Пуск».
+- `DeepTiz-Browser-1.2.11-win64.zip` — полностью распакуй в отдельную папку, затем запусти `deeptiz-browser.exe` (не запускай прямо внутри ZIP).
 
-### Нативный Arch/CachyOS x86-64
-Необходим совместимый системный runtime: Qt 6.12.1 или новее, Qt WebEngine 6.140.1 или новее, платформенные Qt-модули, KF6WindowSystem, libsecret, xdg-utils, графические и системные библиотеки. В пакете объявлены системные зависимости. Архив tar не устанавливает их сам; используй подходящие пакеты своего дистрибутива. ELF исполняемого файла проверен: необходимый и используемый ISA — x86-64-baseline; проверки запуска выполнены на CachyOS, не на физическом старом CPU и не на всех производных Arch или версиях библиотек. Воспроизведение базовой сборки, происхождение подписанных стартовых объектов и лицензии — в [CRT-PROVENANCE.md](CRT-PROVENANCE.md). Рецепт нативного пакета отклоняет ELF с повышенными требованиями ISA.
+Обоим вариантам нужен актуальный поддерживаемый **Microsoft Visual C++ v14 Redistributable (x64), 14.52.37025+**. Если его нет или версия слишком старая, установи его напрямую по [официальной инструкции Microsoft](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist?view=msvc-180) ([официальная загрузка x64](https://aka.ms/vc14/vc_redist.x64.exe)). Пакет браузера не распространяет и не устанавливает автоматически этот компонент Microsoft. Установщик браузера не подписан цифровой подписью; проверь SHA-256. Перед обновлением полностью закрой DeepTiz и не запускай две версии на одном профиле одновременно.
 
-- **Нативный архив tar** (`DeepTiz-Browser-1.2.11-linux-arch-x64.tar.gz`), если он приложен: распакуй в отдельную папку. Для пробной сессии с отдельным профилем используй собственный HOME, как ниже; обычный запуск использует обычный профиль, поэтому не открывай одновременно две версии на одном профиле.
+### Linux x86-64
 
-```bash
-preview="$HOME/.local/opt/deeptiz-1.2.11-preview"
-mkdir -p "$preview" "$preview/profile-home"
-tar -xzf ./DeepTiz-Browser-1.2.11-linux-arch-x64.tar.gz -C "$preview"
-HOME="$preview/profile-home" \
-XDG_CONFIG_HOME="$preview/profile-home/.config" \
-XDG_DATA_HOME="$preview/profile-home/.local/share" \
-XDG_CACHE_HOME="$preview/profile-home/.cache" \
-"$preview/usr/bin/deeptiz-browser"
-```
+Выбери формат под свой дистрибутив. Комплектный runtime прямого запуска DEB/AppImage собран на Ubuntu 24.04 (glibc 2.39); зависимость пакета DEB — libc6 >= 2.38. Совместимость с более старыми системами не гарантируется. Flatpak использует отдельную общую среду исполнения. [Финальная проверка Linux](https://github.com/TIZZ13/DeepTiz-Browser/actions/runs/52712269396): CTest 3/3 и реальные запуски AppImage, установленного DEB (ярлык и прямой запуск) и распакованного tar с подходящим Qt/KDE SDK на Ubuntu 24.04 x86-64. Чистая установка из подписанных репозиториев Debian 13 и обычный пользовательский запуск прошли; после тестового выбора другого браузера назначение DeepTiz для HTTP/HTTPS успешно подтверждено у обеих точек запуска DEB и AppImage без FUSE. Тестовое VP9/Opus-видео декодировало 20 кадров; H.264/AAC в комплектном runtime не поддерживаются. ELF-бинарник имеет ISA x86-64 baseline, но физический старый процессор отдельно не тестировался. Нативные сборки и сборки со своим runtime имеют разные зависимости. Не устанавливай несовместимые пакеты принудительно и не заменяй системные библиотеки Qt. Работа во всех дистрибутивах, на всех процессорах, драйверах и рабочих столах не гарантируется.
 
-- **Пакет Arch**, только если на странице есть проверенный `deeptiz-browser-1.2.11-1-x86_64.pkg.tar.zst`: полностью закрой предыдущий DeepTiz, при необходимости сохрани резервную копию профиля, затем установи из папки с пакетом:
+- **Пакет Debian/Ubuntu** `DeepTiz-Browser-1.2.11-linux-amd64.deb`:
 
 ```bash
-sudo pacman -U ./deeptiz-browser-1.2.11-1-x86_64.pkg.tar.zst
+sudo apt install ./DeepTiz-Browser-1.2.11-linux-amd64.deb
 ```
 
-Он устанавливает приложение и пункт меню; обычный запуск использует обычный профиль. Архивы не содержат сторонних библиотек кодеков. Если зависимости несовместимы или формата нет, не ставь его принудительно и не заменяй системный Qt. Точный список файлов и проверок см. на странице выпуска.
+- **AppImage** `DeepTiz-Browser-1.2.11-linux-x64.AppImage`:
+
+```bash
+chmod +x ./DeepTiz-Browser-1.2.11-linux-x64.AppImage
+./DeepTiz-Browser-1.2.11-linux-x64.AppImage
+```
+
+Нужна совместимая Linux-система с обычной поддержкой графики и песочницы. Не отключай защитную песочницу браузера ради запуска в несовместимой среде.
+
+- **Flatpak** `DeepTiz-Browser-1.2.11-linux-x64.flatpak`:
+
+```bash
+flatpak install --user --bundle ./DeepTiz-Browser-1.2.11-linux-x64.flatpak
+flatpak run --user io.github.tizz13.DeepTizBrowser
+```
+
+Требуемая общая среда исполнения: `org.kde.Platform/x86_64/6.11` из официального репозитория Flathub; при необходимости установи её через Flatpak. Финальный отдельный Flatpak-бандл установлен и реально запущен на Ubuntu CI с общей средой KDE 6.11 и комплектными Qt 6.12.1 / Qt WebEngine 6.140.1. Встроенный updater отключён для Flatpak, как и предусмотрено; новые standalone bundle устанавливаются вручную.
+
+- **Нативный архив tar** `DeepTiz-Browser-1.2.11-linux-x64.tar.gz` — требует совместимые системные Qt 6.12.1+, Qt WebEngine 6.140.1+, платформенные модули, KF6WindowSystem, libsecret, xdg-utils и связанные библиотеки. Сам архив не устанавливает и не содержит runtime Qt. Для пробного запуска с отдельным профилем:
+
+```bash
+trial="$HOME/.local/opt/deeptiz-1.2.11-trial"
+mkdir -p "$trial" "$trial/profile-home"
+tar -xzf ./DeepTiz-Browser-1.2.11-linux-x64.tar.gz -C "$trial"
+HOME="$trial/profile-home" \
+XDG_CONFIG_HOME="$trial/profile-home/.config" \
+XDG_DATA_HOME="$trial/profile-home/.local/share" \
+XDG_CACHE_HOME="$trial/profile-home/.cache" \
+"$trial/usr/bin/deeptiz-browser"
+```
+
+- **Дополнительные варианты для Arch/CachyOS**, только если приложены: нативный `deeptiz-browser-1.2.11-1-x86_64.pkg.tar.zst` (`sudo pacman -U ./deeptiz-browser-1.2.11-1-x86_64.pkg.tar.zst`) и архив `DeepTiz-Browser-1.2.11-arch-x64.tar.gz`. Они требуют совместимый системный Qt и не предназначены для произвольных дистрибутивов. У Arch-архива отдельное имя для ручного скачивания, чтобы старый updater не выбрал его вместо основного Linux tar.
+
+### Обновления, медиа и соответствующие исходники
+
+Существующий встроенный механизм обновления не изменён. На совместимых установках он проверяет стабильный релиз и контрольные суммы файлов: Windows выбирает Setup, AppImage — подходящий AppImage, системный Linux-вариант — DEB, а нативная переносимая установка обновляет только исполняемый файл (совместимый системный runtime должен уже стоять). Отдельные Flatpak-бандлы обновляются установкой более свежего бандла. Реальная опубликованная версия 1.2.10 через локальный тестовый сервер выбрала и установила финальный Setup 1.2.11; тестовая закладка и профиль сохранились, все 113 файлов совпали. Автоматическое повторное открытие за 15 секунд не наблюдалось: при необходимости открой DeepTiz вручную. Отдельный тест реального переносимого Linux 1.2.10 с проверенным нативным Arch-архивом 1.2.11 под основным именем заменил старый исполняемый файл на ожидаемый SHA-256 и завершился штатно. В двух попытках автоматическое повторное открытие за 14 секунд не наблюдалось; ручной запуск 1.2.11 прошёл. Маршруты старых DEB и AppImage выбрали соответствующие имена в контролируемых проверках, но полное автообновление этих пакетов от начала до конца не проверялось.
+
+В официальном Qt WebEngine, который включён в сборки со своим runtime, отключена поддержка патентованных H.264/AAC. Некоторые сайты с такими кодеками или DRM могут не работать. Нативные сборки используют возможности фактического системного Qt/WebEngine. В публичной версии 15 проверенных семейств OFL; прежний выбор Terraria заменяется на Caveat, Minecraft Rus — на Pixelify Sans (см. [FONT_LICENSES.md](FONT_LICENSES.md)).
+
+Полные соответствующие сторонние исходники и инструкция по пересборке приложены к [релизу](https://github.com/TIZZ13/DeepTiz-Browser/releases/tag/v1.2.11): `DeepTiz-Browser-1.2.11-third-party-sources.tar`, `QT-6.12.1-WebEngine-6.140.1-SOURCE-LICENSE-TEXTS.zip`, `DeepTiz-Browser-1.2.11-packaging-recipes.zip`, `THIRD-PARTY-SOURCE-MANIFEST.sha256` и `THIRD-PARTY-SOURCE-REBUILD.md`. Они нужны для изучения, изменения и пересборки библиотек, а не для обычной установки браузера. См. приложенные лицензии runtime и отчёт о проверке выпуска. Проект создан с помощью ИИ и пока не имеет независимого аудита безопасности.
 
 ## Сборка из исходников
 
@@ -211,7 +241,7 @@ BUILD_DIR=build DIST_DIR=dist ./packaging/linux/package.sh
 BUILD_DIR=build DIST_DIR=dist ./packaging/linux/appimage.sh
 # dist/DeepTiz-Browser-1.2.11-linux-x64.AppImage
 
-# Flatpak-пакет (нужны flatpak-builder и org.kde.Platform/org.kde.Sdk/io.qt.qtwebengine.BaseApp 6.11)
+# Пример для разработки Flatpak; точный рецепт опубликованной сборки с текущим WebEngine см. в приложенных исходниках.
 flatpak-builder --user --force-clean --disable-rofiles-fuse --default-branch=stable \
   --repo=flatpak-repo build-flatpak packaging/flatpak/io.github.tizz13.DeepTizBrowser.yml
 flatpak build-bundle --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo \
@@ -227,7 +257,7 @@ cmake --build build --config Release
 ctest --test-dir build -C Release --output-on-failure
 pwsh packaging/windows/package.ps1 -BuildDir build -Configuration Release
 ```
-Скрипт запускает `windeployqt` и создаёт `dist/DeepTiz-Browser-1.2.11-win64.zip`. Скрипт Inno Setup `packaging/windows/deeptiz.iss` собирает установщик `.exe` с ярлыками в меню «Пуск» и на рабочем столе.
+Скрипт для разработки запускает `windeployqt` и создаёт базовый `dist/DeepTiz-Browser-1.2.11-win64.zip`. Опубликованные пакеты используют проверенный рецепт сборки, требования к runtime и уведомления об исходниках, приложенные к релизу. Скрипт Inno Setup `packaging/windows/deeptiz.iss` собирает установщик `.exe` с ярлыками в меню «Пуск» и на рабочем столе.
 
 ### Непрерывная интеграция и релизы
 - `.github/workflows/ci.yml`: сборка и тесты Linux/Windows, без автоматической раздачи бинарников.
@@ -304,7 +334,7 @@ tools/             вспомогательные скрипты (build_i18n.py 
 - **DRM-защищённые стримы (Widevine)** не поставляются вместе с Qt WebEngine — Netflix, Spotify и похожие DRM-сервисы работать не будут.
 - **Совместимость с расширениями Chrome широкая, но неполная:** не реализованы native messaging, полноценный блокирующий `webRequest`/перезапись заголовков, движок правил `declarativeNetRequest`, OAuth `chrome.identity`, `chrome.cookies`, offscreen-документы, devtools/side panel и часть Chrome-специфичных API; ещё часть API (`webRequest`, `declarativeNetRequest`, `contextMenus`, `notifications`, `history`, `bookmarks`, `downloads`, `privacy`, `browsingData`) — неполные слои или пустышки. У `chrome.tabs`, `chrome.windows` и `chrome.scripting` работают основные методы, но скрипты/сообщения ограничены верхним фреймом, события опрашиваются (~400 мс) и реализованы не все методы Chrome. Расширения — доверенный локальный код с сетевыми правами и доступом к PAC-прокси; ставь только доверенные расширения.
 - **Синхронизация между устройствами и отдельный режим чтения веб-страниц** пока не реализованы. Локальный менеджер паролей доступен, зависит от системного защищённого хранилища и поддерживаемой HTTPS-формы.
-- Публичный prerelease исключает Andy Bold/Terraria и Minecraft Rus; лицензии оставшихся семейств см. в FONT_LICENSES.md.
+- Публичный выпуск 1.2.11 исключает Andy Bold/Terraria и Minecraft Rus; лицензии оставшихся семейств см. в FONT_LICENSES.md.
 - Standalone Flatpak bundle из GitHub обновляется новым скачанным bundle (`flatpak install --user --or-update`); `flatpak update` обновляет runtime и приложения с настроенным репозиторием. Встроенный апдейтер Flatpak не используется.
 - Провайдеры капчи могут менять свои проверки: если сайт не принимает капчу, попробуй приватное окно или очисти cookies поисковика.
 - Переводы помимо основных терминов на английском/русском/немецком выиграют от вычитки носителями языка — PR приветствуются!

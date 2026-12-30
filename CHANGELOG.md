@@ -2,7 +2,7 @@
 
 All notable changes to DeepTiz Browser are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [1.2.11] — Limited public preview
+## [1.2.11] — 2026-12-30
 
 ### Added
 - Quiet concrete New Tab updates for eligible open public tabs and bookmarks; public GitHub releases/Steam news checks, local comparison elsewhere, configurable, no forced reloads or frozen-tab wakeups.
@@ -17,7 +17,7 @@ All notable changes to DeepTiz Browser are documented here. Format follows [Keep
 - Targeted privacy/authorization, extension, download and update validation changes; ad-filter, icon/favicon, address-bar, extension polling and AI attachment optimizations; conditional Linux low-NVIDIA-VRAM software rendering.
 - AppImage direct FUSE/extraction runtime, explicit Linux ABI and libsecret dependencies, supported Windows registration metadata; release package compatibility must be verified separately.
 
-See the bilingual [.github/release-notes/v1.2.11.md](.github/release-notes/v1.2.11.md) draft. Public preview assets are limited to verified native Arch/CachyOS x86-64 packages. They do not bundle Qt/Chromium/FFmpeg codecs. The 15 OFL families are retained; legacy Terraria/Minecraft IDs migrate to Caveat/Pixelify Sans. Full release/platform verification remains pending.
+See the bilingual [.github/release-notes/v1.2.11.md](.github/release-notes/v1.2.11.md) for all six reviewed formats, the optional native Arch/CachyOS variants, actual hosted Windows/Ubuntu and isolated Debian 13/Flatpak QA, runtime requirements, media and update limitations, and corresponding third-party sources. The supplied native archives use system Qt; the independently reviewed bundled Qt runtime has proprietary H.264/AAC support disabled. The 15 OFL families are retained; legacy Terraria/Minecraft IDs migrate to Caveat/Pixelify Sans. Physical Windows 10/11 and every distribution/CPU are not certified.
 
 ## [1.2.10] — 2026-12-24
 
