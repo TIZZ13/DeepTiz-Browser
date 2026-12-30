@@ -1,0 +1,105 @@
+name: Linux full-format final candidate QA (no release publication)
+on:
+  push:
+    branches: [qa/linux-1.2.12-d31cfa9f]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  linux-candidates:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 110
+    env:
+      SOURCE_KIT_SHA256: c1324be805c312d6bd623a8b79a264b99051d36eb67aa0ddda31b04523471a2b
+      SOURCE_KIT_BYTES: '1526784000'
+      SOURCE_NOTICE_URL: https://github.com/TIZZ13/DeepTiz-Browser/releases/download/v1.2.11/QT-6.12.1-WebEngine-6.140.1-SOURCE-LICENSE-TEXTS.zip
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: d31cfa9f8796e4c3673dd49710a78b450eb44c63
+          path: exact-source
+          persist-credentials: false
+      - name: Verify authorized public corresponding source and notices exist with exact GitHub digests
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Authenticated read-only API for standard runner rate-limit protection;
+          # the source companions were independently verified public by the maintainer.
+          curl -fsSL --retry 2 --max-time 30 -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' https://api.github.com/repos/TIZZ13/DeepTiz-Browser/releases/tags/v1.2.11 -o "$RUNNER_TEMP/source-release.json"
+          python3 - <<'PYVERIFY'
+          import os,json,pathlib
+          q=json.loads((pathlib.Path(os.environ['RUNNER_TEMP'])/'source-release.json').read_text());a={x['name']:x for x in q['assets']}
+          verify=[('DeepTiz-Browser-1.2.11-third-party-sources.tar',int(os.environ['SOURCE_KIT_BYTES']),os.environ['SOURCE_KIT_SHA256']),('QT-6.12.1-WebEngine-6.140.1-SOURCE-LICENSE-TEXTS.zip',2577688,'62ffa2fac93b124e7bedff8a61fbb201c787b309a3d39fe779c7cca4bee46bfa')]
+          for name,size,h in verify:
+           x=a[name];assert x['state']=='uploaded' and x['size']==size and x.get('digest')=='sha256:'+h,(name,x.get('digest'),x['size']);assert x['browser_download_url']=='https://github.com/TIZZ13/DeepTiz-Browser/releases/download/v1.2.11/'+name;print('PASS public source/notice asset exact GitHub verified digest',name,size,h)
+          PYVERIFY
+      - name: Install build tools on disposable runner only
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            cmake ninja-build g++ pkg-config libsecret-1-dev xdg-utils dpkg-dev binutils patchelf curl ca-certificates openssl \
+            7zip meson gettext bubblewrap gnupg make patch zstd xvfb xauth xdotool desktop-file-utils \
+            libgl1-mesa-dev libegl1-mesa-dev libxkbcommon-dev libxkbcommon-x11-dev libnss3 libxcomposite1 \
+            libxdamage1 libxrandr2 libxtst6 libasound2t64 libxcb-cursor0 libxcb-icccm4 libxcb-image0 \
+            libxcb-keysyms1 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 libegl1 libopengl0 \
+            libfontconfig1 libfreetype6 libwayland-dev libwayland-bin libx11-dev libx11-xcb-dev \
+            libxrender-dev libxfixes-dev libxcb-icccm4-dev libxcb-keysyms1-dev libxcb-res0-dev libxcb-randr0-dev \
+            libxcb-xfixes0-dev libxcb-render0-dev libxcb-shape0-dev libxcb-util-dev libvulkan-dev
+          cmake --version
+          df -h
+      - name: Build exact source and native packaging candidates
+        run: bash ci/fullformats/linux-candidate.sh "$GITHUB_WORKSPACE/exact-source" "$RUNNER_TEMP/deeptiz-linux"
+      - name: Verify native candidate launch and apt installation on disposable Ubuntu runner
+        run: bash ci/fullformats/smoke-native-candidates.sh "$RUNNER_TEMP/deeptiz-linux"
+      - name: Actual prior native tar updater verifies and installs exact 1.2.12 candidate
+        run: bash ci/fullformats/linux-upgrade-qa.sh "$RUNNER_TEMP/deeptiz-linux"
+      - name: Build and verify current-runtime Flatpak in same disposable runner (no bundle upload)
+        if: always()
+        run: |
+          input="$RUNNER_TEMP/deeptiz-linux/flatpak-input/appdir-usr.tar.zst"
+          if [ ! -f "$input" ]; then echo 'Flatpak not attempted: verified AppDir unavailable.'; exit 0; fi
+          sudo apt-get install -y --no-install-recommends flatpak zstd patchelf xvfb xauth
+          timeout --signal=TERM --kill-after=30s 18m bash ci/fullformats/flatpak-current-experiment.sh "$GITHUB_WORKSPACE/exact-source" "$input" "$RUNNER_TEMP/deeptiz-flatpak"
+      - name: Clean Debian 13 regular-user package/codec/sandbox QA on disposable runner
+        if: always()
+        run: |
+          if [ ! -f "$RUNNER_TEMP/deeptiz-linux/out/DeepTiz-Browser-1.2.12-linux-amd64.deb" ]; then echo 'Debian not attempted: verified candidate unavailable.'; exit 0; fi
+          bash ci/fullformats/smoke-debian13.sh "$RUNNER_TEMP/deeptiz-linux"
+      - name: Verify all exact Linux candidate names and SHA256 after successful QA
+        run: |
+          out="$RUNNER_TEMP/deeptiz-linux/out"
+          mv "$RUNNER_TEMP/deeptiz-flatpak/out/DeepTiz-Browser-1.2.12-linux-x64.flatpak" "$out/"
+          cd "$out"
+          sha256sum DeepTiz-Browser-1.2.12-linux-amd64.deb DeepTiz-Browser-1.2.12-linux-x64.AppImage DeepTiz-Browser-1.2.12-linux-x64.flatpak DeepTiz-Browser-1.2.12-linux-x64.tar.gz > SHA256SUMS
+          sha256sum -c SHA256SUMS
+          stat -c '%n %s bytes' DeepTiz-Browser-1.2.12-linux-* | tee "$RUNNER_TEMP/deeptiz-linux/evidence/LINUX-PACKAGE-SIZES.txt"
+      - name: Upload authorized QA candidate bytes only after source availability and all tests pass (no release publication)
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-fullformat-candidates-verified-QA
+          path: |
+            ${{ runner.temp }}/deeptiz-linux/out/DeepTiz-Browser-1.2.12-linux-amd64.deb
+            ${{ runner.temp }}/deeptiz-linux/out/DeepTiz-Browser-1.2.12-linux-x64.AppImage
+            ${{ runner.temp }}/deeptiz-linux/out/DeepTiz-Browser-1.2.12-linux-x64.flatpak
+            ${{ runner.temp }}/deeptiz-linux/out/DeepTiz-Browser-1.2.12-linux-x64.tar.gz
+            ${{ runner.temp }}/deeptiz-linux/out/SHA256SUMS
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
+      - name: Upload logs, inventory and synthetic QA evidence only (no candidate binaries)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-fullformat-QA-evidence-no-binaries
+          path: |
+            ${{ runner.temp }}/deeptiz-linux/evidence/
+            ${{ runner.temp }}/deeptiz-linux/out/SHA256SUMS
+            ${{ runner.temp }}/deeptiz-linux/out/CANDIDATE-NOT-RELEASE.txt
+            ${{ runner.temp }}/deeptiz-flatpak/evidence/
+          if-no-files-found: warn
+          compression-level: 0
+          retention-days: 3
