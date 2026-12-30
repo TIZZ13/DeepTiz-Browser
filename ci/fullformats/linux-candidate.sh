@@ -84,6 +84,27 @@ IMAGE="$WORK/out/DeepTiz-Browser-1.2.11-linux-x64.AppImage"
 mkdir -p "$WORK/extracted"; (cd "$WORK/extracted"; "$IMAGE" --appimage-extract >/dev/null)
 APPDIR="$WORK/extracted/squashfs-root"
 test -x "$APPDIR/usr/bin/deeptiz-browser"; test -f "$APPDIR/usr/lib/libQt6WebEngineCore.so.6"
+# Upstream --appimage-extract creates directories mode 0700 regardless of
+# SquashFS directory modes; a root-owned DEB must permit ordinary users to
+# traverse them. Restore public payload directory access, preserve ELF bytes
+# and each file's executable flag, reject privileged/special/escaping entries.
+python3 - "$APPDIR/usr" <<'PYMODE'
+import pathlib,stat,sys
+root=pathlib.Path(sys.argv[1]).resolve(strict=True)
+for p in [root,*root.rglob('*')]:
+ st=p.lstat();mode=st.st_mode
+ if p.is_symlink():
+  if p.readlink().is_absolute(): raise SystemExit(f'Nonrelocatable absolute payload symlink: {p}')
+  try: target=p.resolve(strict=True)
+  except (RuntimeError,FileNotFoundError) as e: raise SystemExit(f'Broken/cyclic payload symlink: {p}: {e}')
+  if not target.is_relative_to(root): raise SystemExit(f'Escaping payload symlink: {p}')
+ elif stat.S_ISDIR(mode): p.chmod(0o755)
+ elif stat.S_ISREG(mode):
+  if mode & 0o6000: raise SystemExit(f'Privileged payload file: {p}')
+  p.chmod((stat.S_IMODE(mode)|0o444)&~0o022)
+ else: raise SystemExit(f'Special payload entry: {p}')
+print('Private runtime payload public read/traverse permission and symlink checks PASS')
+PYMODE
 # Direct-executable, private unpacked DEB variant avoids APPIMAGE env and uses
 # existing e76209e /opt system-install routing, without changing updater source.
 bash "$HERE/package-private-deb.sh" "$SRC" "$APPDIR" "$WORK/out" |tee "$WORK/evidence/deb-build.log"

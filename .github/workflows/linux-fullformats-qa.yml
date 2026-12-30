@@ -1,4 +1,4 @@
-name: Linux full-format candidate QA (no publication)
+name: Linux full-format candidate QA (evidence only)
 on:
   push:
     branches: [qa/linux-1.2.11-e76209e]
@@ -8,7 +8,7 @@ permissions:
 jobs:
   linux-candidates:
     runs-on: ubuntu-24.04
-    timeout-minutes: 75
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
         with:
@@ -28,7 +28,7 @@ jobs:
             libxdamage1 libxrandr2 libxtst6 libasound2t64 libxcb-cursor0 libxcb-icccm4 libxcb-image0 \
             libxcb-keysyms1 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 libegl1 libopengl0 \
             libfontconfig1 libfreetype6 libwayland-dev libwayland-bin libx11-dev libx11-xcb-dev \
-            libxrender-dev libxcb-icccm4-dev libxcb-keysyms1-dev libxcb-res0-dev libxcb-randr0-dev \
+            libxrender-dev libxfixes-dev libxcb-icccm4-dev libxcb-keysyms1-dev libxcb-res0-dev libxcb-randr0-dev \
             libxcb-xfixes0-dev libxcb-render0-dev libxcb-shape0-dev libxcb-util-dev libvulkan-dev
           cmake --version
           df -h
@@ -36,58 +36,22 @@ jobs:
         run: bash ci/fullformats/linux-candidate.sh "$GITHUB_WORKSPACE/exact-source" "$RUNNER_TEMP/deeptiz-linux"
       - name: Verify native candidate launch and apt installation on disposable Ubuntu runner
         run: bash ci/fullformats/smoke-native-candidates.sh "$RUNNER_TEMP/deeptiz-linux"
-      - name: Upload candidate files and evidence — not a release
+      - name: Build and verify current-runtime Flatpak in same disposable runner (no bundle upload)
         if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: linux-fullformat-candidates-NOT-RELEASE
-          path: |
-            ${{ runner.temp }}/deeptiz-linux/out/
-            ${{ runner.temp }}/deeptiz-linux/evidence/
-          if-no-files-found: warn
-          compression-level: 0
-          retention-days: 3
-      - name: Upload private current SDK AppDir for isolated Flatpak experiment
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: current-qt-appdir-experiment-input
-          path: ${{ runner.temp }}/deeptiz-linux/flatpak-input/appdir-usr.tar.zst
-          if-no-files-found: warn
-          compression-level: 0
-          retention-days: 3
-  flatpak-experiment:
-    needs: linux-candidates
-    if: always() && needs.linux-candidates.result != 'cancelled'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/checkout@v4
-        with:
-          ref: e76209ed5697dc54827eed152394c765f1a83adc
-          path: exact-source
-          persist-credentials: false
-      - uses: actions/download-artifact@v4
-        with:
-          name: current-qt-appdir-experiment-input
-          path: appdir-input
-      - name: Install disposable runner tooling
         run: |
-          sudo apt-get update
+          input="$RUNNER_TEMP/deeptiz-linux/flatpak-input/appdir-usr.tar.zst"
+          if [ ! -f "$input" ]; then echo 'Flatpak not attempted: verified AppDir unavailable.'; exit 0; fi
           sudo apt-get install -y --no-install-recommends flatpak zstd patchelf xvfb xauth
-          df -h
-      - name: Build and verify current-runtime Flatpak experiment without sandbox bypass
-        run: bash ci/fullformats/flatpak-current-experiment.sh "$GITHUB_WORKSPACE/exact-source" "$GITHUB_WORKSPACE/appdir-input/appdir-usr.tar.zst" "$RUNNER_TEMP/deeptiz-flatpak"
-      - name: Upload experiment and evidence — not a release
+          bash ci/fullformats/flatpak-current-experiment.sh "$GITHUB_WORKSPACE/exact-source" "$input" "$RUNNER_TEMP/deeptiz-flatpak"
+      - name: Upload logs, inventory and synthetic QA evidence only (no candidate binaries)
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: flatpak-current-runtime-experiment-NOT-RELEASE
+          name: linux-fullformat-QA-evidence-no-binaries
           path: |
-            ${{ runner.temp }}/deeptiz-flatpak/out/
+            ${{ runner.temp }}/deeptiz-linux/evidence/
+            ${{ runner.temp }}/deeptiz-linux/out/SHA256SUMS
+            ${{ runner.temp }}/deeptiz-linux/out/CANDIDATE-NOT-RELEASE.txt
             ${{ runner.temp }}/deeptiz-flatpak/evidence/
           if-no-files-found: warn
           compression-level: 0
