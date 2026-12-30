@@ -396,6 +396,17 @@ static void testUtil()
     CHECK(!u.toString().contains(QStringLiteral("fbclid")));
     CHECK(u.toString().contains(QStringLiteral("id=42")));
     CHECK(!dt::hasTrackingParams(u));
+    const QUrl encoded(QStringLiteral("https://example.test/a?token=A%252FB&next=https%3A%2F%2Ffoo.com%2F%3Fa%3D1%26b%3D2&state=%2520&x=%2B&x=+&&u%74m_source=t#frag"));
+    bool encodedChanged = false;
+    const QUrl safe = dt::stripTrackingParams(encoded, &encodedChanged);
+    CHECK(encodedChanged);
+    CHECK(safe.toEncoded() == QByteArrayLiteral("https://example.test/a?token=A%252FB&next=https%3A%2F%2Ffoo.com%2F%3Fa%3D1%26b%3D2&state=%2520&x=%2B&x=+&#frag"));
+    CHECK(!dt::hasTrackingParams(safe));
+    bool unchanged = true;
+    CHECK(dt::stripTrackingParams(safe, &unchanged) == safe);
+    CHECK(!unchanged);
+    const QUrl trackingOnly(QStringLiteral("https://example.test/?utm_source=x"));
+    CHECK(!dt::stripTrackingParams(trackingOnly).hasQuery());
     CHECK(dt::baseDomain(QStringLiteral("sub.example.co.uk")) == QStringLiteral("example.co.uk"));
     CHECK(dt::isLocalHost(QStringLiteral("localhost")));
     CHECK(dt::isIpHost(QStringLiteral("127.0.0.1")));
@@ -723,6 +734,19 @@ static void testChromiumFlags()
     QVariantMap autoValues = Settings::defaults();
     CHECK(autoValues.value(QStringLiteral("dohProvider")).toString() == QStringLiteral("automatic"));
     CHECK(autoValues.value(QStringLiteral("setupDone")).toBool() == false);
+    for (const char* mode : {"none", "system", "http", "socks5"})
+        CHECK(Settings::normalizedProxyMode(QString::fromLatin1(mode)) == QString::fromLatin1(mode));
+    CHECK(Settings::normalizedProxyMode(QStringLiteral("bad")) == autoValues.value(QStringLiteral("proxyMode")).toString());
+    QVariantMap sys = autoValues;
+    sys[QStringLiteral("proxyMode")] = QStringLiteral("system");
+    const auto sysFlags = Settings::buildChromiumFlags(sys);
+    CHECK(!sysFlags.contains(QStringLiteral("--no-proxy-server")));
+    CHECK(!sysFlags.join(' ').contains(QStringLiteral("--proxy-server=")));
+    CHECK(sysFlags.contains(QStringLiteral("--disable-background-networking")));
+    if (Settings::hasConfiguredSystemProxy()) {
+        CHECK(sysFlags.contains(QStringLiteral("--force-webrtc-ip-handling-policy=disable_non_proxied_udp")));
+        CHECK(!sysFlags.join(' ').contains(QStringLiteral("--dns-over-https-mode=")));
+    }
     autoValues[QStringLiteral("dohEnabled")] = true;
     autoValues[QStringLiteral("dohProvider")] = QStringLiteral("automatic");
     autoValues[QStringLiteral("proxyMode")] = QStringLiteral("none");

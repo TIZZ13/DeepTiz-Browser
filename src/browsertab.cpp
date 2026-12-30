@@ -952,7 +952,7 @@ void BrowserTab::ensureView(bool loadPending)
         QUrl u = m_url;
         if (u.scheme() != QLatin1String("http") && u.scheme() != QLatin1String("https")) return;
         m_failedUrl = u;
-        showErrorPage();
+        showErrorPage(QStringLiteral("RENDER_PROCESS (%1:%2)").arg(int(status)).arg(exitCode));
     });
 
     // ---- view context menu ----
@@ -1034,7 +1034,7 @@ void BrowserTab::handleGoogleCookieMismatch()
     }
 }
 
-void BrowserTab::showErrorPage()
+void BrowserTab::showErrorPage(const QString& diagnostic)
 {
     stopOpenObservation(true,true);
     m_showingError = true;
@@ -1048,8 +1048,33 @@ void BrowserTab::showErrorPage()
     emit loadingChanged(false);
     emit progressChanged(0);
 
-    const QString errorUrl = QStringLiteral("deeptiz://error?url=")
-                             + QString::fromLatin1(QUrl::toPercentEncoding(m_failedUrl.toString()));
+    // Expose only a stable, local technical category and code for support.
+    // Do not include Chromium's raw error message, request headers, or new logs.
+    QString detail = diagnostic;
+    if (detail.isEmpty() && (m_lastErrorCode || m_lastErrorDomain)) {
+        const auto domain = static_cast<QWebEngineLoadingInfo::ErrorDomain>(m_lastErrorDomain);
+        QString category = QStringLiteral("NETWORK_ERROR");
+        if (m_lastErrorCode == -20 || m_lastErrorCode == -10)
+            category = QStringLiteral("BLOCKED_OR_ACCESS_DENIED");
+        else if (m_lastErrorCode == -7 || m_lastErrorCode == -118)
+            category = QStringLiteral("CONNECTION_TIMED_OUT");
+        else if (m_lastErrorCode == -130 || m_lastErrorCode == -111 || m_lastErrorCode == -127)
+            category = QStringLiteral("PROXY_ERROR");
+        else if (m_lastErrorCode == -106)
+            category = QStringLiteral("NETWORK_OFFLINE");
+        else if (domain == QWebEngineLoadingInfo::DnsErrorDomain || m_lastErrorCode == -105
+                 || m_lastErrorCode == -137)
+            category = QStringLiteral("DNS_ERROR");
+        else if (domain == QWebEngineLoadingInfo::CertificateErrorDomain
+                 || (m_lastErrorCode <= -200 && m_lastErrorCode > -300)
+                 || m_lastErrorCode == -107)
+            category = QStringLiteral("TLS_CERTIFICATE_ERROR");
+        detail = QStringLiteral("%1 (%2:%3)").arg(category).arg(m_lastErrorDomain).arg(m_lastErrorCode);
+    }
+    QString errorUrl = QStringLiteral("deeptiz://error?url=")
+                       + QString::fromLatin1(QUrl::toPercentEncoding(m_failedUrl.toString()));
+    if (!detail.isEmpty()) errorUrl += QStringLiteral("&diagnostic=")
+                       + QString::fromLatin1(QUrl::toPercentEncoding(detail));
     QTimer::singleShot(0, this, [this, errorUrl]() {
         if (m_page && m_showingError) {
             ensureChannel();

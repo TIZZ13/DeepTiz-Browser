@@ -14,6 +14,7 @@
 #include <QRegularExpression>
 #include <QSaveFile>
 #include <QSet>
+#include <QSettings>
 #include <QtGlobal>
 
 namespace {
@@ -149,11 +150,8 @@ Settings::Settings(QObject* parent)
     if (se != QLatin1String("google") && se != QLatin1String("yandex")) {
         m_values[QStringLiteral("searchEngine")] = QStringLiteral("yandex");
     }
-    const QString pm = m_values.value(QStringLiteral("proxyMode")).toString();
-    if (pm != QLatin1String("none") && pm != QLatin1String("system")
-        && pm != QLatin1String("http") && pm != QLatin1String("socks5")) {
-        m_values[QStringLiteral("proxyMode")] = QStringLiteral("none");
-    }
+    m_values[QStringLiteral("proxyMode")] =
+        normalizedProxyMode(m_values.value(QStringLiteral("proxyMode")).toString());
     const QString wall = m_values.value(QStringLiteral("newTabWallpaper")).toString();
     if (!disk.contains(QStringLiteral("newTabWallpaper")) && disk.contains(QStringLiteral("theme"))) {
         m_values[QStringLiteral("newTabWallpaper")] = Theme::wallpaperFor(m_values.value(QStringLiteral("theme")).toString());
@@ -184,6 +182,33 @@ Settings::Settings(QObject* parent)
     }
 }
 
+bool Settings::hasConfiguredSystemProxy()
+{
+#ifdef Q_OS_WIN
+    // Read the Windows Internet Settings without doing PAC/WPAD network
+    // discovery on the startup thread or modifying the registry. Group policy
+    // can specify per-machine rather than per-user settings.
+    const QSettings policy(QStringLiteral("HKEY_LOCAL_MACHINE\\Software\\Policies\\Microsoft\\Windows\\CurrentVersion\\Internet Settings"), QSettings::NativeFormat);
+    const bool machineWide = policy.value(QStringLiteral("ProxySettingsPerUser"), 1).toInt() == 0;
+    const QSettings internet(machineWide
+        ? QStringLiteral("HKEY_LOCAL_MACHINE\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings")
+        : QStringLiteral("HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings"), QSettings::NativeFormat);
+    return (internet.value(QStringLiteral("ProxyEnable"), 0).toInt() != 0
+            && !internet.value(QStringLiteral("ProxyServer")).toString().trimmed().isEmpty())
+        || !internet.value(QStringLiteral("AutoConfigURL")).toString().trimmed().isEmpty();
+#else
+    return false;
+#endif
+}
+QString Settings::normalizedProxyMode(const QString& mode)
+{
+    if (mode == QLatin1String("none") || mode == QLatin1String("system")
+        || mode == QLatin1String("http") || mode == QLatin1String("socks5")) return mode;
+    // A configured system proxy can be necessary for access on Windows. Do
+    // not force direct mode on clean profiles in that case. Ordinary direct
+    // profiles keep the old default and their extension PAC routing.
+    return hasConfiguredSystemProxy() ? QStringLiteral("system") : QStringLiteral("none");
+}
 QVariantMap Settings::defaults()
 {
     static const QVariantMap value=[] {
@@ -248,7 +273,7 @@ QVariantMap Settings::defaults()
     m[QStringLiteral("clearOnExit")] = false;
     m[QStringLiteral("customFilters")] = QString();
     // Network
-    m[QStringLiteral("proxyMode")] = QStringLiteral("none");
+    m[QStringLiteral("proxyMode")] = normalizedProxyMode(QString());
     m[QStringLiteral("proxyHost")] = QStringLiteral("127.0.0.1");
     m[QStringLiteral("proxyPort")] = 9050;
     m[QStringLiteral("dohEnabled")] = true;
@@ -362,7 +387,7 @@ QStringList Settings::buildChromiumFlags(const QVariantMap& v)
         flags << QStringLiteral("--disable-gpu-vsync");
     }
 
-    const QString mode = v.value(QStringLiteral("proxyMode")).toString();
+    const QString mode = normalizedProxyMode(v.value(QStringLiteral("proxyMode")).toString());
     const QString host = v.value(QStringLiteral("proxyHost")).toString().trimmed();
     const int port = v.value(QStringLiteral("proxyPort")).toInt();
 
@@ -385,6 +410,11 @@ QStringList Settings::buildChromiumFlags(const QVariantMap& v)
         proxied = true;
     } else if (mode == QLatin1String("none")) {
         flags << QStringLiteral("--no-proxy-server");
+    } else if (mode == QLatin1String("system") && hasConfiguredSystemProxy()) {
+        // Keep DNS/WebRTC from bypassing the explicitly configured system
+        // proxy. Chromium/Qt retain control over PAC/bypass rules and routing.
+        flags << QStringLiteral("--force-webrtc-ip-handling-policy=disable_non_proxied_udp");
+        proxied = true;
     }
 
     if (v.value(QStringLiteral("dohEnabled")).toBool() && !proxied) {
@@ -488,6 +518,7 @@ QVariant Settings::coerce(const QString& key, const QVariant& value) const
     }
     case QMetaType::QString: {
         const QString sv = value.toString();
+        if (key == QLatin1String("proxyMode")) return normalizedProxyMode(sv);
         if (key == QLatin1String("privacyPreset")) {
             return isPrivacyPresetName(sv) ? sv : QStringLiteral("custom");
         }

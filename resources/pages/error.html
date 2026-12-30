@@ -67,6 +67,7 @@
             gap: 8px;
         }
         .err-url svg { width: 15px; height: 15px; flex-shrink: 0; margin-top: 1px; opacity: .8; }
+        .err-diagnostic { color: var(--muted); font-size: 11px; margin: 10px 0 0; overflow-wrap: anywhere; user-select: text; }
         .err-actions { display: flex; gap: 8px; justify-content: center; margin-top: 20px; flex-wrap: wrap; }
         .err-tips {
             margin-top: 22px;
@@ -96,6 +97,7 @@
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18a14 14 0 0 1 0-18"/></svg>
                 <span id="errUrl" class="mono"></span>
             </div>
+            <div class="err-diagnostic mono" id="errDiagnostic" hidden></div>
             <div class="err-actions">
                 <button type="button" class="btn primary" id="retryBtn">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
@@ -118,8 +120,17 @@
     <script>
     (function () {
         'use strict';
-        var url = '';
-        try { url = new URL(location.href).searchParams.get('url') || ''; } catch (e) {}
+        var url = '', diagnostic = '';
+        try {
+            var params = new URL(location.href).searchParams;
+            url = params.get('url') || '';
+            diagnostic = params.get('diagnostic') || '';
+        } catch (e) {}
+        if (/^[A-Z_]{1,48} \(-?\d{1,10}:-?\d{1,10}\)$/.test(diagnostic)) {
+            var line = document.getElementById('errDiagnostic');
+            line.textContent = diagnostic;
+            line.hidden = false;
+        }
         if (url) {
             document.getElementById('errUrl').textContent = url;
             document.getElementById('errUrlBox').hidden = false;

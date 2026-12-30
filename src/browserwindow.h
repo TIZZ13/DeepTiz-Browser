@@ -109,6 +109,7 @@ private:
     void hideSidebarAnimated();
     void updateSidebarAutoHide();
     void applyBlur();
+    void syncNativeWindowCorners();
     void applyThemeEverywhere();
     void updateMaximizeIcon();
     void repositionResizeHandles();

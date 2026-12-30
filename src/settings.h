@@ -13,6 +13,10 @@ public:
     explicit Settings(QObject* parent = nullptr);
 
     static QVariantMap defaults();
+    // Keep an explicit saved mode. Only a new/missing setting uses the
+    // platform's initial choice, so upgrades never silently bypass a proxy.
+    static QString normalizedProxyMode(const QString& mode);
+    static bool hasConfiguredSystemProxy();
     static QVariantMap peek();
     static bool requiresRestart(const QString& key);
     static QStringList restartKeys();

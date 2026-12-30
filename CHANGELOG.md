@@ -2,6 +2,16 @@
 
 All notable changes to DeepTiz Browser are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.2.12] — 2026-12-30 — Hotfix
+
+### Fixed
+- Fresh Windows profiles respect an explicitly configured Windows system proxy; an existing user's direct, system, HTTP or SOCKS5 choice remains unchanged.
+- Bundled Linux packages include the matching NSS loader/runtime module family from the same package version, preventing mixed-library HTTPS failures.
+- Tracking-query removal keeps encoded non-tracking parameters byte-for-byte; local network error diagnostics distinguish offline, DNS, proxy and certificate failures without telemetry or bypassing TLS verification.
+- New Tab widgets adapt to compact, maximized, restored and fullscreen window geometry without rewriting the saved layout. AI input font alignment, reading-mode transitions and widget collisions are repaired.
+
+The updater implementation and package selection rules are unchanged. See the release-specific verification evidence for the actual packaged artifacts, environment limitations and checksums.
+
 ## [1.2.11] — 2026-12-30
 
 ### Added

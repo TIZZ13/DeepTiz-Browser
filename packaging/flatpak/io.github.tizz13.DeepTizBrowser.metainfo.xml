@@ -8,7 +8,7 @@
   <summary xml:lang="ru">Приватный браузер на Chromium со спокойным стеклянным интерфейсом</summary>
   <description>
     <p>DeepTiz Browser is a privacy-focused Qt6/Chromium browser without a built-in browser-project analytics service, built-in ad and tracker blocking, live wallpapers, widgets, 28 interface languages, Chrome-style extensions with real background pages and proxy/PAC routing, and a calm glass UI.</p>
-    <p>Version 1.2.11 ships Qt 6.12.1 WebEngine (Chromium 140) on CI/Linux/Windows, Flatpak runtime 6.11, 16 static SVG wallpapers (8 landscapes + 8 gradient/abstract scenes), restored v1.2.0 startup splash ordering with lazy extension loading, verifiable GitHub build provenance attestations, and accurate documentation of extension API support and project limitations. Qt WebEngine remains multi-process, so memory usage stays in the hundreds of MB. Designed and maintained with AI assistance by a non-coder; no independent security audit yet, and official binaries are unsigned unless optional signing secrets are configured.</p>
+    <p>The 1.2.11 and 1.2.12 bundled builds use Qt 6.12.1 WebEngine (Chromium 140) on CI/Linux/Windows, Flatpak runtime 6.11, 16 static SVG wallpapers (8 landscapes + 8 gradient/abstract scenes), restored v1.2.0 startup splash ordering with lazy extension loading, format-specific GitHub QA evidence, and accurate documentation of extension API support and project limitations. Qt WebEngine remains multi-process, so memory usage stays in the hundreds of MB. Designed and maintained with AI assistance by a non-coder; no independent security audit yet, and official binaries are unsigned unless optional signing secrets are configured.</p>
   </description>
   <launchable type="desktop-id">io.github.tizz13.DeepTizBrowser.desktop</launchable>
   <url type="homepage">https://github.com/TIZZ13/DeepTiz-Browser</url>
@@ -23,9 +23,14 @@
     <category>WebBrowser</category>
   </categories>
   <releases>
-    <release version="1.2.11" type="development" date="2026-12-30">
+    <release version="1.2.12" date="2026-12-30">
       <description>
-        <p>Limited public preview: quiet tab and bookmark updates, DeepTiz AI using external Google Search AI with local dialogue, local OS-protected password manager, improved bookmark reordering, widget resizing, OS-language first run, startup and transparent search-history fixes. Only separately verified native Arch/CachyOS x86-64 packages are offered. System Qt WebEngine provides codecs; no proprietary codec library is bundled in native preview archives. The public preview uses 15 reviewed OFL font families, excluding two files/families with unconfirmed redistribution rights.</p>
+        <p>Hotfix for connection handling, bundled Linux runtime compatibility and desktop interface behavior. Packages and release evidence are described in the version-specific release notes.</p>
+      </description>
+    </release>
+    <release version="1.2.11" date="2026-12-30">
+      <description>
+        <p>Public release: quiet tab and bookmark updates, DeepTiz AI using external Google Search AI with local dialogue, local OS-protected password manager, improved bookmark reordering, widget resizing, OS-language first run, startup and transparent search-history fixes. Published native and bundled x86-64 packages have format-specific verification notes. System Qt WebEngine provides codecs; no proprietary codec library is bundled in native preview archives. The public preview uses 15 reviewed OFL font families, excluding two files/families with unconfirmed redistribution rights.</p>
       </description>
     </release>
     <release version="1.2.10" date="2026-12-24">

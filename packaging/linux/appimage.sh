@@ -6,7 +6,7 @@ BUILD_DIR="${BUILD_DIR:-$ROOT/build}"
 DIST_DIR="${DIST_DIR:-$ROOT/dist}"
 TOOLS_DIR="${APPIMAGE_TOOLS_DIR:-$ROOT/build/appimage-tools}"
 VERSION="$(sed -n 's/^project(DeepTizBrowser VERSION \([0-9.]*\).*/\1/p' "$ROOT/CMakeLists.txt" | head -1)"
-VERSION="${VERSION:-1.2.11}"
+VERSION="${VERSION:-1.2.12}"
 
 RUNTIME_FILE="$ROOT/packaging/linux/runtime/runtime-x86_64"
 RUNTIME_SHA256="c6c04f79d17e3b1b20b5fa5ecf90c63b461ba09b67a3ddaee397368cf1dc922f"
@@ -204,6 +204,18 @@ fi
     --plugin qt \
     --desktop-file "$ROOT/assets/deeptiz-browser.desktop" \
     --icon-file "$ROOT/assets/logo-512.png"
+
+# Complete version-matched NSS runtime before creating any shared AppDir
+# formats (AppImage, DEB, Flatpak). NSS uses dlopen, which linuxdeploy's ELF
+# dependency walk cannot discover. Query the original Qt SDK, not the
+# already deployed/patched libraries, to locate matching provider modules.
+if [[ -f "$APPDIR/usr/lib/libnss3.so" ]]; then
+    QT_LIB_DIR="$("${QMAKE_RESOLVED:-$QMAKE}" -query QT_INSTALL_LIBS)"
+    QT_WEBENGINE_DEPS="$(LC_ALL=C ldd "$QT_LIB_DIR/libQt6WebEngineCore.so.6")"
+    NSS_ORIGINAL="$(awk '$1 == "libnss3.so" && $2 == "=>" {print $3}' <<<"$QT_WEBENGINE_DEPS")"
+    [[ -f "$NSS_ORIGINAL" ]] || { echo "Cannot locate original linked NSS runtime" >&2; exit 1; }
+    bash "$ROOT/packaging/linux/complete-nss-bundle.sh" "$APPDIR" "$(dirname "$(realpath -e "$NSS_ORIGINAL")")"
+fi
 
 # AppImage runtime is source-built, vendored, and verified at script entry.
 # Optional existing FUSE uses the compressed payload; no-FUSE falls back locally.

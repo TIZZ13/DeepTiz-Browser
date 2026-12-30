@@ -775,8 +775,7 @@ void BrowserWindow::applyBlur()
     DwmSetWindowAttribute(hwnd, 20 /* DWMWA_USE_IMMERSIVE_DARK_MODE */, &dark, sizeof(dark));
     const BOOL captionColor = FALSE;
     DwmSetWindowAttribute(hwnd, 35 /* DWMWA_CAPTION_COLOR */, &captionColor, sizeof(captionColor));
-    const DWORD corner = 2; // DWMWCP_ROUND
-    DwmSetWindowAttribute(hwnd, 33 /* DWMWA_WINDOW_CORNER_PREFERENCE */, &corner, sizeof(corner));
+    syncNativeWindowCorners();
     if (blur) {
         const DWORD backdrop = 3; // DWMSBT_TRANSIENTWINDOW (Acrylic)
         // Windows 11 22H2+: атрибут 38; на старых системах вызов безопасно игнорируется.
@@ -796,6 +795,20 @@ void BrowserWindow::applyBlur()
             }
         }
     }
+#endif
+}
+
+void BrowserWindow::syncNativeWindowCorners()
+{
+#ifdef Q_OS_WIN
+    if (!windowHandle()) return;
+    HWND hwnd = reinterpret_cast<HWND>(winId());
+    if (!hwnd) return;
+    // Keep the ordinary rounded glass window, but let maximized/fullscreen
+    // windows meet the compositor's square screen edges without corner churn.
+    const DWORD corner = (isMaximized() || isFullScreen()) ? 1 /* DWMWCP_DONOTROUND */
+                                                          : 2 /* DWMWCP_ROUND */;
+    DwmSetWindowAttribute(hwnd, 33 /* DWMWA_WINDOW_CORNER_PREFERENCE */, &corner, sizeof(corner));
 #endif
 }
 
@@ -1078,6 +1091,7 @@ void BrowserWindow::changeEvent(QEvent* event)
 {
     QWidget::changeEvent(event);
     if (event->type() == QEvent::WindowStateChange && m_titleBar) {
+        syncNativeWindowCorners();
         updateMaximizeIcon();
         applyChromeVisibility();
         repositionResizeHandles();
@@ -2533,7 +2547,8 @@ void BrowserWindow::toggleFullScreen()
         m_wasMaximizedBeforeFullScreen = isMaximized();
         showFullScreen();
     }
-    applyChromeVisibility();
+    // WindowStateChange now owns chrome visibility for the state transition.
+    // Avoid a second immediate relayout of the WebEngine viewport.
 }
 
 void BrowserWindow::handleFullScreenRequest(QWebEngineFullScreenRequest request)
@@ -2544,8 +2559,8 @@ void BrowserWindow::handleFullScreenRequest(QWebEngineFullScreenRequest request)
             m_mediaFullScreen = true;
             m_wasMaximizedBeforeFullScreen = isMaximized();
         }
-        applyChromeVisibility();
-        showFullScreen();
+        if (isFullScreen()) applyChromeVisibility();
+        else showFullScreen();
     } else {
         request.accept();
         exitMediaFullScreen(false);
@@ -2557,8 +2572,8 @@ void BrowserWindow::enterMediaFullScreen()
     if (m_mediaFullScreen) return;
     m_mediaFullScreen = true;
     m_wasMaximizedBeforeFullScreen = isMaximized();
-    applyChromeVisibility();
-    showFullScreen();
+    if (isFullScreen()) applyChromeVisibility();
+    else showFullScreen();
 }
 
 void BrowserWindow::exitMediaFullScreen(bool notifyPage)
@@ -2568,9 +2583,10 @@ void BrowserWindow::exitMediaFullScreen(bool notifyPage)
     if (notifyPage && m_current && m_current->page()) {
         m_current->page()->triggerAction(QWebEnginePage::ExitFullScreen);
     }
+    const bool stateTransition = isFullScreen();
     if (m_wasMaximizedBeforeFullScreen) showMaximized();
     else showNormal();
-    applyChromeVisibility();
+    if (!stateTransition) applyChromeVisibility();
 }
 
 /* ------------------------------- new windows ------------------------------- */

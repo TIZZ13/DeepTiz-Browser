@@ -185,7 +185,7 @@ private:
     void consumeOpenSample(const QVariantMap&,const QUrl&,quint64,bool foreground);
     void stopOpenObservation(bool clearBaseline,bool stopRenderer);
     void applyJsPolicyForUrl(const QUrl& url);
-    void showErrorPage();
+    void showErrorPage(const QString& diagnostic = {});
     void finishFailedLoad();
     void onLoadFinished(bool ok);
     void onUrlChanged(const QUrl& url);

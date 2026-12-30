@@ -443,7 +443,7 @@ int main(int argc, char** argv)
 #ifdef DEEPTIZ_VERSION
     QCoreApplication::setApplicationVersion(QStringLiteral(DEEPTIZ_VERSION));
 #else
-    QCoreApplication::setApplicationVersion(QStringLiteral("1.2.11"));
+    QCoreApplication::setApplicationVersion(QStringLiteral("1.2.12"));
 #endif
 #if defined(Q_OS_WIN)
     SetCurrentProcessExplicitAppUserModelID(L"DeepTiz.Browser.1");

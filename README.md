@@ -5,9 +5,18 @@
 <h1 align="center">DeepTiz Browser</h1>
 
 <h3 align="center">
-  <a href="https://github.com/TIZZ13/DeepTiz-Browser/releases/tag/v1.2.11">⬇ Download DeepTiz Browser 1.2.11</a>
-  · <a href="https://github.com/TIZZ13/DeepTiz-Browser/releases/tag/v1.2.10">Previous 1.2.10</a>
+  <a href="https://github.com/TIZZ13/DeepTiz-Browser/releases/tag/v1.2.12">⬇ Download DeepTiz Browser 1.2.12 — Hotfix</a>
+  · <a href="https://github.com/TIZZ13/DeepTiz-Browser/releases/tag/v1.2.11">Previous 1.2.11</a>
 </h3>
+
+<p align="center">
+  <a href="https://github.com/TIZZ13/DeepTiz-Browser/releases/download/v1.2.12/DeepTiz-Browser-1.2.12-win64-setup.exe">Windows Setup</a>  ·
+  <a href="https://github.com/TIZZ13/DeepTiz-Browser/releases/download/v1.2.12/DeepTiz-Browser-1.2.12-win64.zip">Windows ZIP</a>  ·
+  <a href="https://github.com/TIZZ13/DeepTiz-Browser/releases/download/v1.2.12/DeepTiz-Browser-1.2.12-linux-amd64.deb">Ubuntu/Debian DEB</a>  ·
+  <a href="https://github.com/TIZZ13/DeepTiz-Browser/releases/download/v1.2.12/DeepTiz-Browser-1.2.12-linux-x64.AppImage">AppImage</a>  ·
+  <a href="https://github.com/TIZZ13/DeepTiz-Browser/releases/download/v1.2.12/DeepTiz-Browser-1.2.12-linux-x64.flatpak">Flatpak</a>  ·
+  <a href="https://github.com/TIZZ13/DeepTiz-Browser/releases/download/v1.2.12/DeepTiz-Browser-1.2.12-linux-x64.tar.gz">Linux tar.gz</a>
+</p>
 
 <p align="center">
   <a href="README.md"><b>English</b></a> · <a href="README.ru.md">Русский</a>
@@ -69,6 +78,13 @@ DeepTiz Browser is an **AI-assisted, non-coder-maintained** open-source project:
 - The repository owner **TIZZ13 is not a programmer and does not write code manually**; tasks are described, reviewed, tested in daily use, and iterated together with AI.
 - AI-generated code is not guaranteed to be bug-free or secure. Reviews, independent audits, bug reports, and pull requests from experienced developers are very welcome.
 - Full statement: [AI_DISCLOSURE.md](AI_DISCLOSURE.md).
+
+## What's new in 1.2.12 — Hotfix
+
+- Fresh Windows profiles respect a configured system proxy; existing user choices are preserved.
+- Matching NSS modules repair mixed-runtime HTTPS failures in bundled Linux packages. Tracking removal preserves encoded non-tracking URL parameters; local diagnostics distinguish offline, DNS, proxy and certificate failures without bypassing certificate checks.
+- New Tab widgets adapt to resized, maximized, restored and fullscreen windows without overwriting the saved layout. AI input alignment, reading-mode transitions and collision handling are repaired.
+- The existing updater and all 28 interface languages remain. Exact package verification, limitations, SHA-256 and test links accompany [release 1.2.12](https://github.com/TIZZ13/DeepTiz-Browser/releases/tag/v1.2.12).
 
 ## What's new in 1.2.11
 
@@ -151,53 +167,55 @@ Illustrative interface screenshots; individual elements may differ from the late
 - **28 languages**: English, Русский, Қазақша, Беларуская, Português, Deutsch, Українська, Español, Français, Italiano, Polski, Türkçe, 中文, 日本語, 한국어, العربية, हिन्दी, Bahasa Indonesia, Nederlands, Svenska, Čeština, Română, Eesti, Latviešu, Lietuvių, Tiếng Việt, فارسی, עברית.
 - Language names are always shown in their native language. Select the language on the language-selection onboarding slide or in **Settings → Appearance → Browser language**. Applies live to pages, widgets, menus, and tooltips.
 
-## Install DeepTiz Browser 1.2.11
+## Install DeepTiz Browser 1.2.12
 
-Download from [the 1.2.11 release page](https://github.com/TIZZ13/DeepTiz-Browser/releases/tag/v1.2.11). Check the attached `SHA256SUMS` before running a file; SHA-256 verifies integrity, not the publisher's identity. On Linux, run `sha256sum --check --ignore-missing SHA256SUMS`; on Windows, use `Get-FileHash -Algorithm SHA256 <filename>` in PowerShell.
+Download from [the 1.2.12 release page](https://github.com/TIZZ13/DeepTiz-Browser/releases/tag/v1.2.12). Check the attached `SHA256SUMS` before running a file; SHA-256 verifies integrity, not the publisher's identity. On Linux, run `sha256sum --check --ignore-missing SHA256SUMS`; on Windows, use `Get-FileHash -Algorithm SHA256 <filename>` in PowerShell.
 
 ### Windows x64
 
-Qt 6.12 supports Windows 10 version 1809 or later and Windows 11 x86-64. [Final hosted Windows x64 CI](https://github.com/TIZZ13/DeepTiz-Browser/actions/runs/52706532362) passed CTest 2/2, real extracted ZIP launch, installed Setup launch, JavaScript fixture and system-runtime checks; a physical Windows 10/11 machine has not yet been tested.
+Qt 6.12 supports Windows 10 version 1809 or later and Windows 11 x86-64. [Previous 1.2.11 hosted Windows x64 CI](https://github.com/TIZZ13/DeepTiz-Browser/actions/runs/52706532362) passed CTest 2/2, real extracted ZIP launch, installed Setup launch, JavaScript fixture and system-runtime checks; a physical Windows 10/11 machine has not yet been tested.
 
-- `DeepTiz-Browser-1.2.11-win64-setup.exe` — standard installer and Start Menu shortcut.
-- `DeepTiz-Browser-1.2.11-win64.zip` — extract the complete ZIP into a new directory and run `deeptiz-browser.exe` (do not run it directly inside the ZIP).
+- `DeepTiz-Browser-1.2.12-win64-setup.exe` — standard installer and Start Menu shortcut.
+- `DeepTiz-Browser-1.2.12-win64.zip` — extract the complete ZIP into a new directory and run `deeptiz-browser.exe` (do not run it directly inside the ZIP).
 
 Both require the current supported **Microsoft Visual C++ v14 Redistributable (x64), 14.52.37025+**. If it is not already present or is too old, install it directly from [Microsoft's official instructions](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist?view=msvc-180) ([official x64 download](https://aka.ms/vc14/vc_redist.x64.exe)). The package does not redistribute or automatically install Microsoft's prerequisite. The app installer is unsigned; verify its checksum. Close any running DeepTiz instance before upgrading and do not run two versions on the same profile.
 
 ### Linux x86-64
 
-Choose the format appropriate for your distribution. The bundled direct DEB/AppImage runtime was built on Ubuntu 24.04 (glibc 2.39); the DEB declares libc6 >= 2.38. Older systems are not guaranteed. Flatpak instead uses its shared runtime. [Final Linux CI](https://github.com/TIZZ13/DeepTiz-Browser/actions/runs/52712269396) passed CTest 3/3 and real browser launches from AppImage, installed DEB (launcher and direct executable), and extracted native tar with the matching Qt/KDE SDK on Ubuntu 24.04 x86-64. Clean signed Debian 13 installation and ordinary-user launch also passed; a seeded competing default was successfully changed to DeepTiz for HTTP and HTTPS in both DEB entry points and AppImage extraction fallback. Synthetic VP9/Opus video decoded 20 frames; packaged H.264/AAC remained unsupported. The binary's ELF ISA is x86-64 baseline, not a physical older-CPU test. Native and bundled runtimes have different dependencies; do not force installation or replace the distribution's Qt libraries. No guarantee is made for every distribution, CPU, display driver or desktop environment.
+Choose the format appropriate for your distribution. The bundled direct DEB/AppImage runtime was built on Ubuntu 24.04 (glibc 2.39); the DEB declares libc6 >= 2.38. Older systems are not guaranteed. Flatpak instead uses its shared runtime. [Previous 1.2.11 Linux CI](https://github.com/TIZZ13/DeepTiz-Browser/actions/runs/52712269396) passed CTest 3/3 and real browser launches from AppImage, installed DEB (launcher and direct executable), and extracted native tar with the matching Qt/KDE SDK on Ubuntu 24.04 x86-64. Clean signed Debian 13 installation and ordinary-user launch also passed; a seeded competing default was successfully changed to DeepTiz for HTTP and HTTPS in both DEB entry points and AppImage extraction fallback. Synthetic VP9/Opus video decoded 20 frames; packaged H.264/AAC remained unsupported. The binary's ELF ISA is x86-64 baseline, not a physical older-CPU test. Native and bundled runtimes have different dependencies; do not force installation or replace the distribution's Qt libraries. No guarantee is made for every distribution, CPU, display driver or desktop environment.
 
-- **Debian/Ubuntu package** `DeepTiz-Browser-1.2.11-linux-amd64.deb`:
-
-```bash
-sudo apt install ./DeepTiz-Browser-1.2.11-linux-amd64.deb
-```
-
-- **AppImage** `DeepTiz-Browser-1.2.11-linux-x64.AppImage`:
+- **Debian/Ubuntu package** `DeepTiz-Browser-1.2.12-linux-amd64.deb`:
 
 ```bash
-chmod +x ./DeepTiz-Browser-1.2.11-linux-x64.AppImage
-./DeepTiz-Browser-1.2.11-linux-x64.AppImage
+sudo apt install ./DeepTiz-Browser-1.2.12-linux-amd64.deb
 ```
+
+- **AppImage** `DeepTiz-Browser-1.2.12-linux-x64.AppImage`:
+
+```bash
+chmod +x ./DeepTiz-Browser-1.2.12-linux-x64.AppImage
+./DeepTiz-Browser-1.2.12-linux-x64.AppImage
+```
+
+AppImage requires compatible host graphics, SQLite (libsqlite3.so.0) and NSPR runtime libraries.
 
 Use a compatible Linux system with its usual graphics and sandbox support; do not disable the browser sandbox to work around an incompatible environment.
 
-- **Flatpak** `DeepTiz-Browser-1.2.11-linux-x64.flatpak`:
+- **Flatpak** `DeepTiz-Browser-1.2.12-linux-x64.flatpak`:
 
 ```bash
-flatpak install --user --bundle ./DeepTiz-Browser-1.2.11-linux-x64.flatpak
+flatpak install --user --bundle ./DeepTiz-Browser-1.2.12-linux-x64.flatpak
 flatpak run --user io.github.tizz13.DeepTizBrowser
 ```
 
-The required shared Flatpak runtime is `org.kde.Platform/x86_64/6.11` from the official Flathub repository; install it through Flatpak if needed. The final standalone Flatpak bundle was installed and actually launched on the Ubuntu hosted runner using the shared KDE 6.11 runtime and the packaged exact Qt 6.12.1 / Qt WebEngine 6.140.1. The in-app update route was disabled as expected; install newer Flatpak bundles manually.
+The required shared Flatpak runtime is `org.kde.Platform/x86_64/6.11` from the official Flathub repository; install it through Flatpak if needed. The previous 1.2.11 standalone Flatpak bundle was installed and actually launched on the Ubuntu hosted runner using the shared KDE 6.11 runtime and the packaged exact Qt 6.12.1 / Qt WebEngine 6.140.1. The in-app update route was disabled as expected; install newer Flatpak bundles manually.
 
-- **Native portable archive** `DeepTiz-Browser-1.2.11-linux-x64.tar.gz` — requires compatible system Qt 6.12.1+ and Qt WebEngine 6.140.1+, platform modules, KF6WindowSystem, libsecret, xdg-utils and related libraries. It does not install or bundle the Qt runtime. For a separate trial profile:
+- **Native portable archive** `DeepTiz-Browser-1.2.12-linux-x64.tar.gz` — requires compatible system Qt 6.12.1+ and Qt WebEngine 6.140.1+, platform modules, KF6WindowSystem, libsecret, xdg-utils and related libraries. It does not install or bundle the Qt runtime. For a separate trial profile:
 
 ```bash
-trial="$HOME/.local/opt/deeptiz-1.2.11-trial"
+trial="$HOME/.local/opt/deeptiz-1.2.12-trial"
 mkdir -p "$trial" "$trial/profile-home"
-tar -xzf ./DeepTiz-Browser-1.2.11-linux-x64.tar.gz -C "$trial"
+tar -xzf ./DeepTiz-Browser-1.2.12-linux-x64.tar.gz -C "$trial"
 HOME="$trial/profile-home" \
 XDG_CONFIG_HOME="$trial/profile-home/.config" \
 XDG_DATA_HOME="$trial/profile-home/.local/share" \
@@ -205,7 +223,7 @@ XDG_CACHE_HOME="$trial/profile-home/.cache" \
 "$trial/usr/bin/deeptiz-browser"
 ```
 
-- **Optional Arch/CachyOS-specific builds**, only if attached: native `deeptiz-browser-1.2.11-1-x86_64.pkg.tar.zst` (`sudo pacman -U ./deeptiz-browser-1.2.11-1-x86_64.pkg.tar.zst`) and archived `DeepTiz-Browser-1.2.11-arch-x64.tar.gz`. These use a compatible system Qt; they are not cross-distribution archives. The Arch-specific tar has a distinct manual-download name so the older updater cannot select it instead of the canonical portable Linux tar.
+- **Optional Arch/CachyOS-specific builds**, only if attached: native `deeptiz-browser-1.2.11-1-x86_64.pkg.tar.zst` (`sudo pacman -U ./deeptiz-browser-1.2.11-1-x86_64.pkg.tar.zst`) and archived `DeepTiz-Browser-1.2.11-arch-x64.tar.gz`. These use a compatible system Qt; they are not cross-distribution archives. The Arch-specific tar has a distinct manual-download name so the older updater cannot select it instead of the canonical portable Linux tar. These optional files belong to the previous 1.2.11 release.
 
 ### Updates, media and corresponding sources
 
@@ -213,7 +231,7 @@ The existing in-app updater is unchanged. For compatible installations it checks
 
 The official Qt WebEngine runtime in bundled packages has proprietary H.264/AAC support disabled. Sites requiring those codecs or DRM may not work. Native system-runtime builds depend on the user's actual Qt/WebEngine codec configuration. The public release includes 15 reviewed OFL font families; old Terraria and Minecraft Rus font preferences map to Caveat and Pixelify Sans (see [FONT_LICENSES.md](FONT_LICENSES.md)).
 
-Complete corresponding third-party sources and rebuilding instructions are attached to the [release](https://github.com/TIZZ13/DeepTiz-Browser/releases/tag/v1.2.11): `DeepTiz-Browser-1.2.11-third-party-sources.tar`, `QT-6.12.1-WebEngine-6.140.1-SOURCE-LICENSE-TEXTS.zip`, `DeepTiz-Browser-1.2.11-packaging-recipes.zip`, `THIRD-PARTY-SOURCE-MANIFEST.sha256` and `THIRD-PARTY-SOURCE-REBUILD.md`. These are for reviewing, rebuilding and replacing libraries; they are not additional installers required to run the browser. Review the packaged runtime notices and exact release verification report. The project is AI-assisted and has not received an independent security audit.
+The exact unchanged corresponding third-party source archive is retained in [release 1.2.11](https://github.com/TIZZ13/DeepTiz-Browser/releases/tag/v1.2.11). Revised 1.2.12 rebuilding instructions, manifest and packaging recipes accompany the hotfix: `DeepTiz-Browser-1.2.11-third-party-sources.tar`, `QT-6.12.1-WebEngine-6.140.1-SOURCE-LICENSE-TEXTS.zip`, `DeepTiz-Browser-1.2.12-packaging-recipes.zip`, `THIRD-PARTY-SOURCE-MANIFEST.sha256` and `THIRD-PARTY-SOURCE-REBUILD.md`. These are for reviewing, rebuilding and replacing libraries; they are not additional installers required to run the browser. Review the packaged runtime notices and exact release verification report. The project is AI-assisted and has not received an independent security audit.
 
 ## Build from Source
 
@@ -233,19 +251,19 @@ ctest --test-dir build --output-on-failure
 Package:
 ```bash
 BUILD_DIR=build DIST_DIR=dist ./packaging/linux/package.sh
-# dist/DeepTiz-Browser-1.2.11-linux-x64.tar.gz
-# dist/DeepTiz-Browser-1.2.11-linux-amd64.deb
+# dist/DeepTiz-Browser-1.2.12-linux-x64.tar.gz
+# dist/DeepTiz-Browser-1.2.12-linux-amd64.deb
 
 # Developer example: rebuild the runtime and verify linked-library rights first; for exact released packaging see the attached source/rebuild instructions.
 ./packaging/linux/appimage.sh --verify-runtime
 BUILD_DIR=build DIST_DIR=dist ./packaging/linux/appimage.sh
-# dist/DeepTiz-Browser-1.2.11-linux-x64.AppImage
+# dist/DeepTiz-Browser-1.2.12-linux-x64.AppImage
 
 # Legacy developer Flatpak example; the released current-WebEngine package uses the verified reproducible recipe attached to the release.
 flatpak-builder --user --force-clean --disable-rofiles-fuse --default-branch=stable \
   --repo=flatpak-repo build-flatpak packaging/flatpak/io.github.tizz13.DeepTizBrowser.yml
 flatpak build-bundle --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo \
-  flatpak-repo dist/DeepTiz-Browser-1.2.11-linux-x64.flatpak \
+  flatpak-repo dist/DeepTiz-Browser-1.2.12-linux-x64.flatpak \
   io.github.tizz13.DeepTizBrowser stable
 ```
 
@@ -257,7 +275,7 @@ cmake --build build --config Release
 ctest --test-dir build -C Release --output-on-failure
 pwsh packaging/windows/package.ps1 -BuildDir build -Configuration Release
 ```
-The developer script runs `windeployqt` and creates a base `dist/DeepTiz-Browser-1.2.11-win64.zip`. Released packages use the reviewed packaging recipe, runtime prerequisites and corresponding-source notices attached to the release. The Inno Setup script `packaging/windows/deeptiz.iss` builds the `.exe` installer (Start Menu + Desktop shortcut).
+The developer script runs `windeployqt` and creates a base `dist/DeepTiz-Browser-1.2.12-win64.zip`. Released packages use the reviewed packaging recipe, runtime prerequisites and corresponding-source notices attached to the release. The Inno Setup script `packaging/windows/deeptiz.iss` builds the `.exe` installer (Start Menu + Desktop shortcut).
 
 ### Continuous Integration & Releases
 - `.github/workflows/ci.yml`: Linux/Windows source builds and tests; no automatically distributed binaries.

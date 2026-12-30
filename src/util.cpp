@@ -205,18 +205,20 @@ QUrl stripTrackingParams(const QUrl& url, bool* changed)
 {
     if (changed) *changed = false;
     if (!url.hasQuery()) return url;
-    QUrlQuery q(url);
-    const auto items = q.queryItems(QUrl::FullyDecoded);
-    QList<QPair<QString, QString>> kept;
+    // Only decode the key for classification. Rebuilding the remaining pairs
+    // from FullyDecoded items corrupts nested URLs, signatures and OAuth state:
+    // e.g. %252F becomes %2F and %2B becomes a literal plus.
+    const QStringList items = url.query(QUrl::FullyEncoded).split(QLatin1Char('&'), Qt::KeepEmptyParts);
+    QStringList kept;
     kept.reserve(items.size());
-    for (const auto& it : items) {
-        if (!isTrackingKey(it.first)) kept.append(it);
+    for (const QString& item : items) {
+        const qsizetype equals = item.indexOf(QLatin1Char('='));
+        const QString key = QUrl::fromPercentEncoding(item.left(equals < 0 ? item.size() : equals).toLatin1());
+        if (!isTrackingKey(key)) kept.append(item);
     }
     if (kept.size() == items.size()) return url;
-    QUrlQuery nq;
-    for (const auto& it : kept) nq.addQueryItem(it.first, it.second);
     QUrl res = url;
-    res.setQuery(nq);
+    res.setQuery(kept.isEmpty() ? QString() : kept.join(QLatin1Char('&')), QUrl::StrictMode);
     if (changed) *changed = true;
     return res;
 }

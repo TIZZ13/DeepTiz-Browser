@@ -20,9 +20,14 @@
     <category>WebBrowser</category>
   </categories>
   <releases>
-    <release version="1.2.11" type="development" date="2026-12-30">
+    <release version="1.2.12" date="2026-12-30">
       <description>
-        <p>Limited public preview: quiet tab and bookmark updates, DeepTiz AI using external Google Search AI with local dialogue, local OS-protected password manager, improved bookmark reordering, widget resizing, OS-language first run, startup and transparent search-history fixes. Only separately verified native Arch/CachyOS x86-64 packages are offered. System Qt WebEngine provides codecs; no proprietary codec library is bundled in native preview archives. The public preview uses 15 reviewed OFL font families, excluding two files/families with unconfirmed redistribution rights.</p>
+        <p>Hotfix for connection handling, bundled Linux runtime compatibility and desktop interface behavior. Packages and release evidence are described in the version-specific release notes.</p>
+      </description>
+    </release>
+    <release version="1.2.11" date="2026-12-30">
+      <description>
+        <p>Public release: quiet tab and bookmark updates, DeepTiz AI using external Google Search AI with local dialogue, local OS-protected password manager, improved bookmark reordering, widget resizing, OS-language first run, startup and transparent search-history fixes. Published native and bundled x86-64 packages have format-specific verification notes. System Qt WebEngine provides codecs; no proprietary codec library is bundled in native preview archives. The public preview uses 15 reviewed OFL font families, excluding two files/families with unconfirmed redistribution rights.</p>
       </description>
     </release>
     <release version="1.2.10" date="2026-12-24">

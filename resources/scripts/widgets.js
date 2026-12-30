@@ -37,7 +37,12 @@
     var COLLISION_GAP = 6;
     var dragging = null;
     var saveTimer = null;
-    var resizeTimer = null;
+    var layoutRaf = 0;
+    var layoutPending = false;
+    var layoutObserver = null;
+    var pendingSaveIds = {};
+    var aiGeometryTimer = null;
+    var aiInputFontKey = '';
     var rafId = 0;
     var quoteIdx = 0;
     var quoteLast = 0;
@@ -302,10 +307,26 @@
         window.addEventListener('pointerup', endDrag);
         window.addEventListener('pointercancel', endDrag);
         layer.addEventListener('keydown', onLayerKeyDown);
-        window.addEventListener('resize', function () {
-            clearTimeout(resizeTimer);
-            resizeTimer = setTimeout(function () { if (built && !dragging) applyPositions(); }, 80);
-        });
+        window.addEventListener('resize', function () { schedulePositions(true); });
+        if (typeof ResizeObserver !== 'undefined') {
+            layoutObserver = new ResizeObserver(function (entries) {
+                // The explicit AI expand/collapse changes its box every frame;
+                // do not interrupt that intentional animation or reflow siblings.
+                if (entries.some(function (entry) {
+                    return entry.target !== els.ai.root ||
+                        (!aiExpanded && !els.ai.root.classList.contains('dtw-ai-geometry-transition'));
+                })) schedulePositions(false);
+            });
+            IDS.forEach(function (id) { layoutObserver.observe(els[id].root); });
+            ['.nt-brand','#searchForm','#quickLinks'].forEach(function (sel) {
+                var el = document.querySelector(sel); if (el) layoutObserver.observe(el);
+            });
+        }
+        if (document.fonts && document.fonts.ready) {
+            document.fonts.ready.then(function () { syncAiInputMetrics(true); schedulePositions(false); });
+            if (document.fonts.addEventListener) document.fonts.addEventListener('loadingdone',function () { syncAiInputMetrics(true); });
+        }
+        syncAiInputMetrics(false);
 
         els.calendar.dtwCalPrev.addEventListener('click', function () {
             calView.setMonth(calView.getMonth() - 1);
@@ -529,10 +550,45 @@
         if (!aiScrollRaf) aiScrollRaf = requestAnimationFrame(aiSmoothScrollStep);
     }
 
+    // A handwritten or platform fallback font can have asymmetric ascender
+    // metrics. Use a fixed local sample, never the typed prompt, to compensate
+    // at most 2.5 CSS pixels. Recompute only when the chosen font/size loads or
+    // changes; normal window resizing does not measure text or redraw it.
+    function syncAiInputMetrics(force) {
+        var e=els.ai&&els.ai.dtwAiInput; if (!e) return;
+        var c=getComputedStyle(e), key=c.fontStyle+' '+c.fontWeight+' '+c.fontSize+' '+c.fontFamily;
+        if (!force && key===aiInputFontKey) return;
+        aiInputFontKey=key;
+        var correction=0;
+        try {
+            var ctx=document.createElement('canvas').getContext('2d');
+            if (ctx) {
+                ctx.font=key; var m=ctx.measureText('Привет Ag');
+                var d=((m.fontBoundingBoxAscent-m.fontBoundingBoxDescent)-
+                    (m.actualBoundingBoxAscent-m.actualBoundingBoxDescent))/2;
+                if (Number.isFinite(d)) correction=Math.max(-2.5,Math.min(2.5,d));
+            }
+        } catch(e) {}
+        e.style.setProperty('--dtw-ai-pad-top',Math.max(0,-2*correction)+'px');
+        e.style.setProperty('--dtw-ai-pad-bottom',Math.max(0,2*correction)+'px');
+    }
+
     function toggleAiExpanded(open) {
         if (!els.ai || !els.ai.root) return;
-        aiExpanded = (typeof open === 'boolean') ? open : !aiExpanded;
-        els.ai.root.classList.toggle('dtw-ai-expanded', aiExpanded);
+        var next = (typeof open === 'boolean') ? open : !aiExpanded;
+        if (next === aiExpanded) return;
+        var root = els.ai.root;
+        clearTimeout(aiGeometryTimer);
+        root.classList.add('dtw-ai-geometry-transition');
+        // Flush the old box before toggling the explicit reading-mode state.
+        void root.offsetWidth;
+        aiExpanded = next;
+        root.classList.toggle('dtw-ai-expanded', aiExpanded);
+        syncAiInputMetrics(false);
+        aiGeometryTimer = setTimeout(function () {
+            root.classList.remove('dtw-ai-geometry-transition');
+            schedulePositions(false);
+        }, 390);
         if (layer) layer.classList.toggle('dtw-ai-reading', aiExpanded);
         var btn = els.ai.dtwAiExpand;
         if (btn) {
@@ -1192,21 +1248,21 @@
 
     /* ----------------------------- геометрия и drag ---------------------------- */
 
-    function defaultPos(id, W, H) {
-        var el = els[id].root;
-        var w = el.offsetWidth, h = el.offsetHeight;
+    function defaultPos(id, W, H, sizes) {
+        function size(other) { return sizes[other] || [0, 0]; }
+        var own = size(id), w = own[0], h = own[1];
         var m = 22;
         if (id === 'clock') return [m, 20];
         if (id === 'calendar') return [W - w - m, 20];
         if (id === 'quote') return [(W - w) / 2, 20];
-        if (id === 'day') return [m, 20 + els.clock.root.offsetHeight + 16];
-        if (id === 'focus') return [W - w - m, 20 + els.calendar.root.offsetHeight + 16];
+        if (id === 'day') return [m, 20 + size('clock')[1] + 16];
+        if (id === 'focus') return [W - w - m, 20 + size('calendar')[1] + 16];
         if (id === 'stopwatch') return [m, H - h - 28];
         if (id === 'note') return [W - w - m, H - h - 28];
         if (id === 'countdown') return [(W - w) / 2, H - h - 26];
         if (id === 'ai') {
-            var y = 20 + els.clock.root.offsetHeight + 16 + els.day.root.offsetHeight + 16;
-            var maxY = H - h - 28 - els.stopwatch.root.offsetHeight - 16;
+            var y = 20 + size('clock')[1] + 16 + size('day')[1] + 16;
+            var maxY = H - h - 28 - size('stopwatch')[1] - 16;
             if (maxY >= 20 && y > maxY) y = maxY;
             return [m, y];
         }
@@ -1247,74 +1303,229 @@
         }
     }
 
-    function applyPositions() {
-        if (!built) return;
-        var W = window.innerWidth, H = window.innerHeight;
-        IDS.forEach(function (id) { setWidgetSize(id, savedSize(id)); });
-        IDS.forEach(function (id) {
-            if (hiddenIds[id]) return;
-            var el = els[id].root;
-            var w = el.offsetWidth, h = el.offsetHeight;
-            if (id === 'ai' && aiExpanded) {
-                var normal = savedSize(id) || BASE_SIZE[id];
-                w = Math.min(W, normal[0]); h = Math.min(H, normal[1]);
-            }
-            var x, y;
-            var saved = customLayout && layout && Array.isArray(layout[id]) ? layout[id] : null;
+    function stopAiGeometryTransition() {
+        clearTimeout(aiGeometryTimer);
+        if (els.ai && els.ai.root) els.ai.root.classList.remove('dtw-ai-geometry-transition');
+    }
+
+    function schedulePositions(viewportChanged) {
+        if (viewportChanged) stopAiGeometryTransition();
+        layoutPending = true;
+        if (layoutRaf || dragging || !built) return;
+        layoutRaf = requestAnimationFrame(function () {
+            layoutRaf = 0;
+            if (dragging || !layoutPending) return;
+            layoutPending = false;
+            applyPositions();
+        });
+    }
+
+    function preferredRects(sizes, W, H) {
+        return IDS.filter(function (id) { return !hiddenIds[id] && sizes[id]; }).map(function (id) {
+            var w = sizes[id][0], h = sizes[id][1], x, y;
+            var saved = customLayout && Array.isArray(layout[id]) ? layout[id] : null;
             if (saved && saved.length >= 2 && isFinite(Number(saved[0])) && isFinite(Number(saved[1]))) {
                 x = Number(saved[0]) * Math.max(0, W - w);
                 y = Number(saved[1]) * Math.max(0, H - h);
             } else {
-                var p = defaultPos(id, W, H);
-                x = p[0]; y = p[1];
+                var p = defaultPos(id, W, H, sizes); x = p[0]; y = p[1];
             }
-            x = clamp(x, 0, Math.max(0, W - w));
-            y = clamp(y, 0, Math.max(0, H - h));
-            el.style.left = Math.round(x) + 'px';
-            el.style.top = Math.round(y) + 'px';
+            return {id:id,x:Math.round(clamp(x,0,Math.max(0,W-w))),
+                y:Math.round(clamp(y,0,Math.max(0,H-h))),w:w,h:h};
         });
     }
 
-    function saveLayout() {
-        if (!built) return;
-        var W = window.innerWidth, H = window.innerHeight;
-        var obj = {};
+    function rectObstacle(r, gap) {
+        return {left:r.x-gap,top:r.y-gap,right:r.x+r.w+gap,bottom:r.y+r.h+gap,id:r.id};
+    }
+
+    function hasWidgetOverlap(rects, W, H) {
+        var placed = [];
+        for (var i = 0; i < rects.length; ++i) {
+            var r = rects[i];
+            if (r.w > W || r.h > H || collidesAny(r.x,r.y,r.w,r.h,placed)) return true;
+            placed.push(rectObstacle(r,0));
+        }
+        return false;
+    }
+
+    // Preserve the ordinary user's exact positions unless they actually
+    // collide. During a resize, try the nearest legal edge intersections
+    // instead of letting independently normalized positions overlap.
+    function findFreePosition(r, obs, W, H) {
+        if (r.w > W || r.h > H) return null;
+        if (!collidesAny(r.x,r.y,r.w,r.h,obs)) return r;
+        var maxX = W-r.w, maxY = H-r.h;
+        var xs = [r.x,0,maxX], ys = [r.y,0,maxY];
+        obs.forEach(function (o) {
+            xs.push(Math.floor(o.left-r.w),Math.ceil(o.right));
+            ys.push(Math.floor(o.top-r.h),Math.ceil(o.bottom));
+        });
+        xs = Array.from(new Set(xs.map(function (x) { return clamp(x,0,maxX); })));
+        ys = Array.from(new Set(ys.map(function (y) { return clamp(y,0,maxY); })));
+        var best = null, cost = Infinity;
+        xs.forEach(function (x) { ys.forEach(function (y) {
+            var d = (x-r.x)*(x-r.x)+(y-r.y)*(y-r.y);
+            if (d >= cost || collidesAny(x,y,r.w,r.h,obs)) return;
+            cost = d; best = {id:r.id,x:x,y:y,w:r.w,h:r.h};
+        }); });
+        return best;
+    }
+
+    function packRects(rects, protectedBoxes, W, H, priority) {
+        var obstacles = protectedBoxes.slice(), placed = {}, missing = [], cost = 0;
+        var ordered = rects.slice();
+        if (priority) {
+            // If space is cramped, preserve the active/AI card and then pack
+            // larger rectangles first. Never modify the saved layout here.
+            var active = document.activeElement && document.activeElement.closest('.widget');
+            var aid = active && active.dataset.id;
+            function rank(r) { return r.id === aid ? 2 : (r.id === 'ai' ? 1 : 0); }
+            var topOrder = ['ai','day','countdown','quote','calendar','note','clock','focus','stopwatch'];
+            ordered.sort(function (a,b) {
+                return rank(b)-rank(a) || (priority==='top'
+                    ? topOrder.indexOf(a.id)-topOrder.indexOf(b.id) : b.w*b.h-a.w*a.h);
+            });
+        }
+        ordered.forEach(function (r) {
+            var p = findFreePosition(r,obstacles,W,H);
+            if (!p) { missing.push(r.id); return; }
+            placed[r.id] = p; obstacles.push(rectObstacle(p,COLLISION_GAP));
+            cost += (p.x-r.x)*(p.x-r.x)+(p.y-r.y)*(p.y-r.y);
+        });
+        return {placed:placed,missing:missing,cost:cost};
+    }
+
+    function actualContentBoxes(pad) {
+        if (pad === undefined) pad = 8;
+        return ['.nt-brand','#searchForm','#quickLinks'].map(function (sel) {
+            var el = document.querySelector(sel); if (!el) return null;
+            var b = el.getBoundingClientRect(); if (b.width<2 || b.height<2) return null;
+            return {left:b.left-pad,top:b.top-pad,right:b.right+pad,bottom:b.bottom+pad,id:'content'};
+        }).filter(Boolean);
+    }
+
+    function compactSizes(normal, fraction, W, H) {
+        var out = {};
         IDS.forEach(function (id) {
-            if (hiddenIds[id]) {
-                if (layout && Array.isArray(layout[id])) obj[id] = layout[id];
-                return;
+            if (!normal[id]) return;
+            var sz = normal[id], low = minSize(id);
+            out[id] = sz.map(function (v,i) {
+                var min = Math.min(low[i],i?H:W);
+                return Math.max(min,Math.round(min+(Math.max(v,min)-min)*fraction));
+            });
+        });
+        return out;
+    }
+
+    function chooseLayout(normal, W, H) {
+        var prefs = preferredRects(normal,W,H);
+        if (!hasWidgetOverlap(prefs,W,H)) {
+            var same = {}; prefs.forEach(function (r) { same[r.id]=r; });
+            return {placed:same,missing:[],sizes:normal};
+        }
+        var pr = protectedRect(), strict = pr?[pr]:[], loose = actualContentBoxes();
+        var best = null;
+        function better(a,b) {
+            if (!b) return true;
+            // Prefer a fitting AI card if the viewport is physically too small.
+            var active=document.activeElement&&document.activeElement.closest('.widget');
+            var aid=active&&active.dataset.id;
+            if (aid && !!a.placed[aid] !== !!b.placed[aid]) return !!a.placed[aid];
+            if (!!a.placed.ai !== !!b.placed.ai) return !!a.placed.ai;
+            if (a.missing.length !== b.missing.length) return a.missing.length < b.missing.length;
+            return a.cost < b.cost;
+        }
+        // Only compact the presentation if full-size cards cannot fit.
+        var factors = [1,.85,.65,.40,0];
+        for (var i=0;i<factors.length;++i) {
+            var sizes = factors[i]===1 ? normal : compactSizes(normal,factors[i],W,H);
+            var rects = preferredRects(sizes,W,H);
+            var contentOptions = [strict,loose], viable=null;
+            for (var j=0;j<contentOptions.length;++j) {
+                var first = packRects(rects,contentOptions[j],W,H,false);
+                var second = first.missing.length ? packRects(rects,contentOptions[j],W,H,true) : first;
+                var p = better(second,first)?second:first; p.sizes=sizes;
+                if (!p.missing.length && better(p,viable)) viable=p;
+                if (better(p,best)) best=p;
             }
+            // Of the legal same-size placements, keep the one closest to the
+            // saved/default geometry. In particular do not slide a left-column
+            // card sideways because of empty space in the combined centre box.
+            if (viable) return viable;
+            if (i===factors.length-1) {
+                // On the minimum supported window, the short compact cards
+                // can fit in the narrow band above the search. Try an alternate
+                // deterministic order before temporarily omitting anything.
+                // Reduce only the optional content padding (actual content
+                // rectangles and 6px inter-card gaps remain protected).
+                var tight=actualContentBoxes(0);
+                var last=packRects(rects,tight,W,H,'top'); last.sizes=sizes;
+                if (!last.missing.length) return last;
+                if (better(last,best)) best=last;
+            }
+        }
+        return best;
+    }
+
+    function applyPositions() {
+        if (!built || dragging) return;
+        var W = window.innerWidth, H = window.innerHeight;
+        if (W < 1 || H < 1) return;
+        var normal = {};
+        IDS.forEach(function (id) { setWidgetSize(id,savedSize(id)); });
+        IDS.forEach(function (id) {
+            if (hiddenIds[id]) return;
             var el = els[id].root;
             if (id === 'ai' && aiExpanded) {
-                if (layout && Array.isArray(layout[id])) obj[id] = layout[id];
-                return;
-            }
-            var w = el.offsetWidth, h = el.offsetHeight;
-            var x = parseFloat(el.style.left) || 0;
-            var y = parseFloat(el.style.top) || 0;
-            obj[id] = [
-                W - w > 1 ? round4(clamp(x / (W - w), 0, 1)) : 0,
-                H - h > 1 ? round4(clamp(y / (H - h), 0, 1)) : 0
-            ];
-            var size = savedSize(id);
-            if (size) obj[id].push(Math.round(size[0]), Math.round(size[1]));
+                var sz = savedSize(id)||BASE_SIZE[id];
+                normal[id]=[Math.min(W,sz[0]),Math.min(H,sz[1])];
+            } else normal[id]=[el.offsetWidth,el.offsetHeight];
         });
-        var json = JSON.stringify(obj);
-        layout = obj;
-        customLayout = true;
-        ownLayout = json;
-        lastLayoutStr = json;
-        if (window.deep && typeof deep.setSetting === 'function') {
-            try {
-                var p = deep.setSetting('newTabWidgetsLayout', json);
-                if (p && p.catch) p.catch(function () {});
-            } catch (e) {}
+        var plan = chooseLayout(normal,W,H);
+        if (!plan) return;
+        IDS.forEach(function (id) {
+            if (hiddenIds[id]) return;
+            var el=els[id].root, p=plan.placed[id], overflow=!p && !(id==='ai'&&aiExpanded);
+            el.classList.toggle('dtw-layout-overflow',overflow);
+            el.inert=overflow;
+            if (!p) return;
+            var sz=plan.sizes[id], base=normal[id];
+            if (sz[0]!==base[0] || sz[1]!==base[1]) setWidgetSize(id,sz);
+            el.style.left=p.x+'px'; el.style.top=p.y+'px';
+        });
+    }
+
+    function saveLayout(changedIds) {
+        if (!built) return;
+        var W = window.innerWidth, H = window.innerHeight;
+        var changed = Array.isArray(changedIds)?changedIds:[changedIds];
+        var obj = {};
+        // Reflow is deliberately ephemeral. Save only a card the user moved
+        // or resized, never another card's temporary displaced position/size.
+        IDS.forEach(function (id) {
+            if (Array.isArray(layout[id])) obj[id]=layout[id].slice();
+            if (changed.indexOf(id)<0 || hiddenIds[id] || (id==='ai'&&aiExpanded)) return;
+            var el=els[id].root;
+            if (el.classList.contains('dtw-layout-overflow')) return;
+            var w=el.offsetWidth,h=el.offsetHeight;
+            var x=parseFloat(el.style.left)||0,y=parseFloat(el.style.top)||0;
+            obj[id]=[W-w>1?round4(clamp(x/(W-w),0,1)):0,
+                H-h>1?round4(clamp(y/(H-h),0,1)):0];
+            var sz=savedSize(id);
+            if(sz)obj[id].push(Math.round(sz[0]),Math.round(sz[1]));
+        });
+        var json=JSON.stringify(obj); layout=obj; customLayout=true;
+        ownLayout=json;lastLayoutStr=json;
+        if(window.deep&&typeof deep.setSetting==='function'){
+            try{var p=deep.setSetting('newTabWidgetsLayout',json);if(p&&p.catch)p.catch(function(){});}catch(e){}
         }
     }
 
-    function scheduleSave() {
+    function scheduleSave(id) {
+        pendingSaveIds[id]=true;
         clearTimeout(saveTimer);
-        saveTimer = setTimeout(saveLayout, 260);
+        saveTimer=setTimeout(function(){var ids=Object.keys(pendingSaveIds);pendingSaveIds={};saveLayout(ids);},260);
     }
 
     function protectedRect() {
@@ -1343,7 +1554,7 @@
         IDS.forEach(function (other) {
             if (other === id || hiddenIds[other] || !current.enabled) return;
             var el = els[other].root;
-            if (!el || el.classList.contains('dtw-hidden')) return;
+            if (!el || el.classList.contains('dtw-hidden') || el.classList.contains('dtw-layout-overflow')) return;
             var x = parseFloat(el.style.left) || 0;
             var y = parseFloat(el.style.top) || 0;
             var w = el.offsetWidth, h = el.offsetHeight;
@@ -1450,7 +1661,7 @@
         var item = Array.isArray(layout[d.id]) ? layout[d.id].slice(0,2) : [0,0];
         item.push(r.w,r.h); layout[d.id] = item;
         customLayout = true;
-        saveLayout();
+        saveLayout(d.id);
     }
 
     function onPointerDown(e) {
@@ -1532,6 +1743,7 @@
                 d.widget.style.left = d.startRect.x + 'px'; d.widget.style.top = d.startRect.y + 'px';
             } else if (d.moved) storeResize(d);
             try { d.widget.releasePointerCapture(d.pointerId); } catch (err) {}
+            if (layoutPending) schedulePositions(false);
             return;
         }
         d.widget.classList.remove('dragging', 'dtw-bump');
@@ -1539,8 +1751,9 @@
         try { d.widget.releasePointerCapture(d.pointerId); } catch (err) {}
         if (d.moved) {
             customLayout = true;
-            saveLayout();
+            saveLayout(d.id);
         }
+        if (layoutPending) schedulePositions(false);
     }
 
     function onLayerKeyDown(e) {
@@ -1585,7 +1798,7 @@
         widget.style.top = Math.round(res.y) + 'px';
         widget.classList.add('dtw-ready');
         customLayout = true;
-        scheduleSave();
+        scheduleSave(id);
     }
 
     /* --------------------------------- Часы ---------------------------------- */
@@ -1933,6 +2146,7 @@
                 ownLayout = '';
             }
         }
+        syncAiInputMetrics(false);
         if (!dragging) applyPositions();
     }
 

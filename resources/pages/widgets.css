@@ -432,6 +432,18 @@
     transition: background .18s var(--ease), border-color .18s var(--ease), opacity .18s var(--ease);
     cursor: text; user-select: text; -webkit-user-select: text;
 }
+/* The shared input[type=text] rule is more specific than the old widget
+   class. Keep the existing glass colours and enforce the intended control
+   geometry here, including explicit single-line metrics across platforms. */
+.dtw-ai-form input.dtw-ai-input {
+    box-sizing: border-box; appearance: none; -webkit-appearance: none;
+    height: 32px; min-height: 0; align-self: center;
+    padding: var(--dtw-ai-pad-top, 0px) 10px var(--dtw-ai-pad-bottom, 0px);
+    font-size: 12px; line-height: normal;
+}
+.widget[data-id="ai"].dtw-ai-expanded .dtw-ai-form input.dtw-ai-input {
+    height: 38px; font-size: 13px;
+}
 .dtw-ai-input::placeholder { color: var(--muted); opacity: .82; }
 .dtw-ai-input:focus { background: rgba(255, 255, 255, .10); border-color: rgba(255, 255, 255, .22); }
 .dtw-ai-input:disabled { opacity: .55; }
@@ -457,21 +469,24 @@
     .dtw-ring .fg { transition: none; }
 }
 
-/* Плавное разворачивание/сворачивание AI-виджета */
+/* Only an explicit expand/collapse animates geometry. Normal viewport
+   relayout must move every card together, not leave AI chasing its neighbours. */
 .widget[data-id="ai"] {
+    transition: transform .34s var(--ease), border-radius .34s var(--ease), padding .34s var(--ease),
+                box-shadow .42s var(--ease), background .42s var(--ease), border-color .42s var(--ease);
+}
+.widget[data-id="ai"].dtw-ai-geometry-transition {
     transition: left .34s var(--ease), top .34s var(--ease), width .34s var(--ease), height .34s var(--ease),
                 transform .34s var(--ease), border-radius .34s var(--ease), padding .34s var(--ease),
                 box-shadow .42s var(--ease), background .42s var(--ease), border-color .42s var(--ease);
     will-change: left, top, width, height, transform;
 }
-.widget[data-id="ai"].dtw-ai-expanded {
-    transition: left .34s var(--ease), top .34s var(--ease), width .34s var(--ease), height .34s var(--ease),
-                transform .34s var(--ease), border-radius .34s var(--ease), padding .34s var(--ease),
-                box-shadow .42s var(--ease), background .42s var(--ease), border-color .42s var(--ease);
-}
 .widgets-layer.no-anim .widget[data-id="ai"],
 .widget[data-id="ai"].dragging { transition: none !important; }
 @media (prefers-reduced-motion: reduce) { .widget[data-id="ai"], .widget[data-id="ai"].dtw-ai-expanded { transition: none !important; } }
+/* Only when even minimum-size cards cannot fit the viewport. This is a
+   presentation state, not the user's saved widget visibility preference. */
+.widget.dtw-layout-overflow { visibility: hidden; pointer-events: none; }
 
 /* Копирование ответа и код-блоки */
 .dtw-ai-copy {
