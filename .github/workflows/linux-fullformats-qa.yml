@@ -8,7 +8,7 @@ permissions:
 jobs:
   linux-candidates:
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 110
     steps:
       - uses: actions/checkout@v4
         with:
@@ -42,7 +42,12 @@ jobs:
           input="$RUNNER_TEMP/deeptiz-linux/flatpak-input/appdir-usr.tar.zst"
           if [ ! -f "$input" ]; then echo 'Flatpak not attempted: verified AppDir unavailable.'; exit 0; fi
           sudo apt-get install -y --no-install-recommends flatpak zstd patchelf xvfb xauth
-          bash ci/fullformats/flatpak-current-experiment.sh "$GITHUB_WORKSPACE/exact-source" "$input" "$RUNNER_TEMP/deeptiz-flatpak"
+          timeout --signal=TERM --kill-after=30s 18m bash ci/fullformats/flatpak-current-experiment.sh "$GITHUB_WORKSPACE/exact-source" "$input" "$RUNNER_TEMP/deeptiz-flatpak"
+      - name: Clean Debian 13 regular-user package/codec/sandbox QA on disposable runner
+        if: always()
+        run: |
+          if [ ! -f "$RUNNER_TEMP/deeptiz-linux/out/DeepTiz-Browser-1.2.11-linux-amd64.deb" ]; then echo 'Debian not attempted: verified candidate unavailable.'; exit 0; fi
+          bash ci/fullformats/smoke-debian13.sh "$RUNNER_TEMP/deeptiz-linux"
       - name: Upload logs, inventory and synthetic QA evidence only (no candidate binaries)
         if: always()
         uses: actions/upload-artifact@v4
