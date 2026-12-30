@@ -20,9 +20,10 @@ sudo install -d "$ROOT/qa-packages" "$ROOT/qa-tests" "$ROOT/qa-media"
 # Avoid services starting in throwaway rootfs. Rootfs only, not host policy.
 printf '%s\n' '#!/bin/sh' 'exit 101' | sudo tee "$ROOT/usr/sbin/policy-rc.d" >/dev/null
 sudo chmod 755 "$ROOT/usr/sbin/policy-rc.d"
-sudo bwrap --unshare-pid --die-with-parent --new-session --clearenv --setenv PATH /usr/sbin:/usr/bin:/sbin:/bin --setenv DEBIAN_FRONTEND noninteractive --bind "$ROOT" / --proc /proc --dev /dev --tmpfs /tmp --tmpfs /run --ro-bind /etc/resolv.conf /etc/resolv.conf --ro-bind "$OUT" /qa-packages --chdir / /bin/bash -euc '
+sudo bwrap --unshare-pid --die-with-parent --new-session --clearenv --setenv PATH /usr/sbin:/usr/bin:/sbin:/bin --setenv DEBIAN_FRONTEND noninteractive --bind "$ROOT" / --proc /proc --dev /dev --perms 01777 --tmpfs /tmp --perms 01777 --dir /tmp/.X11-unix --tmpfs /run --ro-bind /etc/resolv.conf /etc/resolv.conf --ro-bind "$OUT" /qa-packages --chdir / /bin/bash -euc '
  cat /etc/os-release
- apt-get update
+ test "$(stat -c %a /tmp)" = 1777
+ apt-get -o APT::Update::Error-Mode=any update
  apt-get install -y /qa-packages/DeepTiz-Browser-1.2.11-linux-amd64.deb
  dpkg-query -W -f="\${Package}\t\${Version}\n" deeptiz-browser libc6
  v=$(dpkg -V deeptiz-browser); test -z "$v" || { printf "%s\n" "$v"; exit 19; }
@@ -44,7 +45,7 @@ ffmpeg -v error -f lavfi -i sine=frequency=440:sample_rate=48000 -t 2 -c:a aac -
 # Actual regular-user isolated namespace, no upstream browser session/network.
 # AppImage extraction fallback is tested without /dev/fuse; never set --no-sandbox.
 status=0
-sudo bwrap --unshare-pid --unshare-net --die-with-parent --new-session --clearenv --setenv PATH /usr/sbin:/usr/bin:/sbin:/bin --setenv HOME /home/qa --setenv USER qa --setenv LOGNAME qa --bind "$ROOT" / --proc /proc --dev /dev --tmpfs /tmp --tmpfs /run --ro-bind "$OUT" /qa-packages --ro-bind "$HERE" /qa-tests --ro-bind "$WORK/debian-test-media" /qa-media --chdir /home/qa /usr/bin/setpriv --reuid 1000 --regid 1000 --init-groups /bin/bash /qa-tests/debian-native-ui.sh |tee "$E/native-ui.log" || status=$?
+sudo bwrap --unshare-pid --unshare-net --die-with-parent --new-session --clearenv --setenv PATH /usr/sbin:/usr/bin:/sbin:/bin --setenv HOME /home/qa --setenv USER qa --setenv LOGNAME qa --bind "$ROOT" / --proc /proc --dev /dev --perms 01777 --tmpfs /tmp --perms 01777 --dir /tmp/.X11-unix --tmpfs /run --ro-bind "$OUT" /qa-packages --ro-bind "$HERE" /qa-tests --ro-bind "$WORK/debian-test-media" /qa-media --chdir /home/qa /usr/bin/setpriv --reuid 1000 --regid 1000 --init-groups /bin/bash /qa-tests/debian-native-ui.sh |tee "$E/native-ui.log" || status=$?
 # Save only own synthetic logs & screenshots, not packages or profile data.
 sudo find "$ROOT/home/qa/evidence" -maxdepth 1 -type f -exec cp {} "$E/" \;
 sudo chown -R "$(id -u):$(id -g)" "$E"

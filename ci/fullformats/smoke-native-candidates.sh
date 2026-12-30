@@ -17,4 +17,9 @@ run_case deb /usr/bin/deeptiz-browser || status=1
 # Direct canonical binary used by the unchanged system updater after install.
 run_case deb-direct /opt/deeptiz-browser/usr/bin/deeptiz-browser || status=1
 sudo apt-get remove -y deeptiz-browser |tee "$E/apt-remove.log"
+# Native tar intentionally uses an external compatible Qt/KF6 runtime, not a
+# self-contained payload. Verify actual extraction/launch with the exact SDK
+# (does not claim older distro's stock Qt can launch it).
+mkdir -p "$WORK/smoke-native-tar-root"; tar -xzf "$OUT/DeepTiz-Browser-1.2.11-linux-x64.tar.gz" -C "$WORK/smoke-native-tar-root"
+run_case native-tar env LD_LIBRARY_PATH="$WORK/qt/lib:$WORK/kde/lib:$WORK/kde/lib/x86_64-linux-gnu" QT_PLUGIN_PATH="$WORK/qt/plugins" QT_QPA_PLATFORM_PLUGIN_PATH="$WORK/qt/plugins/platforms" QTWEBENGINEPROCESS_PATH="$WORK/qt/libexec/QtWebEngineProcess" QTWEBENGINE_RESOURCES_PATH="$WORK/qt/resources" QML_IMPORT_PATH="$WORK/qt/qml" "$WORK/smoke-native-tar-root/usr/bin/deeptiz-browser" || status=1
 exit "$status"

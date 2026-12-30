@@ -1,0 +1,82 @@
+[
+  {
+    "filename": "qtbase-everywhere-src-6.12.1.tar.xz",
+    "url": "https://download.qt.io/official_releases/qt/6.12/6.12.1/submodules/qtbase-everywhere-src-6.12.1.tar.xz",
+    "official_sha256": "cd837bb9fd631e20439a04eaa0c2f252f19ad92fdf5adf10229d0fbc2fab2d53",
+    "bytes_from_head": 51507200,
+    "source_bytes_verified": true,
+    "actual_bytes": 51507200
+  },
+  {
+    "filename": "qtdeclarative-everywhere-src-6.12.1.tar.xz",
+    "url": "https://download.qt.io/official_releases/qt/6.12/6.12.1/submodules/qtdeclarative-everywhere-src-6.12.1.tar.xz",
+    "official_sha256": "91853e52d7ba958bfd85ea46b5efcf4a3b28b02e7bcd0e7c97a7b797ed6d1ecc",
+    "bytes_from_head": 39178196,
+    "source_bytes_verified": true,
+    "actual_bytes": 39178196
+  },
+  {
+    "filename": "qtsvg-everywhere-src-6.12.1.tar.xz",
+    "url": "https://download.qt.io/official_releases/qt/6.12/6.12.1/submodules/qtsvg-everywhere-src-6.12.1.tar.xz",
+    "official_sha256": "6a7157a9a0556a129ae6582c7fbe57a0d6c0b83083cfcbd38d5d4a93b30c46e1",
+    "bytes_from_head": 2342960,
+    "source_bytes_verified": true,
+    "actual_bytes": 2342960
+  },
+  {
+    "filename": "qttools-everywhere-src-6.12.1.tar.xz",
+    "url": "https://download.qt.io/official_releases/qt/6.12/6.12.1/submodules/qttools-everywhere-src-6.12.1.tar.xz",
+    "official_sha256": "0d3d1a7eba32d1477f36211fb527c2c75f60cb10f3ddc41fdb804fd94147b640",
+    "bytes_from_head": 10937792,
+    "source_bytes_verified": true,
+    "actual_bytes": 10937792
+  },
+  {
+    "filename": "qttranslations-everywhere-src-6.12.1.tar.xz",
+    "url": "https://download.qt.io/official_releases/qt/6.12/6.12.1/submodules/qttranslations-everywhere-src-6.12.1.tar.xz",
+    "official_sha256": "5d537a0b849df9a0586fb20435ce232bc3e21e95025134f6ea8f5cc19622158a",
+    "bytes_from_head": 1770004,
+    "source_bytes_verified": true,
+    "actual_bytes": 1770004
+  },
+  {
+    "filename": "qtwebchannel-everywhere-src-6.12.1.tar.xz",
+    "url": "https://download.qt.io/official_releases/qt/6.12/6.12.1/submodules/qtwebchannel-everywhere-src-6.12.1.tar.xz",
+    "official_sha256": "1bbaf9a23f807f3d1dd749b85bd9c145e8ee9ca9361e00b2321897904209d09e",
+    "bytes_from_head": 197356,
+    "source_bytes_verified": true,
+    "actual_bytes": 197356
+  },
+  {
+    "filename": "qtpositioning-everywhere-src-6.12.1.tar.xz",
+    "url": "https://download.qt.io/official_releases/qt/6.12/6.12.1/submodules/qtpositioning-everywhere-src-6.12.1.tar.xz",
+    "official_sha256": "8d8a27660c52c45ad71ab552968c1b073912cd09a4eb864ef67b7d6133e74fef",
+    "bytes_from_head": 662572,
+    "source_bytes_verified": true,
+    "actual_bytes": 662572
+  },
+  {
+    "filename": "qtwayland-everywhere-src-6.12.1.tar.xz",
+    "url": "https://download.qt.io/official_releases/qt/6.12/6.12.1/submodules/qtwayland-everywhere-src-6.12.1.tar.xz",
+    "official_sha256": "226cafcfd3b8c009f178d157d0772f902f6ee693ee39d219aba50eef0473c143",
+    "bytes_from_head": 908124,
+    "source_bytes_verified": true,
+    "actual_bytes": 908124
+  },
+  {
+    "filename": "qtwebview-everywhere-src-6.12.1.tar.xz",
+    "url": "https://download.qt.io/official_releases/qt/6.12/6.12.1/submodules/qtwebview-everywhere-src-6.12.1.tar.xz",
+    "official_sha256": "4b42a261247b0c6188216d026754c2c779f622a1e5cca5b863339e36c1332798",
+    "bytes_from_head": 127304,
+    "source_bytes_verified": true,
+    "actual_bytes": 127304
+  },
+  {
+    "filename": "qtwebengine-everywhere-src-6.140.1.tar.xz",
+    "url": "https://download.qt.io/official_releases/qtwebengine/6.140/6.140.1/src/qtwebengine-everywhere-src-6.140.1.tar.xz",
+    "official_sha256": "41178e50c07c5c2d33e6852b7eca50a45124a492872fc0cad6ad056cb4e6f9d3",
+    "bytes_from_head": 583182796,
+    "source_bytes_verified": true,
+    "actual_bytes": 583182796
+  }
+]

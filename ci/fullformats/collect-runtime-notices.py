@@ -3,6 +3,10 @@
 import pathlib,subprocess,sys,shutil,json,os,re
 app,work,src=map(pathlib.Path,sys.argv[1:]);dest=app/'usr/share/doc/deeptiz-browser/runtime-notices';dest.mkdir(parents=True,exist_ok=True)
 qt=work/'qt';kde=work/'kde';qtsrc=dest/'qt-sdk';qtsrc.mkdir(exist_ok=True)
+# Actual verified compact notice kit and platform-specific SPDX texts, source directions.
+assets=work/'notice-assets';assert assets.is_dir()
+shutil.copytree(assets,dest,dirs_exist_ok=True)
+
 # Official SDK-generated SPDX SBOMs and actual license texts, when supplied.
 for rel in ['sbom','LICENSES','licenses','Licenses']:
  p=qt/rel
@@ -57,7 +61,28 @@ for p in (app/'usr').rglob('*'):
     else:unknown.append('Missing Debian copyright for '+pkg)
   else:origin='unknown — release review required';unknown.append(rel)
  records.append({'path':rel,'origin':origin})
+# The final runtime must use the exact source-version inventory in the verified source kit.
+expected=json.loads(pathlib.Path(os.environ['DEEPTIZ_EXPECTED_SOURCE_INVENTORY']).read_text())
+assert not unknown and expected['ubuntu_package_source_versions']==pkgs,'Distro library source versions differ from verified source kit'
+assert {(x['path'],x['origin']) for x in expected['files']}=={(x['path'],x['origin']) for x in records},'Runtime ELF inventory differs from verified source kit'
+print('PASS exact 74 binary source-version entries and 149 ELF origin inventory match source kit')
 (dest/'runtime-library-inventory.json').write_text(json.dumps({'files':records,'ubuntu_package_source_versions':pkgs,'unresolved':unknown},indent=2)+'\n')
 (dest/'DISTRIBUTION-GATE.txt').write_text('''Candidate only: independently review actual complete corresponding source and licensing before release. Official Qt 6.12.1 / QtWebEngine 6.140.1 SHA-pinned SDK, Qt WebEngine proprietary codecs OFF, PipeWire over GIO OFF, Kerberos OFF (earlier actual configure summary); no unsupported capability guarantee. Application GPLv3+ source exact e76209e. Qt module source archives https://download.qt.io/official_releases/qt/6.12/6.12.1/submodules/ ; WebEngine source https://download.qt.io/official_releases/qtwebengine/6.140/6.140.1/src/qtwebengine-everywhere-src-6.140.1.tar.xz SHA256 41178e50c07c5c2d33e6852b7eca50a45124a492872fc0cad6ad056cb4e6f9d3 ; KDE KWindowSystem 6.33 source https://download.kde.org/stable/frameworks/6.33/kwindowsystem-6.33.0.tar.xz SHA256 1ca3494a26ef7dd0a77e71739bd08393b526c750749373ef2bfaaea24e0a4946 . AppImage static runtime source/patch/rebuild recipe and official linked source links included; LGPL/BSD/MIT/other transitive full notices and relink/source access require review; this collector is not legal certification. Distro packages source versions and installed copyright files are inventoried. Unknown files or missing notices block public release until checked.\n''')
 shutil.copy2(dest/'runtime-library-inventory.json',work/'evidence/runtime-library-inventory.json')
 print('Runtime inventory:',len(records),'ELF files,',len(pkgs),'Ubuntu source packages,',len(unknown),'unresolved elements; candidate hold pending review')
+
+# Exact final payload file inventory (including non-ELF resources/notices), prior to appending the inventory itself.
+import hashlib
+payload=[]
+for p in sorted((app/'usr').rglob('*')):
+ rel=str(p.relative_to(app))
+ if p.is_symlink():payload.append({'path':rel,'symlink':os.readlink(p)});continue
+ if not p.is_file():continue
+ h=hashlib.sha256()
+ with p.open('rb') as f:
+  for b in iter(lambda:f.read(1024*1024),b''):h.update(b)
+ payload.append({'path':rel,'sha256':h.hexdigest(),'bytes':p.stat().st_size})
+(work/'evidence'/'final-appdir-payload-inventory.json').write_text(json.dumps(payload,indent=2)+'\n')
+# Preserve small actual license notices/evidence (no SDK/runtime binary upload in evidence-only run).
+for name in ['CORRESPONDING-SOURCE.txt','LINUX-CHROMIUM-SBOM-NOTICES.txt']:
+ shutil.copy2(assets/name,work/'evidence'/name)

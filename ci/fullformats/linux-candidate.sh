@@ -72,6 +72,8 @@ fetch_tool linuxdeploy-plugin-qt-x86_64.AppImage 'https://github.com/linuxdeploy
 fetch_tool appimagetool-x86_64.AppImage 'https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage' e8c1169c4af66c3184d7ee110713d4be04befe671fa358e2c1591ee840553b03
 # Package candidate overlay only: include complete reviewed app notices and a
 # dependency inventory/source trace. Do not change src/* or resources/*.
+python3 "$HERE/build-runtime-notice-assets.py" "$WORK" |tee "$WORK/evidence/runtime-notice-assets.log"
+export DEEPTIZ_EXPECTED_SOURCE_INVENTORY="$HERE/expected-linux-runtime-source-inventory.json"
 export DEEPTIZ_CANDIDATE_NOTICE_SCRIPT="$HERE/collect-runtime-notices.py" DEEPTIZ_CANDIDATE_WORK="$WORK" DEEPTIZ_CANDIDATE_SRC="$SRC"
 python3 - "$SRC/packaging/linux/appimage.sh" <<'PY'
 import pathlib,sys
