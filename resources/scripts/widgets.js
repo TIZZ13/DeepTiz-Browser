@@ -43,6 +43,8 @@
     var pendingSaveIds = {};
     var aiGeometryTimer = null;
     var aiInputFontKey = '';
+    var compactShelf = false;
+    var shelfViewport = [0,0];
     var rafId = 0;
     var quoteIdx = 0;
     var quoteLast = 0;
@@ -1468,10 +1470,72 @@
         return best;
     }
 
+    function setCompactShelf(enabled, W, H, height) {
+        var root=document.documentElement, changed=compactShelf!==enabled;
+        compactShelf=enabled;
+        root.classList.toggle('dtw-compact-shelf',enabled);
+        layer.classList.toggle('dtw-compact-shelf',enabled);
+        if (enabled) {
+            root.style.setProperty('--dtw-shelf-height',height+'px');
+            shelfViewport=[W,H];
+        } else {
+            root.style.removeProperty('--dtw-shelf-height');
+            root.style.removeProperty('--dtw-shelf-page-height'); shelfViewport=[0,0];
+            if (changed) {
+                // Exiting the temporary shelf must restore the ordinary, fixed
+                // start page position rather than retain a scrolled offset.
+                try { window.scrollTo({left:0,top:0,behavior:'instant'}); }
+                catch(e) { window.scrollTo(0,0); }
+            }
+        }
+    }
+
+    function chooseShelfLayout(normal, W, H) {
+        // AI must stay usable even if no normal placement can avoid the
+        // centre. The whole start block follows this temporary card band,
+        // allowing normal document scrolling only if total height requires it.
+        var height=minSize('ai')[1]+24;
+        setCompactShelf(true,W,H,height);
+        // Reserve the local 9px scrollbar gutter even if it is about to
+        // appear, so the rightmost compact card is never clipped by it.
+        var width=Math.max(1,Math.min(document.documentElement.clientWidth||W,W-10));
+        var sizes=compactSizes(normal,0,width,height);
+        var aiSize=[Math.min(minSize('ai')[0],Math.max(1,width)),minSize('ai')[1]];
+        sizes.ai=aiSize;
+        var ai={id:'ai',x:Math.min(22,Math.max(0,width-aiSize[0])),y:12,w:aiSize[0],h:aiSize[1]};
+        var others=preferredRects(sizes,width,height).filter(function(r){return r.id!=='ai';});
+        var plan=packRects(others,[rectObstacle(ai,COLLISION_GAP)],width,height,true);
+        plan.placed.ai=ai; plan.sizes=sizes;
+        // Keep all other cards accessible without crowding the input/search.
+        // Any cards not fitting the top band go into compact rows below the
+        // actual start block, using document coordinates rather than clipping
+        // them behind the fixed viewport. No saved hide flags are changed.
+        var center=document.querySelector('.nt');
+        var centerBottom=center ? Math.ceil(center.getBoundingClientRect().bottom+window.scrollY) : height;
+        var y=Math.max(height,centerBottom)+12,x=12,rowHeight=0;
+        plan.missing.forEach(function(id){
+            var sz=sizes[id], w=sz[0], h=sz[1];
+            if (x>12 && x+w>width-12) {x=12;y+=rowHeight+12;rowHeight=0;}
+            var px=Math.min(x,Math.max(0,width-w));
+            plan.placed[id]={id:id,x:px,y:y,w:w,h:h};
+            x+=w+12;rowHeight=Math.max(rowHeight,h);
+        });
+        var pageHeight=Math.max(H,centerBottom,plan.missing.length?y+rowHeight+12:0);
+        document.documentElement.style.setProperty('--dtw-shelf-page-height',pageHeight+'px');
+        plan.missing=[];
+        return plan;
+    }
+
     function applyPositions() {
         if (!built || dragging) return;
         var W = window.innerWidth, H = window.innerHeight;
         if (W < 1 || H < 1) return;
+        // At an unchanged tiny viewport do not toggle the compact block on
+        // every ResizeObserver notification (and do not reset user scrolling).
+        // A genuine viewport change remeasures the ordinary layout first.
+        var keepShelf=compactShelf && current.enabled && !hiddenIds.ai &&
+            shelfViewport[0]===W && shelfViewport[1]===H;
+        if (compactShelf&&!keepShelf) setCompactShelf(false);
         var normal = {};
         IDS.forEach(function (id) { setWidgetSize(id,savedSize(id)); });
         IDS.forEach(function (id) {
@@ -1482,8 +1546,10 @@
                 normal[id]=[Math.min(W,sz[0]),Math.min(H,sz[1])];
             } else normal[id]=[el.offsetWidth,el.offsetHeight];
         });
-        var plan = chooseLayout(normal,W,H);
+        var plan = keepShelf ? chooseShelfLayout(normal,W,H) : chooseLayout(normal,W,H);
         if (!plan) return;
+        if (!keepShelf && current.enabled && !hiddenIds.ai && !plan.placed.ai)
+            plan=chooseShelfLayout(normal,W,H);
         IDS.forEach(function (id) {
             if (hiddenIds[id]) return;
             var el=els[id].root, p=plan.placed[id], overflow=!p && !(id==='ai'&&aiExpanded);
@@ -1665,7 +1731,7 @@
     }
 
     function onPointerDown(e) {
-        if (!current.enabled) return;
+        if (!current.enabled || compactShelf) return;
         if (e.pointerType === 'mouse' && e.button !== 0) return;
         var t = e.target;
         if (!t || !t.closest || dragging) return;
@@ -1757,7 +1823,7 @@
     }
 
     function onLayerKeyDown(e) {
-        if (!current.enabled) return;
+        if (!current.enabled || compactShelf) return;
         var t = e.target;
         var grip = t && t.closest && t.closest('.dtw-resize-grip');
         if (grip) {

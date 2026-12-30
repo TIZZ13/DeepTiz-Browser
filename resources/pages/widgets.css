@@ -487,6 +487,30 @@
 /* Only when even minimum-size cards cannot fit the viewport. This is a
    presentation state, not the user's saved widget visibility preference. */
 .widget.dtw-layout-overflow { visibility: hidden; pointer-events: none; }
+/* Last resort for an extremely small logical viewport: if even the AI card
+   cannot fit around the start controls, give the visible cards their own
+   compact, scrollable top band. Normal windows retain their original layout. */
+html.dtw-compact-shelf { scroll-behavior: auto; }
+html.dtw-compact-shelf body.newtab-body {
+    min-height: var(--dtw-shelf-page-height, 100vh);
+    padding-top: var(--dtw-shelf-height);
+    overflow-x: hidden; overflow-y: auto;
+}
+html.dtw-compact-shelf .nt {
+    margin-top: 0;
+    min-height: max(0px, calc(100vh - var(--dtw-shelf-height)));
+    padding: 8px 16px 12px;
+    transform: none;
+}
+html.dtw-compact-shelf .nt-search,
+html.dtw-compact-shelf .nt-quick { margin-top: 16px; }
+html.dtw-compact-shelf .nt-quick { max-width: 100%; }
+.widgets-layer.dtw-compact-shelf {
+    position: absolute; inset: 0 0 auto;
+    height: var(--dtw-shelf-page-height, var(--dtw-shelf-height));
+}
+.widgets-layer.dtw-compact-shelf .widget { cursor: default; }
+.widgets-layer.dtw-compact-shelf .dtw-resize-grip { display: none; }
 
 /* Копирование ответа и код-блоки */
 .dtw-ai-copy {
