@@ -1,6 +1,6 @@
 #!/bin/bash
 set -euo pipefail
-[[ $(id -u) = 1000 ]]; ! test -e /dev/fuse; test "$(stat -c %a /tmp)" = 1777; test -w /tmp; test -w /tmp/.X11-unix
+[[ $(id -u) = 1000 ]]; ! test -e /dev/fuse; test "$(stat -c %a /tmp)" = 1777; test -w /tmp; test -w /tmp/.X11-unix; test "$(stat -c %a /dev/shm)" = 1777; test -w /dev/shm; test -x /dev/shm
 mkdir -p "$HOME/evidence";cd "$HOME"
 js=(node);if [[ $(node -p 'typeof WebSocket') != function ]];then js=(node --experimental-websocket);fi
 run_case(){ local name="$1";shift;local kind=deb;[[ "$name" != appimage-fallback ]] || kind=appimage;local h="$HOME/$name";mkdir -p "$h/.local/share/applications" "$h/.config" "$h/.cache" "$h/run";chmod 700 "$h/run";local p='' xp='' rc=0
