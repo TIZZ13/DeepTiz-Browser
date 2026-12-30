@@ -1,0 +1,627 @@
+name: QA Windows 1.2.12 (final verified candidate only)
+
+on:
+  push:
+    branches: [qa/windows-1.2.12-2507244e]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: qa-windows-1212
+  cancel-in-progress: false
+
+jobs:
+  windows:
+    name: Windows x64 candidate packaging and smoke tests
+    runs-on: windows-latest
+    timeout-minutes: 65
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 2507244e170eefd868766b87dd39bf491380a8ab
+          persist-credentials: false
+      - name: Assert exact reviewed application source
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ((git rev-parse HEAD).Trim() -ne '2507244e170eefd868766b87dd39bf491380a8ab' -or (git rev-parse 'HEAD^{tree}').Trim() -ne 'c12843c04881ec0eff5e55776155abc3cc15d5bb') { throw 'Unexpected source commit or tree' }
+          if (git status --porcelain --untracked-files=no) { throw 'Unexpected tracked modifications' }
+          if ((Get-Content .github/qt-version -Raw).Trim() -ne '6.12.1') { throw 'Unexpected Qt version' }
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          path: qa-control
+          persist-credentials: false
+      - name: Gate final Windows packaging on verified public corresponding source and notices
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $r = Invoke-RestMethod 'https://api.github.com/repos/TIZZ13/DeepTiz-Browser/releases/tags/v1.2.11'
+          $expected = @(
+            @{name='DeepTiz-Browser-1.2.11-third-party-sources.tar';size=1526784000;sha='c1324be805c312d6bd623a8b79a264b99051d36eb67aa0ddda31b04523471a2b'},
+            @{name='QT-6.12.1-WebEngine-6.140.1-SOURCE-LICENSE-TEXTS.zip';size=2577688;sha='62ffa2fac93b124e7bedff8a61fbb201c787b309a3d39fe779c7cca4bee46bfa'},
+            @{name='THIRD-PARTY-SOURCE-REBUILD.md';size=11240;sha='c5e10771420b3ebc2d4cfd3f8fa2d643a294c89a8299bb4b4f7b480bbc8ed6e2'},
+            @{name='THIRD-PARTY-SOURCE-MANIFEST.sha256';size=51597;sha='7e4595d7c6c88b1a6f7f8151e4f17ec7e214fe960e5a0c315da614e8ebc3a949'}
+          )
+          foreach ($e in $expected) {
+            $a = @($r.assets | Where-Object { $_.name -eq $e.name })
+            if ($a.Count -ne 1 -or $a[0].state -ne 'uploaded' -or $a[0].size -ne $e.size -or $a[0].digest -ne ('sha256:'+$e.sha) -or $a[0].browser_download_url -ne ('https://github.com/TIZZ13/DeepTiz-Browser/releases/download/v1.2.11/'+$e.name)) { throw "Public source companion unavailable/mismatched: $($e.name)" }
+            Write-Host "PASS exact public asset $($e.name) $($e.size) $($e.sha)"
+          }
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Install same official Qt archives as passing CI
+        run: |
+          $ErrorActionPreference = 'Stop'
+          python -m pip install --quiet --disable-pip-version-check py7zr
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $ver = (Get-Content .github/qt-version -Raw).Trim()
+          $qtRoot = Join-Path $env:RUNNER_TEMP "Qt\$ver\msvc2022_64"
+          python tools/install_qt_webengine.py --version $ver --platform windows --include-windows-base --target $qtRoot
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "QT_ROOT_DIR=$qtRoot" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "$qtRoot\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+      - name: Setup MSVC
+        uses: ilammy/msvc-dev-cmd@v1
+      - name: Compile and run exact release tests
+        run: |
+          $ErrorActionPreference = 'Stop'
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DDEEPTIZ_BUILD_TESTS=ON -DDEEPTIZ_NATIVE_OPTIMIZATIONS=OFF -DCMAKE_PREFIX_PATH="$env:QT_ROOT_DIR"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cmake --build build --parallel 2
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $env:QT_QPA_PLATFORM = 'offscreen'
+          ctest --test-dir build --output-on-failure
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Inspect proprietary codec build feature before redistributing
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $headers = @(Get-ChildItem (Join-Path $env:QT_ROOT_DIR 'include\QtWebEngineCore') -Recurse -Filter qtwebenginecore-config_p.h)
+          if ($headers.Count -eq 0) { throw 'Qt WebEngine proprietary codec setting cannot be verified' }
+          $values = @($headers | ForEach-Object {
+            $m = [regex]::Match((Get-Content $_.FullName -Raw), '(?m)^\s*#\s*define\s+QT_FEATURE_webengine_proprietary_codecs\s+(-?\d+)')
+            if (-not $m.Success) { throw 'Qt WebEngine codec feature missing' }
+            $m.Groups[1].Value
+          })
+          Write-Host "Qt proprietary codec configuration: $($values -join ',')"
+          if (@($values | Where-Object { $_ -ne '-1' }).Count -ne 0) { throw 'Unconfirmed proprietary codec rights: no packaged runtime upload' }
+          "QT_CODEC_PROOF=disabled" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Package exact reviewed Windows binary
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Remove-Item Env:WINDOWS_PFX_BASE64,Env:WINDOWS_PFX_PASSWORD,Env:WINDOWS_CERT_THUMBPRINT -ErrorAction SilentlyContinue
+          pwsh -NoProfile -File packaging/windows/package.ps1 -BuildDir build -Version 1.2.12 -Configuration Release
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $stage = (Resolve-Path 'dist\DeepTiz-Browser-1.2.12-win64').Path
+          foreach ($n in @('deeptiz-browser.exe','Qt6Core.dll','Qt6WebEngineCore.dll','QtWebEngineProcess.exe','qwindows.dll','icudtl.dat','qtwebengine_resources.pak','LICENSE','FONT_LICENSES.md','miniz-LICENSE.txt')) {
+            if (-not (Get-ChildItem $stage -Recurse -File -Filter $n | Select-Object -First 1)) { throw "Missing deployment item: $n" }
+          }
+          if ((Get-FileHash build\deeptiz-browser.exe -Algorithm SHA256).Hash -ne (Get-FileHash "$stage\deeptiz-browser.exe" -Algorithm SHA256).Hash) { throw 'Deployed application differs from the tested build' }
+          # Conservative external prerequisite, no Microsoft VC installer or app-local CRT redistribution.
+          if (Test-Path (Join-Path $stage 'vc_redist.x64.exe')) { Remove-Item -LiteralPath (Join-Path $stage 'vc_redist.x64.exe') }
+          # Supported Windows already supplies D3DCompiler_47; do not redistribute a system copy.
+          if (Test-Path (Join-Path $stage 'd3dcompiler_47.dll')) { Remove-Item -LiteralPath (Join-Path $stage 'd3dcompiler_47.dll') }
+          $forbidden = @(Get-ChildItem $stage -Recurse -File | Where-Object { $_.Name -match '(?i)^(msvcp140.*\.dll|vcruntime140.*\.dll|concrt140\.dll|vc_redist.*\.exe|d3dcompiler_47\.dll)$' })
+          if ($forbidden.Count) { throw "Unexpected Microsoft prereq/system binaries in distributable stage: $($forbidden.Name -join ',')" }
+          if (-not $env:VCToolsVersion) { throw 'MSVC compiler version unavailable' }
+          $minimum = [version]$env:VCToolsVersion
+          $records = @()
+          foreach ($n in @('msvcp140.dll','msvcp140_1.dll','vcruntime140.dll','vcruntime140_1.dll','d3dcompiler_47.dll')) {
+            $f = Get-Item -LiteralPath (Join-Path "$env:SystemRoot\System32" $n)
+            $sig = Get-AuthenticodeSignature $f.FullName
+            if ($sig.Status -ne 'Valid') { throw "System prerequisite signature not valid: $n $($sig.Status)" }
+            $v = [regex]::Match($f.VersionInfo.FileVersion,'\d+\.\d+\.\d+(?:\.\d+)?').Value
+            if (-not $v) { throw "System prerequisite version not found: $n" }
+            if ($n -ne 'd3dcompiler_47.dll' -and [version]$v -lt $minimum) { throw "Hosted Windows runtime too old: $n $v < $minimum" }
+            $records += [ordered]@{name=$n;version=$v;bytes=$f.Length;sha256=(Get-FileHash $f.FullName -Algorithm SHA256).Hash.ToLowerInvariant();signature='Valid';origin='Windows System32, not redistributed'}
+          }
+          [ordered]@{minimum_runtime=$minimum.ToString();official_prerequisite='https://aka.ms/vc14/vc_redist.x64.exe';official_instructions='https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist?view=msvc-180';system_files=$records} | ConvertTo-Json -Depth 5 | Set-Content dist\MSVC-PREREQUISITE.json -Encoding utf8
+          @"
+          DeepTiz Browser 1.2.12 Windows x64 — prerequisites / Требования
+
+          Supported OS: Windows 10 1809 or later / Windows 11 x64.
+          Requires current Microsoft Visual C++ v14 Redistributable (x64), version at least $minimum.
+          If missing or too old, install the official Microsoft runtime before launching or installing DeepTiz.
+          Microsoft direct x64 download: https://aka.ms/vc14/vc_redist.x64.exe
+          Official instructions: https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist?view=msvc-180
+          The browser does not bundle, download or silently install this Microsoft component.
+
+          Поддерживаемая ОС: Windows 10 1809 или новее / Windows 11 x64.
+          Нужен актуальный Microsoft Visual C++ v14 Redistributable (x64), не старее $minimum.
+          Если его нет или версия слишком старая, сначала установи официальный компонент по ссылке Microsoft выше.
+          DeepTiz не включает, не скачивает и не устанавливает этот компонент автоматически.
+          "@ | Set-Content (Join-Path $stage 'WINDOWS-PREREQUISITES.txt') -Encoding utf8BOM
+          Write-Host "Verified genuine System32 CRT prerequisite, minimum build $minimum; no redistributed VC binaries."
+      - name: Include Qt runtime provenance and license material
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $stage = (Resolve-Path 'dist\DeepTiz-Browser-1.2.12-win64').Path
+          $notices = Join-Path $stage 'runtime-licenses'
+          New-Item -ItemType Directory -Force $notices | Out-Null
+          $qtRoot = (Resolve-Path $env:QT_ROOT_DIR).Path
+          $licenseDirs = @(Get-ChildItem $qtRoot -Recurse -Directory -Filter LICENSES -ErrorAction SilentlyContinue)
+          $i = 0
+          foreach ($dir in $licenseDirs) {
+            $i++
+            Copy-Item $dir.FullName (Join-Path $notices "Qt-LICENSES-$i") -Recurse -Force
+          }
+          Write-Host "Qt SDK license directories copied: $i"
+          $sbom = Join-Path $qtRoot 'sbom'
+          if (Test-Path $sbom -PathType Container) {
+            Copy-Item $sbom (Join-Path $notices 'qt-sdk-sbom') -Recurse -Force
+            Copy-Item $sbom dist\qt-sdk-sbom -Recurse -Force
+            Write-Host "Qt SDK SBOM files: $(@(Get-ChildItem $sbom -Recurse -File).Count)"
+          } else { Write-Warning 'Qt SDK SBOM directory absent; full runtime source/notice review remains pending' }
+          Copy-Item dist\MSVC-PREREQUISITE.json (Join-Path $notices 'MSVC-PREREQUISITE.json')
+          foreach ($n in @('dxcompiler.dll','dxil.dll')) {
+            $version = (Get-Item (Join-Path $stage $n)).VersionInfo.ProductVersion
+            if ($version -notmatch '21d28f727') { throw "DXC source correspondence changed: $n $version" }
+          }
+          # Exact standard LGPL texts from verified Qt 6.12.1 / WebEngine 6.140.1 source archives, and exact DXC source notices.
+          [IO.File]::WriteAllBytes((Join-Path $notices 'DXC-LICENSE.TXT'), [Convert]::FromBase64String('PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09CkxMVk0gUmVsZWFzZSBMaWNlbnNlCj09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PQpVbml2ZXJzaXR5IG9mIElsbGlub2lzL05DU0EKT3BlbiBTb3VyY2UgTGljZW5zZQoKQ29weXJpZ2h0IChjKSAyMDAzLTIwMTUgVW5pdmVyc2l0eSBvZiBJbGxpbm9pcyBhdCBVcmJhbmEtQ2hhbXBhaWduLgpBbGwgcmlnaHRzIHJlc2VydmVkLgoKRGV2ZWxvcGVkIGJ5OgoKICAgIExMVk0gVGVhbQoKICAgIFVuaXZlcnNpdHkgb2YgSWxsaW5vaXMgYXQgVXJiYW5hLUNoYW1wYWlnbgoKICAgIGh0dHA6Ly9sbHZtLm9yZwoKUGVybWlzc2lvbiBpcyBoZXJlYnkgZ3JhbnRlZCwgZnJlZSBvZiBjaGFyZ2UsIHRvIGFueSBwZXJzb24gb2J0YWluaW5nIGEgY29weSBvZgp0aGlzIHNvZnR3YXJlIGFuZCBhc3NvY2lhdGVkIGRvY3VtZW50YXRpb24gZmlsZXMgKHRoZSAiU29mdHdhcmUiKSwgdG8gZGVhbCB3aXRoCnRoZSBTb2Z0d2FyZSB3aXRob3V0IHJlc3RyaWN0aW9uLCBpbmNsdWRpbmcgd2l0aG91dCBsaW1pdGF0aW9uIHRoZSByaWdodHMgdG8KdXNlLCBjb3B5LCBtb2RpZnksIG1lcmdlLCBwdWJsaXNoLCBkaXN0cmlidXRlLCBzdWJsaWNlbnNlLCBhbmQvb3Igc2VsbCBjb3BpZXMKb2YgdGhlIFNvZnR3YXJlLCBhbmQgdG8gcGVybWl0IHBlcnNvbnMgdG8gd2hvbSB0aGUgU29mdHdhcmUgaXMgZnVybmlzaGVkIHRvIGRvCnNvLCBzdWJqZWN0IHRvIHRoZSBmb2xsb3dpbmcgY29uZGl0aW9uczoKCiAgICAqIFJlZGlzdHJpYnV0aW9ucyBvZiBzb3VyY2UgY29kZSBtdXN0IHJldGFpbiB0aGUgYWJvdmUgY29weXJpZ2h0IG5vdGljZSwKICAgICAgdGhpcyBsaXN0IG9mIGNvbmRpdGlvbnMgYW5kIHRoZSBmb2xsb3dpbmcgZGlzY2xhaW1lcnMuCgogICAgKiBSZWRpc3RyaWJ1dGlvbnMgaW4gYmluYXJ5IGZvcm0gbXVzdCByZXByb2R1Y2UgdGhlIGFib3ZlIGNvcHlyaWdodCBub3RpY2UsCiAgICAgIHRoaXMgbGlzdCBvZiBjb25kaXRpb25zIGFuZCB0aGUgZm9sbG93aW5nIGRpc2NsYWltZXJzIGluIHRoZQogICAgICBkb2N1bWVudGF0aW9uIGFuZC9vciBvdGhlciBtYXRlcmlhbHMgcHJvdmlkZWQgd2l0aCB0aGUgZGlzdHJpYnV0aW9uLgoKICAgICogTmVpdGhlciB0aGUgbmFtZXMgb2YgdGhlIExMVk0gVGVhbSwgVW5pdmVyc2l0eSBvZiBJbGxpbm9pcyBhdAogICAgICBVcmJhbmEtQ2hhbXBhaWduLCBub3IgdGhlIG5hbWVzIG9mIGl0cyBjb250cmlidXRvcnMgbWF5IGJlIHVzZWQgdG8KICAgICAgZW5kb3JzZSBvciBwcm9tb3RlIHByb2R1Y3RzIGRlcml2ZWQgZnJvbSB0aGlzIFNvZnR3YXJlIHdpdGhvdXQgc3BlY2lmaWMKICAgICAgcHJpb3Igd3JpdHRlbiBwZXJtaXNzaW9uLgoKVEhFIFNPRlRXQVJFIElTIFBST1ZJREVEICJBUyBJUyIsIFdJVEhPVVQgV0FSUkFOVFkgT0YgQU5ZIEtJTkQsIEVYUFJFU1MgT1IKSU1QTElFRCwgSU5DTFVESU5HIEJVVCBOT1QgTElNSVRFRCBUTyBUSEUgV0FSUkFOVElFUyBPRiBNRVJDSEFOVEFCSUxJVFksIEZJVE5FU1MKRk9SIEEgUEFSVElDVUxBUiBQVVJQT1NFIEFORCBOT05JTkZSSU5HRU1FTlQuICBJTiBOTyBFVkVOVCBTSEFMTCBUSEUKQ09OVFJJQlVUT1JTIE9SIENPUFlSSUdIVCBIT0xERVJTIEJFIExJQUJMRSBGT1IgQU5ZIENMQUlNLCBEQU1BR0VTIE9SIE9USEVSCkxJQUJJTElUWSwgV0hFVEhFUiBJTiBBTiBBQ1RJT04gT0YgQ09OVFJBQ1QsIFRPUlQgT1IgT1RIRVJXSVNFLCBBUklTSU5HIEZST00sCk9VVCBPRiBPUiBJTiBDT05ORUNUSU9OIFdJVEggVEhFIFNPRlRXQVJFIE9SIFRIRSBVU0UgT1IgT1RIRVIgREVBTElOR1MgV0lUSCBUSEUKU09GVFdBUkUuCgo9PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT0KQ29weXJpZ2h0cyBhbmQgTGljZW5zZXMgZm9yIFRoaXJkIFBhcnR5IFNvZnR3YXJlIERpc3RyaWJ1dGVkIHdpdGggTExWTToKPT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09ClRoZSBMTFZNIHNvZnR3YXJlIGNvbnRhaW5zIGNvZGUgd3JpdHRlbiBieSB0aGlyZCBwYXJ0aWVzLiAgU3VjaCBzb2Z0d2FyZSB3aWxsCmhhdmUgaXRzIG93biBpbmRpdmlkdWFsIExJQ0VOU0UuVFhUIGZpbGUgaW4gdGhlIGRpcmVjdG9yeSBpbiB3aGljaCBpdCBhcHBlYXJzLgpUaGlzIGZpbGUgd2lsbCBkZXNjcmliZSB0aGUgY29weXJpZ2h0cywgbGljZW5zZSwgYW5kIHJlc3RyaWN0aW9ucyB3aGljaCBhcHBseQp0byB0aGF0IGNvZGUuCgpUaGUgZGlzY2xhaW1lciBvZiB3YXJyYW50eSBpbiB0aGUgVW5pdmVyc2l0eSBvZiBJbGxpbm9pcyBPcGVuIFNvdXJjZSBMaWNlbnNlCmFwcGxpZXMgdG8gYWxsIGNvZGUgaW4gdGhlIExMVk0gRGlzdHJpYnV0aW9uLCBhbmQgbm90aGluZyBpbiBhbnkgb2YgdGhlCm90aGVyIGxpY2Vuc2VzIGdpdmVzIHBlcm1pc3Npb24gdG8gdXNlIHRoZSBuYW1lcyBvZiB0aGUgTExWTSBUZWFtIG9yIHRoZQpVbml2ZXJzaXR5IG9mIElsbGlub2lzIHRvIGVuZG9yc2Ugb3IgcHJvbW90ZSBwcm9kdWN0cyBkZXJpdmVkIGZyb20gdGhpcwpTb2Z0d2FyZS4KCi0tLS0tLS0tLS0tLS0tLS0tLQoKRmlsZXM6IGxpYi9NaW5pei8qIGluY2x1ZGUvbWluaXovKgoKQ29weXJpZ2h0IDIwMTMtMjAxNCBSQUQgR2FtZSBUb29scyBhbmQgVmFsdmUgU29mdHdhcmUKQ29weXJpZ2h0IDIwMTAtMjAxNCBSaWNoIEdlbGRyZWljaCBhbmQgVGVuYWNpb3VzIFNvZnR3YXJlIExMQwoKQWxsIFJpZ2h0cyBSZXNlcnZlZC4KClBlcm1pc3Npb24gaXMgaGVyZWJ5IGdyYW50ZWQsIGZyZWUgb2YgY2hhcmdlLCB0byBhbnkgcGVyc29uIG9idGFpbmluZyBhIGNvcHkKb2YgdGhpcyBzb2Z0d2FyZSBhbmQgYXNzb2NpYXRlZCBkb2N1bWVudGF0aW9uIGZpbGVzICh0aGUgIlNvZnR3YXJlIiksIHRvIGRlYWwKaW4gdGhlIFNvZnR3YXJlIHdpdGhvdXQgcmVzdHJpY3Rpb24sIGluY2x1ZGluZyB3aXRob3V0IGxpbWl0YXRpb24gdGhlIHJpZ2h0cwp0byB1c2UsIGNvcHksIG1vZGlmeSwgbWVyZ2UsIHB1Ymxpc2gsIGRpc3RyaWJ1dGUsIHN1YmxpY2Vuc2UsIGFuZC9vciBzZWxsCmNvcGllcyBvZiB0aGUgU29mdHdhcmUsIGFuZCB0byBwZXJtaXQgcGVyc29ucyB0byB3aG9tIHRoZSBTb2Z0d2FyZSBpcwpmdXJuaXNoZWQgdG8gZG8gc28sIHN1YmplY3QgdG8gdGhlIGZvbGxvd2luZyBjb25kaXRpb25zOgoKVGhlIGFib3ZlIGNvcHlyaWdodCBub3RpY2UgYW5kIHRoaXMgcGVybWlzc2lvbiBub3RpY2Ugc2hhbGwgYmUgaW5jbHVkZWQgaW4KYWxsIGNvcGllcyBvciBzdWJzdGFudGlhbCBwb3J0aW9ucyBvZiB0aGUgU29mdHdhcmUuCgpUSEUgU09GVFdBUkUgSVMgUFJPVklERUQgIkFTIElTIiwgV0lUSE9VVCBXQVJSQU5UWSBPRiBBTlkgS0lORCwgRVhQUkVTUyBPUgpJTVBMSUVELCBJTkNMVURJTkcgQlVUIE5PVCBMSU1JVEVEIFRPIFRIRSBXQVJSQU5USUVTIE9GIE1FUkNIQU5UQUJJTElUWSwKRklUTkVTUyBGT1IgQSBQQVJUSUNVTEFSIFBVUlBPU0UgQU5EIE5PTklORlJJTkdFTUVOVC4gSU4gTk8gRVZFTlQgU0hBTEwgVEhFCkFVVEhPUlMgT1IgQ09QWVJJR0hUIEhPTERFUlMgQkUgTElBQkxFIEZPUiBBTlkgQ0xBSU0sIERBTUFHRVMgT1IgT1RIRVIKTElBQklMSVRZLCBXSEVUSEVSIElOIEFOIEFDVElPTiBPRiBDT05UUkFDVCwgVE9SVCBPUiBPVEhFUldJU0UsIEFSSVNJTkcgRlJPTSwKT1VUIE9GIE9SIElOIENPTk5FQ1RJT04gV0lUSCBUSEUgU09GVFdBUkUgT1IgVEhFIFVTRSBPUiBPVEhFUiBERUFMSU5HUyBJTgpUSEUgU09GVFdBUkUuCgotLS0tLS0tLS0tLS0tLS0tLS0KCkZpbGVzOiBsaWIvTWluaXovbWluaXouYwoKVGhpcyBpcyBmcmVlIGFuZCB1bmVuY3VtYmVyZWQgc29mdHdhcmUgcmVsZWFzZWQgaW50byB0aGUgcHVibGljIGRvbWFpbi4KCkFueW9uZSBpcyBmcmVlIHRvIGNvcHksIG1vZGlmeSwgcHVibGlzaCwgdXNlLCBjb21waWxlLCBzZWxsLCBvcgpkaXN0cmlidXRlIHRoaXMgc29mdHdhcmUsIGVpdGhlciBpbiBzb3VyY2UgY29kZSBmb3JtIG9yIGFzIGEgY29tcGlsZWQKYmluYXJ5LCBmb3IgYW55IHB1cnBvc2UsIGNvbW1lcmNpYWwgb3Igbm9uLWNvbW1lcmNpYWwsIGFuZCBieSBhbnkKbWVhbnMuCgpJbiBqdXJpc2RpY3Rpb25zIHRoYXQgcmVjb2duaXplIGNvcHlyaWdodCBsYXdzLCB0aGUgYXV0aG9yIG9yIGF1dGhvcnMKb2YgdGhpcyBzb2Z0d2FyZSBkZWRpY2F0ZSBhbnkgYW5kIGFsbCBjb3B5cmlnaHQgaW50ZXJlc3QgaW4gdGhlCnNvZnR3YXJlIHRvIHRoZSBwdWJsaWMgZG9tYWluLiBXZSBtYWtlIHRoaXMgZGVkaWNhdGlvbiBmb3IgdGhlIGJlbmVmaXQKb2YgdGhlIHB1YmxpYyBhdCBsYXJnZSBhbmQgdG8gdGhlIGRldHJpbWVudCBvZiBvdXIgaGVpcnMgYW5kCnN1Y2Nlc3NvcnMuIFdlIGludGVuZCB0aGlzIGRlZGljYXRpb24gdG8gYmUgYW4gb3ZlcnQgYWN0IG9mCnJlbGlucXVpc2htZW50IGluIHBlcnBldHVpdHkgb2YgYWxsIHByZXNlbnQgYW5kIGZ1dHVyZSByaWdodHMgdG8gdGhpcwpzb2Z0d2FyZSB1bmRlciBjb3B5cmlnaHQgbGF3LgoKVEhFIFNPRlRXQVJFIElTIFBST1ZJREVEICJBUyBJUyIsIFdJVEhPVVQgV0FSUkFOVFkgT0YgQU5ZIEtJTkQsCkVYUFJFU1MgT1IgSU1QTElFRCwgSU5DTFVESU5HIEJVVCBOT1QgTElNSVRFRCBUTyBUSEUgV0FSUkFOVElFUyBPRgpNRVJDSEFOVEFCSUxJVFksIEZJVE5FU1MgRk9SIEEgUEFSVElDVUxBUiBQVVJQT1NFIEFORCBOT05JTkZSSU5HRU1FTlQuCklOIE5PIEVWRU5UIFNIQUxMIFRIRSBBVVRIT1JTIEJFIExJQUJMRSBGT1IgQU5ZIENMQUlNLCBEQU1BR0VTIE9SCk9USEVSIExJQUJJTElUWSwgV0hFVEhFUiBJTiBBTiBBQ1RJT04gT0YgQ09OVFJBQ1QsIFRPUlQgT1IgT1RIRVJXSVNFLApBUklTSU5HIEZST00sIE9VVCBPRiBPUiBJTiBDT05ORUNUSU9OIFdJVEggVEhFIFNPRlRXQVJFIE9SIFRIRSBVU0UgT1IKT1RIRVIgREVBTElOR1MgSU4gVEhFIFNPRlRXQVJFLgoKRm9yIG1vcmUgaW5mb3JtYXRpb24sIHBsZWFzZSByZWZlciB0byA8aHR0cDovL3VubGljZW5zZS5vcmcvPgoKLS0tLS0tLS0tLS0tLS0tLS0tCgpGaWxlczogbGliL1N1cHBvcnQvKiBkb2NzL1N5c3RlbUxpYnJhcnkucnN0CgpXcml0dGVuIGJ5IEhlbnJ5IFNwZW5jZXIuICBOb3QgZGVyaXZlZCBmcm9tIGxpY2Vuc2VkIHNvZnR3YXJlLgoKUGVybWlzc2lvbiBpcyBncmFudGVkIHRvIGFueW9uZSB0byB1c2UgdGhpcyBzb2Z0d2FyZSBmb3IgYW55CnB1cnBvc2Ugb24gYW55IGNvbXB1dGVyIHN5c3RlbSwgYW5kIHRvIHJlZGlzdHJpYnV0ZSBpdCBmcmVlbHksCnN1YmplY3QgdG8gdGhlIGZvbGxvd2luZyByZXN0cmljdGlvbnM6CgoxLiBUaGUgYXV0aG9yIGlzIG5vdCByZXNwb25zaWJsZSBmb3IgdGhlIGNvbnNlcXVlbmNlcyBvZiB1c2Ugb2YKICAgICAgICB0aGlzIHNvZnR3YXJlLCBubyBtYXR0ZXIgaG93IGF3ZnVsLCBldmVuIGlmIHRoZXkgYXJpc2UKICAgICAgICBmcm9tIGRlZmVjdHMgaW4gaXQuCgoyLiBUaGUgb3JpZ2luIG9mIHRoaXMgc29mdHdhcmUgbXVzdCBub3QgYmUgbWlzcmVwcmVzZW50ZWQsIGVpdGhlcgogICAgICAgIGJ5IGV4cGxpY2l0IGNsYWltIG9yIGJ5IG9taXNzaW9uLgoKMy4gQWx0ZXJlZCB2ZXJzaW9ucyBtdXN0IGJlIHBsYWlubHkgbWFya2VkIGFzIHN1Y2gsIGFuZCBtdXN0IG5vdAogICAgICAgIGJlIG1pc3JlcHJlc2VudGVkIGFzIGJlaW5nIHRoZSBvcmlnaW5hbCBzb2Z0d2FyZS4KCi0tLS0tLS0tLS0tLS0tLS0tLQoKRmlsZXM6IGluY2x1ZGUvbGx2bS9TdXBwb3J0L0NvbnZlcnRVVEYuaAoKQ29weXJpZ2h0IDIwMDEtMjAwNCBVbmljb2RlLCBJbmMuCgpEaXNjbGFpbWVyCgpUaGlzIHNvdXJjZSBjb2RlIGlzIHByb3ZpZGVkIGFzIGlzIGJ5IFVuaWNvZGUsIEluYy4gTm8gY2xhaW1zIGFyZQptYWRlIGFzIHRvIGZpdG5lc3MgZm9yIGFueSBwYXJ0aWN1bGFyIHB1cnBvc2UuIE5vIHdhcnJhbnRpZXMgb2YgYW55CmtpbmQgYXJlIGV4cHJlc3NlZCBvciBpbXBsaWVkLiBUaGUgcmVjaXBpZW50IGFncmVlcyB0byBkZXRlcm1pbmUKYXBwbGljYWJpbGl0eSBvZiBpbmZvcm1hdGlvbiBwcm92aWRlZC4gSWYgdGhpcyBmaWxlIGhhcyBiZWVuCnB1cmNoYXNlZCBvbiBtYWduZXRpYyBvciBvcHRpY2FsIG1lZGlhIGZyb20gVW5pY29kZSwgSW5jLiwgdGhlCnNvbGUgcmVtZWR5IGZvciBhbnkgY2xhaW0gd2lsbCBiZSBleGNoYW5nZSBvZiBkZWZlY3RpdmUgbWVkaWEKd2l0aGluIDkwIGRheXMgb2YgcmVjZWlwdC4KCkxpbWl0YXRpb25zIG9uIFJpZ2h0cyB0byBSZWRpc3RyaWJ1dGUgVGhpcyBDb2RlCgpVbmljb2RlLCBJbmMuIGhlcmVieSBncmFudHMgdGhlIHJpZ2h0IHRvIGZyZWVseSB1c2UgdGhlIGluZm9ybWF0aW9uCnN1cHBsaWVkIGluIHRoaXMgZmlsZSBpbiB0aGUgY3JlYXRpb24gb2YgcHJvZHVjdHMgc3VwcG9ydGluZyB0aGUKVW5pY29kZSBTdGFuZGFyZCwgYW5kIHRvIG1ha2UgY29waWVzIG9mIHRoaXMgZmlsZSBpbiBhbnkgZm9ybQpmb3IgaW50ZXJuYWwgb3IgZXh0ZXJuYWwgZGlzdHJpYnV0aW9uIGFzIGxvbmcgYXMgdGhpcyBub3RpY2UKcmVtYWlucyBhdHRhY2hlZC4KCi0tLS0tLS0tLS0tLS0tLS0tLQoKRmlsZXM6IGluY2x1ZGUvbGx2bS9TdXBwb3J0L01ENS5oCgpUaGlzIHNvZnR3YXJlIHdhcyB3cml0dGVuIGJ5IEFsZXhhbmRlciBQZXNseWFrIGluIDIwMDEuICBObyBjb3B5cmlnaHQgaXMKY2xhaW1lZCwgYW5kIHRoZSBzb2Z0d2FyZSBpcyBoZXJlYnkgcGxhY2VkIGluIHRoZSBwdWJsaWMgZG9tYWluLgpJbiBjYXNlIHRoaXMgYXR0ZW1wdCB0byBkaXNjbGFpbSBjb3B5cmlnaHQgYW5kIHBsYWNlIHRoZSBzb2Z0d2FyZSBpbiB0aGUKcHVibGljIGRvbWFpbiBpcyBkZWVtZWQgbnVsbCBhbmQgdm9pZCwgdGhlbiB0aGUgc29mdHdhcmUgaXMKQ29weXJpZ2h0IChjKSAyMDAxIEFsZXhhbmRlciBQZXNseWFrIGFuZCBpdCBpcyBoZXJlYnkgcmVsZWFzZWQgdG8gdGhlCmdlbmVyYWwgcHVibGljIHVuZGVyIHRoZSBmb2xsb3dpbmcgdGVybXM6CgpSZWRpc3RyaWJ1dGlvbiBhbmQgdXNlIGluIHNvdXJjZSBhbmQgYmluYXJ5IGZvcm1zLCB3aXRoIG9yIHdpdGhvdXQKbW9kaWZpY2F0aW9uLCBhcmUgcGVybWl0dGVkLgoKVGhlcmUncyBBQlNPTFVURUxZIE5PIFdBUlJBTlRZLCBleHByZXNzIG9yIGltcGxpZWQuCgotLS0tLS0tLS0tLS0tLS0tLS0KCkZpbGVzOiBsaWIvU3VwcG9ydC9yZWdzdHJsY3B5LmMKCkNvcHlyaWdodCAoYykgMTk5OCBUb2RkIEMuIE1pbGxlciA8VG9kZC5NaWxsZXJAY291cnRlc2FuLmNvbT4KClBlcm1pc3Npb24gdG8gdXNlLCBjb3B5LCBtb2RpZnksIGFuZCBkaXN0cmlidXRlIHRoaXMgc29mdHdhcmUgZm9yIGFueQpwdXJwb3NlIHdpdGggb3Igd2l0aG91dCBmZWUgaXMgaGVyZWJ5IGdyYW50ZWQsIHByb3ZpZGVkIHRoYXQgdGhlIGFib3ZlCmNvcHlyaWdodCBub3RpY2UgYW5kIHRoaXMgcGVybWlzc2lvbiBub3RpY2UgYXBwZWFyIGluIGFsbCBjb3BpZXMuCgpUSEUgU09GVFdBUkUgSVMgUFJPVklERUQgIkFTIElTIiBBTkQgVEhFIEFVVEhPUiBESVNDTEFJTVMgQUxMIFdBUlJBTlRJRVMKV0lUSCBSRUdBUkQgVE8gVEhJUyBTT0ZUV0FSRSBJTkNMVURJTkcgQUxMIElNUExJRUQgV0FSUkFOVElFUyBPRgpNRVJDSEFOVEFCSUxJVFkgQU5EIEZJVE5FU1MuIElOIE5PIEVWRU5UIFNIQUxMIFRIRSBBVVRIT1IgQkUgTElBQkxFIEZPUgpBTlkgU1BFQ0lBTCwgRElSRUNULCBJTkRJUkVDVCwgT1IgQ09OU0VRVUVOVElBTCBEQU1BR0VTIE9SIEFOWSBEQU1BR0VTCldIQVRTT0VWRVIgUkVTVUxUSU5HIEZST00gTE9TUyBPRiBVU0UsIERBVEEgT1IgUFJPRklUUywgV0hFVEhFUiBJTiBBTgpBQ1RJT04gT0YgQ09OVFJBQ1QsIE5FR0xJR0VOQ0UgT1IgT1RIRVIgVE9SVElPVVMgQUNUSU9OLCBBUklTSU5HIE9VVCBPRgpPUiBJTiBDT05ORUNUSU9OIFdJVEggVEhFIFVTRSBPUiBQRVJGT1JNQU5DRSBPRiBUSElTIFNPRlRXQVJFLgoKCgoKLS0tLS0tLS0tLS0tLS0tLS0tCi0tLS0tLS0tLS0tLS0tLS0tLQoKVEhFIEZPTExPV0lORyBMSUNFTlNFUyBBUkUgRk9SIEJVSUxEIEFORCBURVNUIERFUEVOREVOQ0lFUyBPTkxZLgoKLS0tLS0tLS0tLS0tLS0tLS0tCi0tLS0tLS0tLS0tLS0tLS0tLQoKRmlsZXM6IHV0aWxzL3VuaXR0ZXN0L2dvb2dsZXRlc3QvKgoKQ29weXJpZ2h0IDIwMDgsIEdvb2dsZSBJbmMuCkFsbCByaWdodHMgcmVzZXJ2ZWQuCgpSZWRpc3RyaWJ1dGlvbiBhbmQgdXNlIGluIHNvdXJjZSBhbmQgYmluYXJ5IGZvcm1zLCB3aXRoIG9yIHdpdGhvdXQKbW9kaWZpY2F0aW9uLCBhcmUgcGVybWl0dGVkIHByb3ZpZGVkIHRoYXQgdGhlIGZvbGxvd2luZyBjb25kaXRpb25zIGFyZQptZXQ6CgogICAgKiBSZWRpc3RyaWJ1dGlvbnMgb2Ygc291cmNlIGNvZGUgbXVzdCByZXRhaW4gdGhlIGFib3ZlIGNvcHlyaWdodApub3RpY2UsIHRoaXMgbGlzdCBvZiBjb25kaXRpb25zIGFuZCB0aGUgZm9sbG93aW5nIGRpc2NsYWltZXIuCiAgICAqIFJlZGlzdHJpYnV0aW9ucyBpbiBiaW5hcnkgZm9ybSBtdXN0IHJlcHJvZHVjZSB0aGUgYWJvdmUKY29weXJpZ2h0IG5vdGljZSwgdGhpcyBsaXN0IG9mIGNvbmRpdGlvbnMgYW5kIHRoZSBmb2xsb3dpbmcgZGlzY2xhaW1lcgppbiB0aGUgZG9jdW1lbnRhdGlvbiBhbmQvb3Igb3RoZXIgbWF0ZXJpYWxzIHByb3ZpZGVkIHdpdGggdGhlCmRpc3RyaWJ1dGlvbi4KICAgICogTmVpdGhlciB0aGUgbmFtZSBvZiBHb29nbGUgSW5jLiBub3IgdGhlIG5hbWVzIG9mIGl0cwpjb250cmlidXRvcnMgbWF5IGJlIHVzZWQgdG8gZW5kb3JzZSBvciBwcm9tb3RlIHByb2R1Y3RzIGRlcml2ZWQgZnJvbQp0aGlzIHNvZnR3YXJlIHdpdGhvdXQgc3BlY2lmaWMgcHJpb3Igd3JpdHRlbiBwZXJtaXNzaW9uLgoKVEhJUyBTT0ZUV0FSRSBJUyBQUk9WSURFRCBCWSBUSEUgQ09QWVJJR0hUIEhPTERFUlMgQU5EIENPTlRSSUJVVE9SUwoiQVMgSVMiIEFORCBBTlkgRVhQUkVTUyBPUiBJTVBMSUVEIFdBUlJBTlRJRVMsIElOQ0xVRElORywgQlVUIE5PVApMSU1JVEVEIFRPLCBUSEUgSU1QTElFRCBXQVJSQU5USUVTIE9GIE1FUkNIQU5UQUJJTElUWSBBTkQgRklUTkVTUyBGT1IKQSBQQVJUSUNVTEFSIFBVUlBPU0UgQVJFIERJU0NMQUlNRUQuIElOIE5PIEVWRU5UIFNIQUxMIFRIRSBDT1BZUklHSFQKT1dORVIgT1IgQ09OVFJJQlVUT1JTIEJFIExJQUJMRSBGT1IgQU5ZIERJUkVDVCwgSU5ESVJFQ1QsIElOQ0lERU5UQUwsClNQRUNJQUwsIEVYRU1QTEFSWSwgT1IgQ09OU0VRVUVOVElBTCBEQU1BR0VTIChJTkNMVURJTkcsIEJVVCBOT1QKTElNSVRFRCBUTywgUFJPQ1VSRU1FTlQgT0YgU1VCU1RJVFVURSBHT09EUyBPUiBTRVJWSUNFUzsgTE9TUyBPRiBVU0UsCkRBVEEsIE9SIFBST0ZJVFM7IE9SIEJVU0lORVNTIElOVEVSUlVQVElPTikgSE9XRVZFUiBDQVVTRUQgQU5EIE9OIEFOWQpUSEVPUlkgT0YgTElBQklMSVRZLCBXSEVUSEVSIElOIENPTlRSQUNULCBTVFJJQ1QgTElBQklMSVRZLCBPUiBUT1JUCihJTkNMVURJTkcgTkVHTElHRU5DRSBPUiBPVEhFUldJU0UpIEFSSVNJTkcgSU4gQU5ZIFdBWSBPVVQgT0YgVEhFIFVTRQpPRiBUSElTIFNPRlRXQVJFLCBFVkVOIElGIEFEVklTRUQgT0YgVEhFIFBPU1NJQklMSVRZIE9GIFNVQ0ggREFNQUdFLgoKLS0tLS0tLS0tLS0tLS0tLS0tCgpGaWxlczogdXRpbHMvdW5pdHRlc3QvZ29vZ2xlbW9jay8qCgpDb3B5cmlnaHQgMjAwOCwgR29vZ2xlIEluYy4KQWxsIHJpZ2h0cyByZXNlcnZlZC4KClJlZGlzdHJpYnV0aW9uIGFuZCB1c2UgaW4gc291cmNlIGFuZCBiaW5hcnkgZm9ybXMsIHdpdGggb3Igd2l0aG91dAptb2RpZmljYXRpb24sIGFyZSBwZXJtaXR0ZWQgcHJvdmlkZWQgdGhhdCB0aGUgZm9sbG93aW5nIGNvbmRpdGlvbnMgYXJlCm1ldDoKCiAgICAqIFJlZGlzdHJpYnV0aW9ucyBvZiBzb3VyY2UgY29kZSBtdXN0IHJldGFpbiB0aGUgYWJvdmUgY29weXJpZ2h0Cm5vdGljZSwgdGhpcyBsaXN0IG9mIGNvbmRpdGlvbnMgYW5kIHRoZSBmb2xsb3dpbmcgZGlzY2xhaW1lci4KICAgICogUmVkaXN0cmlidXRpb25zIGluIGJpbmFyeSBmb3JtIG11c3QgcmVwcm9kdWNlIHRoZSBhYm92ZQpjb3B5cmlnaHQgbm90aWNlLCB0aGlzIGxpc3Qgb2YgY29uZGl0aW9ucyBhbmQgdGhlIGZvbGxvd2luZyBkaXNjbGFpbWVyCmluIHRoZSBkb2N1bWVudGF0aW9uIGFuZC9vciBvdGhlciBtYXRlcmlhbHMgcHJvdmlkZWQgd2l0aCB0aGUKZGlzdHJpYnV0aW9uLgogICAgKiBOZWl0aGVyIHRoZSBuYW1lIG9mIEdvb2dsZSBJbmMuIG5vciB0aGUgbmFtZXMgb2YgaXRzCmNvbnRyaWJ1dG9ycyBtYXkgYmUgdXNlZCB0byBlbmRvcnNlIG9yIHByb21vdGUgcHJvZHVjdHMgZGVyaXZlZCBmcm9tCnRoaXMgc29mdHdhcmUgd2l0aG91dCBzcGVjaWZpYyBwcmlvciB3cml0dGVuIHBlcm1pc3Npb24uCgpUSElTIFNPRlRXQVJFIElTIFBST1ZJREVEIEJZIFRIRSBDT1BZUklHSFQgSE9MREVSUyBBTkQgQ09OVFJJQlVUT1JTCiJBUyBJUyIgQU5EIEFOWSBFWFBSRVNTIE9SIElNUExJRUQgV0FSUkFOVElFUywgSU5DTFVESU5HLCBCVVQgTk9UCkxJTUlURUQgVE8sIFRIRSBJTVBMSUVEIFdBUlJBTlRJRVMgT0YgTUVSQ0hBTlRBQklMSVRZIEFORCBGSVRORVNTIEZPUgpBIFBBUlRJQ1VMQVIgUFVSUE9TRSBBUkUgRElTQ0xBSU1FRC4gSU4gTk8gRVZFTlQgU0hBTEwgVEhFIENPUFlSSUdIVApPV05FUiBPUiBDT05UUklCVVRPUlMgQkUgTElBQkxFIEZPUiBBTlkgRElSRUNULCBJTkRJUkVDVCwgSU5DSURFTlRBTCwKU1BFQ0lBTCwgRVhFTVBMQVJZLCBPUiBDT05TRVFVRU5USUFMIERBTUFHRVMgKElOQ0xVRElORywgQlVUIE5PVApMSU1JVEVEIFRPLCBQUk9DVVJFTUVOVCBPRiBTVUJTVElUVVRFIEdPT0RTIE9SIFNFUlZJQ0VTOyBMT1NTIE9GIFVTRSwKREFUQSwgT1IgUFJPRklUUzsgT1IgQlVTSU5FU1MgSU5URVJSVVBUSU9OKSBIT1dFVkVSIENBVVNFRCBBTkQgT04gQU5ZClRIRU9SWSBPRiBMSUFCSUxJVFksIFdIRVRIRVIgSU4gQ09OVFJBQ1QsIFNUUklDVCBMSUFCSUxJVFksIE9SIFRPUlQKKElOQ0xVRElORyBORUdMSUdFTkNFIE9SIE9USEVSV0lTRSkgQVJJU0lORyBJTiBBTlkgV0FZIE9VVCBPRiBUSEUgVVNFCk9GIFRISVMgU09GVFdBUkUsIEVWRU4gSUYgQURWSVNFRCBPRiBUSEUgUE9TU0lCSUxJVFkgT0YgU1VDSCBEQU1BR0UuCgotLS0tLS0tLS0tLS0tLS0tLS0KCkZpbGVzOiB0ZXN0L1lhbWxQYXJzZXIvKgoKQ29weXJpZ2h0IChjKSAyMDA2IEtpcmlsbCBTaW1vbm92CgpQZXJtaXNzaW9uIGlzIGhlcmVieSBncmFudGVkLCBmcmVlIG9mIGNoYXJnZSwgdG8gYW55IHBlcnNvbiBvYnRhaW5pbmcgYSBjb3B5IG9mCnRoaXMgc29mdHdhcmUgYW5kIGFzc29jaWF0ZWQgZG9jdW1lbnRhdGlvbiBmaWxlcyAodGhlICJTb2Z0d2FyZSIpLCB0byBkZWFsIGluCnRoZSBTb2Z0d2FyZSB3aXRob3V0IHJlc3RyaWN0aW9uLCBpbmNsdWRpbmcgd2l0aG91dCBsaW1pdGF0aW9uIHRoZSByaWdodHMgdG8KdXNlLCBjb3B5LCBtb2RpZnksIG1lcmdlLCBwdWJsaXNoLCBkaXN0cmlidXRlLCBzdWJsaWNlbnNlLCBhbmQvb3Igc2VsbCBjb3BpZXMKb2YgdGhlIFNvZnR3YXJlLCBhbmQgdG8gcGVybWl0IHBlcnNvbnMgdG8gd2hvbSB0aGUgU29mdHdhcmUgaXMgZnVybmlzaGVkIHRvIGRvCnNvLCBzdWJqZWN0IHRvIHRoZSBmb2xsb3dpbmcgY29uZGl0aW9uczoKClRoZSBhYm92ZSBjb3B5cmlnaHQgbm90aWNlIGFuZCB0aGlzIHBlcm1pc3Npb24gbm90aWNlIHNoYWxsIGJlIGluY2x1ZGVkIGluIGFsbApjb3BpZXMgb3Igc3Vic3RhbnRpYWwgcG9ydGlvbnMgb2YgdGhlIFNvZnR3YXJlLgoKVEhFIFNPRlRXQVJFIElTIFBST1ZJREVEICJBUyBJUyIsIFdJVEhPVVQgV0FSUkFOVFkgT0YgQU5ZIEtJTkQsIEVYUFJFU1MgT1IKSU1QTElFRCwgSU5DTFVESU5HIEJVVCBOT1QgTElNSVRFRCBUTyBUSEUgV0FSUkFOVElFUyBPRiBNRVJDSEFOVEFCSUxJVFksCkZJVE5FU1MgRk9SIEEgUEFSVElDVUxBUiBQVVJQT1NFIEFORCBOT05JTkZSSU5HRU1FTlQuIElOIE5PIEVWRU5UIFNIQUxMIFRIRQpBVVRIT1JTIE9SIENPUFlSSUdIVCBIT0xERVJTIEJFIExJQUJMRSBGT1IgQU5ZIENMQUlNLCBEQU1BR0VTIE9SIE9USEVSCkxJQUJJTElUWSwgV0hFVEhFUiBJTiBBTiBBQ1RJT04gT0YgQ09OVFJBQ1QsIFRPUlQgT1IgT1RIRVJXSVNFLCBBUklTSU5HIEZST00sCk9VVCBPRiBPUiBJTiBDT05ORUNUSU9OIFdJVEggVEhFIFNPRlRXQVJFIE9SIFRIRSBVU0UgT1IgT1RIRVIgREVBTElOR1MgSU4gVEhFClNPRlRXQVJFLgoKLS0tLS0tLS0tLS0tLS0tLS0tCgpGaWxlczogYXV0b2NvbmYvY29uZmlnLmd1ZXNzCgogICAgICAgICAgICAgICAgICAgIEdOVSBHRU5FUkFMIFBVQkxJQyBMSUNFTlNFCiAgICAgICAgICAgICAgICAgICAgICAgVmVyc2lvbiAyLCBKdW5lIDE5OTEKCiBDb3B5cmlnaHQgKEMpIDE5ODksIDE5OTEgRnJlZSBTb2Z0d2FyZSBGb3VuZGF0aW9uLCBJbmMuLAogNTEgRnJhbmtsaW4gU3RyZWV0LCBGaWZ0aCBGbG9vciwgQm9zdG9uLCBNQSAwMjExMC0xMzAxIFVTQQogRXZlcnlvbmUgaXMgcGVybWl0dGVkIHRvIGNvcHkgYW5kIGRpc3RyaWJ1dGUgdmVyYmF0aW0gY29waWVzCiBvZiB0aGlzIGxpY2Vuc2UgZG9jdW1lbnQsIGJ1dCBjaGFuZ2luZyBpdCBpcyBub3QgYWxsb3dlZC4KCiAgICAgICAgICAgICAgICAgICAgICAgICAgICBQcmVhbWJsZQoKICBUaGUgbGljZW5zZXMgZm9yIG1vc3Qgc29mdHdhcmUgYXJlIGRlc2lnbmVkIHRvIHRha2UgYXdheSB5b3VyCmZyZWVkb20gdG8gc2hhcmUgYW5kIGNoYW5nZSBpdC4gIEJ5IGNvbnRyYXN0LCB0aGUgR05VIEdlbmVyYWwgUHVibGljCkxpY2Vuc2UgaXMgaW50ZW5kZWQgdG8gZ3VhcmFudGVlIHlvdXIgZnJlZWRvbSB0byBzaGFyZSBhbmQgY2hhbmdlIGZyZWUKc29mdHdhcmUtLXRvIG1ha2Ugc3VyZSB0aGUgc29mdHdhcmUgaXMgZnJlZSBmb3IgYWxsIGl0cyB1c2Vycy4gIFRoaXMKR2VuZXJhbCBQdWJsaWMgTGljZW5zZSBhcHBsaWVzIHRvIG1vc3Qgb2YgdGhlIEZyZWUgU29mdHdhcmUKRm91bmRhdGlvbidzIHNvZnR3YXJlIGFuZCB0byBhbnkgb3RoZXIgcHJvZ3JhbSB3aG9zZSBhdXRob3JzIGNvbW1pdCB0bwp1c2luZyBpdC4gIChTb21lIG90aGVyIEZyZWUgU29mdHdhcmUgRm91bmRhdGlvbiBzb2Z0d2FyZSBpcyBjb3ZlcmVkIGJ5CnRoZSBHTlUgTGVzc2VyIEdlbmVyYWwgUHVibGljIExpY2Vuc2UgaW5zdGVhZC4pICBZb3UgY2FuIGFwcGx5IGl0IHRvCnlvdXIgcHJvZ3JhbXMsIHRvby4KCiAgV2hlbiB3ZSBzcGVhayBvZiBmcmVlIHNvZnR3YXJlLCB3ZSBhcmUgcmVmZXJyaW5nIHRvIGZyZWVkb20sIG5vdApwcmljZS4gIE91ciBHZW5lcmFsIFB1YmxpYyBMaWNlbnNlcyBhcmUgZGVzaWduZWQgdG8gbWFrZSBzdXJlIHRoYXQgeW91CmhhdmUgdGhlIGZyZWVkb20gdG8gZGlzdHJpYnV0ZSBjb3BpZXMgb2YgZnJlZSBzb2Z0d2FyZSAoYW5kIGNoYXJnZSBmb3IKdGhpcyBzZXJ2aWNlIGlmIHlvdSB3aXNoKSwgdGhhdCB5b3UgcmVjZWl2ZSBzb3VyY2UgY29kZSBvciBjYW4gZ2V0IGl0CmlmIHlvdSB3YW50IGl0LCB0aGF0IHlvdSBjYW4gY2hhbmdlIHRoZSBzb2Z0d2FyZSBvciB1c2UgcGllY2VzIG9mIGl0CmluIG5ldyBmcmVlIHByb2dyYW1zOyBhbmQgdGhhdCB5b3Uga25vdyB5b3UgY2FuIGRvIHRoZXNlIHRoaW5ncy4KCiAgVG8gcHJvdGVjdCB5b3VyIHJpZ2h0cywgd2UgbmVlZCB0byBtYWtlIHJlc3RyaWN0aW9ucyB0aGF0IGZvcmJpZAphbnlvbmUgdG8gZGVueSB5b3UgdGhlc2UgcmlnaHRzIG9yIHRvIGFzayB5b3UgdG8gc3VycmVuZGVyIHRoZSByaWdodHMuClRoZXNlIHJlc3RyaWN0aW9ucyB0cmFuc2xhdGUgdG8gY2VydGFpbiByZXNwb25zaWJpbGl0aWVzIGZvciB5b3UgaWYgeW91CmRpc3RyaWJ1dGUgY29waWVzIG9mIHRoZSBzb2Z0d2FyZSwgb3IgaWYgeW91IG1vZGlmeSBpdC4KCiAgRm9yIGV4YW1wbGUsIGlmIHlvdSBkaXN0cmlidXRlIGNvcGllcyBvZiBzdWNoIGEgcHJvZ3JhbSwgd2hldGhlcgpncmF0aXMgb3IgZm9yIGEgZmVlLCB5b3UgbXVzdCBnaXZlIHRoZSByZWNpcGllbnRzIGFsbCB0aGUgcmlnaHRzIHRoYXQKeW91IGhhdmUuICBZb3UgbXVzdCBtYWtlIHN1cmUgdGhhdCB0aGV5LCB0b28sIHJlY2VpdmUgb3IgY2FuIGdldCB0aGUKc291cmNlIGNvZGUuICBBbmQgeW91IG11c3Qgc2hvdyB0aGVtIHRoZXNlIHRlcm1zIHNvIHRoZXkga25vdyB0aGVpcgpyaWdodHMuCgogIFdlIHByb3RlY3QgeW91ciByaWdodHMgd2l0aCB0d28gc3RlcHM6ICgxKSBjb3B5cmlnaHQgdGhlIHNvZnR3YXJlLCBhbmQKKDIpIG9mZmVyIHlvdSB0aGlzIGxpY2Vuc2Ugd2hpY2ggZ2l2ZXMgeW91IGxlZ2FsIHBlcm1pc3Npb24gdG8gY29weSwKZGlzdHJpYnV0ZSBhbmQvb3IgbW9kaWZ5IHRoZSBzb2Z0d2FyZS4KCiAgQWxzbywgZm9yIGVhY2ggYXV0aG9yJ3MgcHJvdGVjdGlvbiBhbmQgb3Vycywgd2Ugd2FudCB0byBtYWtlIGNlcnRhaW4KdGhhdCBldmVyeW9uZSB1bmRlcnN0YW5kcyB0aGF0IHRoZXJlIGlzIG5vIHdhcnJhbnR5IGZvciB0aGlzIGZyZWUKc29mdHdhcmUuICBJZiB0aGUgc29mdHdhcmUgaXMgbW9kaWZpZWQgYnkgc29tZW9uZSBlbHNlIGFuZCBwYXNzZWQgb24sIHdlCndhbnQgaXRzIHJlY2lwaWVudHMgdG8ga25vdyB0aGF0IHdoYXQgdGhleSBoYXZlIGlzIG5vdCB0aGUgb3JpZ2luYWwsIHNvCnRoYXQgYW55IHByb2JsZW1zIGludHJvZHVjZWQgYnkgb3RoZXJzIHdpbGwgbm90IHJlZmxlY3Qgb24gdGhlIG9yaWdpbmFsCmF1dGhvcnMnIHJlcHV0YXRpb25zLgoKICBGaW5hbGx5LCBhbnkgZnJlZSBwcm9ncmFtIGlzIHRocmVhdGVuZWQgY29uc3RhbnRseSBieSBzb2Z0d2FyZQpwYXRlbnRzLiAgV2Ugd2lzaCB0byBhdm9pZCB0aGUgZGFuZ2VyIHRoYXQgcmVkaXN0cmlidXRvcnMgb2YgYSBmcmVlCnByb2dyYW0gd2lsbCBpbmRpdmlkdWFsbHkgb2J0YWluIHBhdGVudCBsaWNlbnNlcywgaW4gZWZmZWN0IG1ha2luZyB0aGUKcHJvZ3JhbSBwcm9wcmlldGFyeS4gIFRvIHByZXZlbnQgdGhpcywgd2UgaGF2ZSBtYWRlIGl0IGNsZWFyIHRoYXQgYW55CnBhdGVudCBtdXN0IGJlIGxpY2Vuc2VkIGZvciBldmVyeW9uZSdzIGZyZWUgdXNlIG9yIG5vdCBsaWNlbnNlZCBhdCBhbGwuCgogIFRoZSBwcmVjaXNlIHRlcm1zIGFuZCBjb25kaXRpb25zIGZvciBjb3B5aW5nLCBkaXN0cmlidXRpb24gYW5kCm1vZGlmaWNhdGlvbiBmb2xsb3cuCgogICBURVJNUyBBTkQgQ09ORElUSU9OUyBGT1IgQ09QWUlORywgRElTVFJJQlVUSU9OIEFORCBNT0RJRklDQVRJT04KCiAgMC4gVGhpcyBMaWNlbnNlIGFwcGxpZXMgdG8gYW55IHByb2dyYW0gb3Igb3RoZXIgd29yayB3aGljaCBjb250YWlucwphIG5vdGljZSBwbGFjZWQgYnkgdGhlIGNvcHlyaWdodCBob2xkZXIgc2F5aW5nIGl0IG1heSBiZSBkaXN0cmlidXRlZAp1bmRlciB0aGUgdGVybXMgb2YgdGhpcyBHZW5lcmFsIFB1YmxpYyBMaWNlbnNlLiAgVGhlICJQcm9ncmFtIiwgYmVsb3csCnJlZmVycyB0byBhbnkgc3VjaCBwcm9ncmFtIG9yIHdvcmssIGFuZCBhICJ3b3JrIGJhc2VkIG9uIHRoZSBQcm9ncmFtIgptZWFucyBlaXRoZXIgdGhlIFByb2dyYW0gb3IgYW55IGRlcml2YXRpdmUgd29yayB1bmRlciBjb3B5cmlnaHQgbGF3Ogp0aGF0IGlzIHRvIHNheSwgYSB3b3JrIGNvbnRhaW5pbmcgdGhlIFByb2dyYW0gb3IgYSBwb3J0aW9uIG9mIGl0LAplaXRoZXIgdmVyYmF0aW0gb3Igd2l0aCBtb2RpZmljYXRpb25zIGFuZC9vciB0cmFuc2xhdGVkIGludG8gYW5vdGhlcgpsYW5ndWFnZS4gIChIZXJlaW5hZnRlciwgdHJhbnNsYXRpb24gaXMgaW5jbHVkZWQgd2l0aG91dCBsaW1pdGF0aW9uIGluCnRoZSB0ZXJtICJtb2RpZmljYXRpb24iLikgIEVhY2ggbGljZW5zZWUgaXMgYWRkcmVzc2VkIGFzICJ5b3UiLgoKQWN0aXZpdGllcyBvdGhlciB0aGFuIGNvcHlpbmcsIGRpc3RyaWJ1dGlvbiBhbmQgbW9kaWZpY2F0aW9uIGFyZSBub3QKY292ZXJlZCBieSB0aGlzIExpY2Vuc2U7IHRoZXkgYXJlIG91dHNpZGUgaXRzIHNjb3BlLiAgVGhlIGFjdCBvZgpydW5uaW5nIHRoZSBQcm9ncmFtIGlzIG5vdCByZXN0cmljdGVkLCBhbmQgdGhlIG91dHB1dCBmcm9tIHRoZSBQcm9ncmFtCmlzIGNvdmVyZWQgb25seSBpZiBpdHMgY29udGVudHMgY29uc3RpdHV0ZSBhIHdvcmsgYmFzZWQgb24gdGhlClByb2dyYW0gKGluZGVwZW5kZW50IG9mIGhhdmluZyBiZWVuIG1hZGUgYnkgcnVubmluZyB0aGUgUHJvZ3JhbSkuCldoZXRoZXIgdGhhdCBpcyB0cnVlIGRlcGVuZHMgb24gd2hhdCB0aGUgUHJvZ3JhbSBkb2VzLgoKICAxLiBZb3UgbWF5IGNvcHkgYW5kIGRpc3RyaWJ1dGUgdmVyYmF0aW0gY29waWVzIG9mIHRoZSBQcm9ncmFtJ3MKc291cmNlIGNvZGUgYXMgeW91IHJlY2VpdmUgaXQsIGluIGFueSBtZWRpdW0sIHByb3ZpZGVkIHRoYXQgeW91CmNvbnNwaWN1b3VzbHkgYW5kIGFwcHJvcHJpYXRlbHkgcHVibGlzaCBvbiBlYWNoIGNvcHkgYW4gYXBwcm9wcmlhdGUKY29weXJpZ2h0IG5vdGljZSBhbmQgZGlzY2xhaW1lciBvZiB3YXJyYW50eTsga2VlcCBpbnRhY3QgYWxsIHRoZQpub3RpY2VzIHRoYXQgcmVmZXIgdG8gdGhpcyBMaWNlbnNlIGFuZCB0byB0aGUgYWJzZW5jZSBvZiBhbnkgd2FycmFudHk7CmFuZCBnaXZlIGFueSBvdGhlciByZWNpcGllbnRzIG9mIHRoZSBQcm9ncmFtIGEgY29weSBvZiB0aGlzIExpY2Vuc2UKYWxvbmcgd2l0aCB0aGUgUHJvZ3JhbS4KCllvdSBtYXkgY2hhcmdlIGEgZmVlIGZvciB0aGUgcGh5c2ljYWwgYWN0IG9mIHRyYW5zZmVycmluZyBhIGNvcHksIGFuZAp5b3UgbWF5IGF0IHlvdXIgb3B0aW9uIG9mZmVyIHdhcnJhbnR5IHByb3RlY3Rpb24gaW4gZXhjaGFuZ2UgZm9yIGEgZmVlLgoKICAyLiBZb3UgbWF5IG1vZGlmeSB5b3VyIGNvcHkgb3IgY29waWVzIG9mIHRoZSBQcm9ncmFtIG9yIGFueSBwb3J0aW9uCm9mIGl0LCB0aHVzIGZvcm1pbmcgYSB3b3JrIGJhc2VkIG9uIHRoZSBQcm9ncmFtLCBhbmQgY29weSBhbmQKZGlzdHJpYnV0ZSBzdWNoIG1vZGlmaWNhdGlvbnMgb3Igd29yayB1bmRlciB0aGUgdGVybXMgb2YgU2VjdGlvbiAxCmFib3ZlLCBwcm92aWRlZCB0aGF0IHlvdSBhbHNvIG1lZXQgYWxsIG9mIHRoZXNlIGNvbmRpdGlvbnM6CgogICAgYSkgWW91IG11c3QgY2F1c2UgdGhlIG1vZGlmaWVkIGZpbGVzIHRvIGNhcnJ5IHByb21pbmVudCBub3RpY2VzCiAgICBzdGF0aW5nIHRoYXQgeW91IGNoYW5nZWQgdGhlIGZpbGVzIGFuZCB0aGUgZGF0ZSBvZiBhbnkgY2hhbmdlLgoKICAgIGIpIFlvdSBtdXN0IGNhdXNlIGFueSB3b3JrIHRoYXQgeW91IGRpc3RyaWJ1dGUgb3IgcHVibGlzaCwgdGhhdCBpbgogICAgd2hvbGUgb3IgaW4gcGFydCBjb250YWlucyBvciBpcyBkZXJpdmVkIGZyb20gdGhlIFByb2dyYW0gb3IgYW55CiAgICBwYXJ0IHRoZXJlb2YsIHRvIGJlIGxpY2Vuc2VkIGFzIGEgd2hvbGUgYXQgbm8gY2hhcmdlIHRvIGFsbCB0aGlyZAogICAgcGFydGllcyB1bmRlciB0aGUgdGVybXMgb2YgdGhpcyBMaWNlbnNlLgoKICAgIGMpIElmIHRoZSBtb2RpZmllZCBwcm9ncmFtIG5vcm1hbGx5IHJlYWRzIGNvbW1hbmRzIGludGVyYWN0aXZlbHkKICAgIHdoZW4gcnVuLCB5b3UgbXVzdCBjYXVzZSBpdCwgd2hlbiBzdGFydGVkIHJ1bm5pbmcgZm9yIHN1Y2gKICAgIGludGVyYWN0aXZlIHVzZSBpbiB0aGUgbW9zdCBvcmRpbmFyeSB3YXksIHRvIHByaW50IG9yIGRpc3BsYXkgYW4KICAgIGFubm91bmNlbWVudCBpbmNsdWRpbmcgYW4gYXBwcm9wcmlhdGUgY29weXJpZ2h0IG5vdGljZSBhbmQgYQogICAgbm90aWNlIHRoYXQgdGhlcmUgaXMgbm8gd2FycmFudHkgKG9yIGVsc2UsIHNheWluZyB0aGF0IHlvdSBwcm92aWRlCiAgICBhIHdhcnJhbnR5KSBhbmQgdGhhdCB1c2VycyBtYXkgcmVkaXN0cmlidXRlIHRoZSBwcm9ncmFtIHVuZGVyCiAgICB0aGVzZSBjb25kaXRpb25zLCBhbmQgdGVsbGluZyB0aGUgdXNlciBob3cgdG8gdmlldyBhIGNvcHkgb2YgdGhpcwogICAgTGljZW5zZS4gIChFeGNlcHRpb246IGlmIHRoZSBQcm9ncmFtIGl0c2VsZiBpcyBpbnRlcmFjdGl2ZSBidXQKICAgIGRvZXMgbm90IG5vcm1hbGx5IHByaW50IHN1Y2ggYW4gYW5ub3VuY2VtZW50LCB5b3VyIHdvcmsgYmFzZWQgb24KICAgIHRoZSBQcm9ncmFtIGlzIG5vdCByZXF1aXJlZCB0byBwcmludCBhbiBhbm5vdW5jZW1lbnQuKQoKVGhlc2UgcmVxdWlyZW1lbnRzIGFwcGx5IHRvIHRoZSBtb2RpZmllZCB3b3JrIGFzIGEgd2hvbGUuICBJZgppZGVudGlmaWFibGUgc2VjdGlvbnMgb2YgdGhhdCB3b3JrIGFyZSBub3QgZGVyaXZlZCBmcm9tIHRoZSBQcm9ncmFtLAphbmQgY2FuIGJlIHJlYXNvbmFibHkgY29uc2lkZXJlZCBpbmRlcGVuZGVudCBhbmQgc2VwYXJhdGUgd29ya3MgaW4KdGhlbXNlbHZlcywgdGhlbiB0aGlzIExpY2Vuc2UsIGFuZCBpdHMgdGVybXMsIGRvIG5vdCBhcHBseSB0byB0aG9zZQpzZWN0aW9ucyB3aGVuIHlvdSBkaXN0cmlidXRlIHRoZW0gYXMgc2VwYXJhdGUgd29ya3MuICBCdXQgd2hlbiB5b3UKZGlzdHJpYnV0ZSB0aGUgc2FtZSBzZWN0aW9ucyBhcyBwYXJ0IG9mIGEgd2hvbGUgd2hpY2ggaXMgYSB3b3JrIGJhc2VkCm9uIHRoZSBQcm9ncmFtLCB0aGUgZGlzdHJpYnV0aW9uIG9mIHRoZSB3aG9sZSBtdXN0IGJlIG9uIHRoZSB0ZXJtcyBvZgp0aGlzIExpY2Vuc2UsIHdob3NlIHBlcm1pc3Npb25zIGZvciBvdGhlciBsaWNlbnNlZXMgZXh0ZW5kIHRvIHRoZQplbnRpcmUgd2hvbGUsIGFuZCB0aHVzIHRvIGVhY2ggYW5kIGV2ZXJ5IHBhcnQgcmVnYXJkbGVzcyBvZiB3aG8gd3JvdGUgaXQuCgpUaHVzLCBpdCBpcyBub3QgdGhlIGludGVudCBvZiB0aGlzIHNlY3Rpb24gdG8gY2xhaW0gcmlnaHRzIG9yIGNvbnRlc3QKeW91ciByaWdodHMgdG8gd29yayB3cml0dGVuIGVudGlyZWx5IGJ5IHlvdTsgcmF0aGVyLCB0aGUgaW50ZW50IGlzIHRvCmV4ZXJjaXNlIHRoZSByaWdodCB0byBjb250cm9sIHRoZSBkaXN0cmlidXRpb24gb2YgZGVyaXZhdGl2ZSBvcgpjb2xsZWN0aXZlIHdvcmtzIGJhc2VkIG9uIHRoZSBQcm9ncmFtLgoKSW4gYWRkaXRpb24sIG1lcmUgYWdncmVnYXRpb24gb2YgYW5vdGhlciB3b3JrIG5vdCBiYXNlZCBvbiB0aGUgUHJvZ3JhbQp3aXRoIHRoZSBQcm9ncmFtIChvciB3aXRoIGEgd29yayBiYXNlZCBvbiB0aGUgUHJvZ3JhbSkgb24gYSB2b2x1bWUgb2YKYSBzdG9yYWdlIG9yIGRpc3RyaWJ1dGlvbiBtZWRpdW0gZG9lcyBub3QgYnJpbmcgdGhlIG90aGVyIHdvcmsgdW5kZXIKdGhlIHNjb3BlIG9mIHRoaXMgTGljZW5zZS4KCiAgMy4gWW91IG1heSBjb3B5IGFuZCBkaXN0cmlidXRlIHRoZSBQcm9ncmFtIChvciBhIHdvcmsgYmFzZWQgb24gaXQsCnVuZGVyIFNlY3Rpb24gMikgaW4gb2JqZWN0IGNvZGUgb3IgZXhlY3V0YWJsZSBmb3JtIHVuZGVyIHRoZSB0ZXJtcyBvZgpTZWN0aW9ucyAxIGFuZCAyIGFib3ZlIHByb3ZpZGVkIHRoYXQgeW91IGFsc28gZG8gb25lIG9mIHRoZSBmb2xsb3dpbmc6CgogICAgYSkgQWNjb21wYW55IGl0IHdpdGggdGhlIGNvbXBsZXRlIGNvcnJlc3BvbmRpbmcgbWFjaGluZS1yZWFkYWJsZQogICAgc291cmNlIGNvZGUsIHdoaWNoIG11c3QgYmUgZGlzdHJpYnV0ZWQgdW5kZXIgdGhlIHRlcm1zIG9mIFNlY3Rpb25zCiAgICAxIGFuZCAyIGFib3ZlIG9uIGEgbWVkaXVtIGN1c3RvbWFyaWx5IHVzZWQgZm9yIHNvZnR3YXJlIGludGVyY2hhbmdlOyBvciwKCiAgICBiKSBBY2NvbXBhbnkgaXQgd2l0aCBhIHdyaXR0ZW4gb2ZmZXIsIHZhbGlkIGZvciBhdCBsZWFzdCB0aHJlZQogICAgeWVhcnMsIHRvIGdpdmUgYW55IHRoaXJkIHBhcnR5LCBmb3IgYSBjaGFyZ2Ugbm8gbW9yZSB0aGFuIHlvdXIKICAgIGNvc3Qgb2YgcGh5c2ljYWxseSBwZXJmb3JtaW5nIHNvdXJjZSBkaXN0cmlidXRpb24sIGEgY29tcGxldGUKICAgIG1hY2hpbmUtcmVhZGFibGUgY29weSBvZiB0aGUgY29ycmVzcG9uZGluZyBzb3VyY2UgY29kZSwgdG8gYmUKICAgIGRpc3RyaWJ1dGVkIHVuZGVyIHRoZSB0ZXJtcyBvZiBTZWN0aW9ucyAxIGFuZCAyIGFib3ZlIG9uIGEgbWVkaXVtCiAgICBjdXN0b21hcmlseSB1c2VkIGZvciBzb2Z0d2FyZSBpbnRlcmNoYW5nZTsgb3IsCgogICAgYykgQWNjb21wYW55IGl0IHdpdGggdGhlIGluZm9ybWF0aW9uIHlvdSByZWNlaXZlZCBhcyB0byB0aGUgb2ZmZXIKICAgIHRvIGRpc3RyaWJ1dGUgY29ycmVzcG9uZGluZyBzb3VyY2UgY29kZS4gIChUaGlzIGFsdGVybmF0aXZlIGlzCiAgICBhbGxvd2VkIG9ubHkgZm9yIG5vbmNvbW1lcmNpYWwgZGlzdHJpYnV0aW9uIGFuZCBvbmx5IGlmIHlvdQogICAgcmVjZWl2ZWQgdGhlIHByb2dyYW0gaW4gb2JqZWN0IGNvZGUgb3IgZXhlY3V0YWJsZSBmb3JtIHdpdGggc3VjaAogICAgYW4gb2ZmZXIsIGluIGFjY29yZCB3aXRoIFN1YnNlY3Rpb24gYiBhYm92ZS4pCgpUaGUgc291cmNlIGNvZGUgZm9yIGEgd29yayBtZWFucyB0aGUgcHJlZmVycmVkIGZvcm0gb2YgdGhlIHdvcmsgZm9yCm1ha2luZyBtb2RpZmljYXRpb25zIHRvIGl0LiAgRm9yIGFuIGV4ZWN1dGFibGUgd29yaywgY29tcGxldGUgc291cmNlCmNvZGUgbWVhbnMgYWxsIHRoZSBzb3VyY2UgY29kZSBmb3IgYWxsIG1vZHVsZXMgaXQgY29udGFpbnMsIHBsdXMgYW55CmFzc29jaWF0ZWQgaW50ZXJmYWNlIGRlZmluaXRpb24gZmlsZXMsIHBsdXMgdGhlIHNjcmlwdHMgdXNlZCB0bwpjb250cm9sIGNvbXBpbGF0aW9uIGFuZCBpbnN0YWxsYXRpb24gb2YgdGhlIGV4ZWN1dGFibGUuICBIb3dldmVyLCBhcyBhCnNwZWNpYWwgZXhjZXB0aW9uLCB0aGUgc291cmNlIGNvZGUgZGlzdHJpYnV0ZWQgbmVlZCBub3QgaW5jbHVkZQphbnl0aGluZyB0aGF0IGlzIG5vcm1hbGx5IGRpc3RyaWJ1dGVkIChpbiBlaXRoZXIgc291cmNlIG9yIGJpbmFyeQpmb3JtKSB3aXRoIHRoZSBtYWpvciBjb21wb25lbnRzIChjb21waWxlciwga2VybmVsLCBhbmQgc28gb24pIG9mIHRoZQpvcGVyYXRpbmcgc3lzdGVtIG9uIHdoaWNoIHRoZSBleGVjdXRhYmxlIHJ1bnMsIHVubGVzcyB0aGF0IGNvbXBvbmVudAppdHNlbGYgYWNjb21wYW5pZXMgdGhlIGV4ZWN1dGFibGUuCgpJZiBkaXN0cmlidXRpb24gb2YgZXhlY3V0YWJsZSBvciBvYmplY3QgY29kZSBpcyBtYWRlIGJ5IG9mZmVyaW5nCmFjY2VzcyB0byBjb3B5IGZyb20gYSBkZXNpZ25hdGVkIHBsYWNlLCB0aGVuIG9mZmVyaW5nIGVxdWl2YWxlbnQKYWNjZXNzIHRvIGNvcHkgdGhlIHNvdXJjZSBjb2RlIGZyb20gdGhlIHNhbWUgcGxhY2UgY291bnRzIGFzCmRpc3RyaWJ1dGlvbiBvZiB0aGUgc291cmNlIGNvZGUsIGV2ZW4gdGhvdWdoIHRoaXJkIHBhcnRpZXMgYXJlIG5vdApjb21wZWxsZWQgdG8gY29weSB0aGUgc291cmNlIGFsb25nIHdpdGggdGhlIG9iamVjdCBjb2RlLgoKICA0LiBZb3UgbWF5IG5vdCBjb3B5LCBtb2RpZnksIHN1YmxpY2Vuc2UsIG9yIGRpc3RyaWJ1dGUgdGhlIFByb2dyYW0KZXhjZXB0IGFzIGV4cHJlc3NseSBwcm92aWRlZCB1bmRlciB0aGlzIExpY2Vuc2UuICBBbnkgYXR0ZW1wdApvdGhlcndpc2UgdG8gY29weSwgbW9kaWZ5LCBzdWJsaWNlbnNlIG9yIGRpc3RyaWJ1dGUgdGhlIFByb2dyYW0gaXMKdm9pZCwgYW5kIHdpbGwgYXV0b21hdGljYWxseSB0ZXJtaW5hdGUgeW91ciByaWdodHMgdW5kZXIgdGhpcyBMaWNlbnNlLgpIb3dldmVyLCBwYXJ0aWVzIHdobyBoYXZlIHJlY2VpdmVkIGNvcGllcywgb3IgcmlnaHRzLCBmcm9tIHlvdSB1bmRlcgp0aGlzIExpY2Vuc2Ugd2lsbCBub3QgaGF2ZSB0aGVpciBsaWNlbnNlcyB0ZXJtaW5hdGVkIHNvIGxvbmcgYXMgc3VjaApwYXJ0aWVzIHJlbWFpbiBpbiBmdWxsIGNvbXBsaWFuY2UuCgogIDUuIFlvdSBhcmUgbm90IHJlcXVpcmVkIHRvIGFjY2VwdCB0aGlzIExpY2Vuc2UsIHNpbmNlIHlvdSBoYXZlIG5vdApzaWduZWQgaXQuICBIb3dldmVyLCBub3RoaW5nIGVsc2UgZ3JhbnRzIHlvdSBwZXJtaXNzaW9uIHRvIG1vZGlmeSBvcgpkaXN0cmlidXRlIHRoZSBQcm9ncmFtIG9yIGl0cyBkZXJpdmF0aXZlIHdvcmtzLiAgVGhlc2UgYWN0aW9ucyBhcmUKcHJvaGliaXRlZCBieSBsYXcgaWYgeW91IGRvIG5vdCBhY2NlcHQgdGhpcyBMaWNlbnNlLiAgVGhlcmVmb3JlLCBieQptb2RpZnlpbmcgb3IgZGlzdHJpYnV0aW5nIHRoZSBQcm9ncmFtIChvciBhbnkgd29yayBiYXNlZCBvbiB0aGUKUHJvZ3JhbSksIHlvdSBpbmRpY2F0ZSB5b3VyIGFjY2VwdGFuY2Ugb2YgdGhpcyBMaWNlbnNlIHRvIGRvIHNvLCBhbmQKYWxsIGl0cyB0ZXJtcyBhbmQgY29uZGl0aW9ucyBmb3IgY29weWluZywgZGlzdHJpYnV0aW5nIG9yIG1vZGlmeWluZwp0aGUgUHJvZ3JhbSBvciB3b3JrcyBiYXNlZCBvbiBpdC4KCiAgNi4gRWFjaCB0aW1lIHlvdSByZWRpc3RyaWJ1dGUgdGhlIFByb2dyYW0gKG9yIGFueSB3b3JrIGJhc2VkIG9uIHRoZQpQcm9ncmFtKSwgdGhlIHJlY2lwaWVudCBhdXRvbWF0aWNhbGx5IHJlY2VpdmVzIGEgbGljZW5zZSBmcm9tIHRoZQpvcmlnaW5hbCBsaWNlbnNvciB0byBjb3B5LCBkaXN0cmlidXRlIG9yIG1vZGlmeSB0aGUgUHJvZ3JhbSBzdWJqZWN0IHRvCnRoZXNlIHRlcm1zIGFuZCBjb25kaXRpb25zLiAgWW91IG1heSBub3QgaW1wb3NlIGFueSBmdXJ0aGVyCnJlc3RyaWN0aW9ucyBvbiB0aGUgcmVjaXBpZW50cycgZXhlcmNpc2Ugb2YgdGhlIHJpZ2h0cyBncmFudGVkIGhlcmVpbi4KWW91IGFyZSBub3QgcmVzcG9uc2libGUgZm9yIGVuZm9yY2luZyBjb21wbGlhbmNlIGJ5IHRoaXJkIHBhcnRpZXMgdG8KdGhpcyBMaWNlbnNlLgoKICA3LiBJZiwgYXMgYSBjb25zZXF1ZW5jZSBvZiBhIGNvdXJ0IGp1ZGdtZW50IG9yIGFsbGVnYXRpb24gb2YgcGF0ZW50CmluZnJpbmdlbWVudCBvciBmb3IgYW55IG90aGVyIHJlYXNvbiAobm90IGxpbWl0ZWQgdG8gcGF0ZW50IGlzc3VlcyksCmNvbmRpdGlvbnMgYXJlIGltcG9zZWQgb24geW91ICh3aGV0aGVyIGJ5IGNvdXJ0IG9yZGVyLCBhZ3JlZW1lbnQgb3IKb3RoZXJ3aXNlKSB0aGF0IGNvbnRyYWRpY3QgdGhlIGNvbmRpdGlvbnMgb2YgdGhpcyBMaWNlbnNlLCB0aGV5IGRvIG5vdApleGN1c2UgeW91IGZyb20gdGhlIGNvbmRpdGlvbnMgb2YgdGhpcyBMaWNlbnNlLiAgSWYgeW91IGNhbm5vdApkaXN0cmlidXRlIHNvIGFzIHRvIHNhdGlzZnkgc2ltdWx0YW5lb3VzbHkgeW91ciBvYmxpZ2F0aW9ucyB1bmRlciB0aGlzCkxpY2Vuc2UgYW5kIGFueSBvdGhlciBwZXJ0aW5lbnQgb2JsaWdhdGlvbnMsIHRoZW4gYXMgYSBjb25zZXF1ZW5jZSB5b3UKbWF5IG5vdCBkaXN0cmlidXRlIHRoZSBQcm9ncmFtIGF0IGFsbC4gIEZvciBleGFtcGxlLCBpZiBhIHBhdGVudApsaWNlbnNlIHdvdWxkIG5vdCBwZXJtaXQgcm95YWx0eS1mcmVlIHJlZGlzdHJpYnV0aW9uIG9mIHRoZSBQcm9ncmFtIGJ5CmFsbCB0aG9zZSB3aG8gcmVjZWl2ZSBjb3BpZXMgZGlyZWN0bHkgb3IgaW5kaXJlY3RseSB0aHJvdWdoIHlvdSwgdGhlbgp0aGUgb25seSB3YXkgeW91IGNvdWxkIHNhdGlzZnkgYm90aCBpdCBhbmQgdGhpcyBMaWNlbnNlIHdvdWxkIGJlIHRvCnJlZnJhaW4gZW50aXJlbHkgZnJvbSBkaXN0cmlidXRpb24gb2YgdGhlIFByb2dyYW0uCgpJZiBhbnkgcG9ydGlvbiBvZiB0aGlzIHNlY3Rpb24gaXMgaGVsZCBpbnZhbGlkIG9yIHVuZW5mb3JjZWFibGUgdW5kZXIKYW55IHBhcnRpY3VsYXIgY2lyY3Vtc3RhbmNlLCB0aGUgYmFsYW5jZSBvZiB0aGUgc2VjdGlvbiBpcyBpbnRlbmRlZCB0bwphcHBseSBhbmQgdGhlIHNlY3Rpb24gYXMgYSB3aG9sZSBpcyBpbnRlbmRlZCB0byBhcHBseSBpbiBvdGhlcgpjaXJjdW1zdGFuY2VzLgoKSXQgaXMgbm90IHRoZSBwdXJwb3NlIG9mIHRoaXMgc2VjdGlvbiB0byBpbmR1Y2UgeW91IHRvIGluZnJpbmdlIGFueQpwYXRlbnRzIG9yIG90aGVyIHByb3BlcnR5IHJpZ2h0IGNsYWltcyBvciB0byBjb250ZXN0IHZhbGlkaXR5IG9mIGFueQpzdWNoIGNsYWltczsgdGhpcyBzZWN0aW9uIGhhcyB0aGUgc29sZSBwdXJwb3NlIG9mIHByb3RlY3RpbmcgdGhlCmludGVncml0eSBvZiB0aGUgZnJlZSBzb2Z0d2FyZSBkaXN0cmlidXRpb24gc3lzdGVtLCB3aGljaCBpcwppbXBsZW1lbnRlZCBieSBwdWJsaWMgbGljZW5zZSBwcmFjdGljZXMuICBNYW55IHBlb3BsZSBoYXZlIG1hZGUKZ2VuZXJvdXMgY29udHJpYnV0aW9ucyB0byB0aGUgd2lkZSByYW5nZSBvZiBzb2Z0d2FyZSBkaXN0cmlidXRlZAp0aHJvdWdoIHRoYXQgc3lzdGVtIGluIHJlbGlhbmNlIG9uIGNvbnNpc3RlbnQgYXBwbGljYXRpb24gb2YgdGhhdApzeXN0ZW07IGl0IGlzIHVwIHRvIHRoZSBhdXRob3IvZG9ub3IgdG8gZGVjaWRlIGlmIGhlIG9yIHNoZSBpcyB3aWxsaW5nCnRvIGRpc3RyaWJ1dGUgc29mdHdhcmUgdGhyb3VnaCBhbnkgb3RoZXIgc3lzdGVtIGFuZCBhIGxpY2Vuc2VlIGNhbm5vdAppbXBvc2UgdGhhdCBjaG9pY2UuCgpUaGlzIHNlY3Rpb24gaXMgaW50ZW5kZWQgdG8gbWFrZSB0aG9yb3VnaGx5IGNsZWFyIHdoYXQgaXMgYmVsaWV2ZWQgdG8KYmUgYSBjb25zZXF1ZW5jZSBvZiB0aGUgcmVzdCBvZiB0aGlzIExpY2Vuc2UuCgogIDguIElmIHRoZSBkaXN0cmlidXRpb24gYW5kL29yIHVzZSBvZiB0aGUgUHJvZ3JhbSBpcyByZXN0cmljdGVkIGluCmNlcnRhaW4gY291bnRyaWVzIGVpdGhlciBieSBwYXRlbnRzIG9yIGJ5IGNvcHlyaWdodGVkIGludGVyZmFjZXMsIHRoZQpvcmlnaW5hbCBjb3B5cmlnaHQgaG9sZGVyIHdobyBwbGFjZXMgdGhlIFByb2dyYW0gdW5kZXIgdGhpcyBMaWNlbnNlCm1heSBhZGQgYW4gZXhwbGljaXQgZ2VvZ3JhcGhpY2FsIGRpc3RyaWJ1dGlvbiBsaW1pdGF0aW9uIGV4Y2x1ZGluZwp0aG9zZSBjb3VudHJpZXMsIHNvIHRoYXQgZGlzdHJpYnV0aW9uIGlzIHBlcm1pdHRlZCBvbmx5IGluIG9yIGFtb25nCmNvdW50cmllcyBub3QgdGh1cyBleGNsdWRlZC4gIEluIHN1Y2ggY2FzZSwgdGhpcyBMaWNlbnNlIGluY29ycG9yYXRlcwp0aGUgbGltaXRhdGlvbiBhcyBpZiB3cml0dGVuIGluIHRoZSBib2R5IG9mIHRoaXMgTGljZW5zZS4KCiAgOS4gVGhlIEZyZWUgU29mdHdhcmUgRm91bmRhdGlvbiBtYXkgcHVibGlzaCByZXZpc2VkIGFuZC9vciBuZXcgdmVyc2lvbnMKb2YgdGhlIEdlbmVyYWwgUHVibGljIExpY2Vuc2UgZnJvbSB0aW1lIHRvIHRpbWUuICBTdWNoIG5ldyB2ZXJzaW9ucyB3aWxsCmJlIHNpbWlsYXIgaW4gc3Bpcml0IHRvIHRoZSBwcmVzZW50IHZlcnNpb24sIGJ1dCBtYXkgZGlmZmVyIGluIGRldGFpbCB0bwphZGRyZXNzIG5ldyBwcm9ibGVtcyBvciBjb25jZXJucy4KCkVhY2ggdmVyc2lvbiBpcyBnaXZlbiBhIGRpc3Rpbmd1aXNoaW5nIHZlcnNpb24gbnVtYmVyLiAgSWYgdGhlIFByb2dyYW0Kc3BlY2lmaWVzIGEgdmVyc2lvbiBudW1iZXIgb2YgdGhpcyBMaWNlbnNlIHdoaWNoIGFwcGxpZXMgdG8gaXQgYW5kICJhbnkKbGF0ZXIgdmVyc2lvbiIsIHlvdSBoYXZlIHRoZSBvcHRpb24gb2YgZm9sbG93aW5nIHRoZSB0ZXJtcyBhbmQgY29uZGl0aW9ucwplaXRoZXIgb2YgdGhhdCB2ZXJzaW9uIG9yIG9mIGFueSBsYXRlciB2ZXJzaW9uIHB1Ymxpc2hlZCBieSB0aGUgRnJlZQpTb2Z0d2FyZSBGb3VuZGF0aW9uLiAgSWYgdGhlIFByb2dyYW0gZG9lcyBub3Qgc3BlY2lmeSBhIHZlcnNpb24gbnVtYmVyIG9mCnRoaXMgTGljZW5zZSwgeW91IG1heSBjaG9vc2UgYW55IHZlcnNpb24gZXZlciBwdWJsaXNoZWQgYnkgdGhlIEZyZWUgU29mdHdhcmUKRm91bmRhdGlvbi4KCiAgMTAuIElmIHlvdSB3aXNoIHRvIGluY29ycG9yYXRlIHBhcnRzIG9mIHRoZSBQcm9ncmFtIGludG8gb3RoZXIgZnJlZQpwcm9ncmFtcyB3aG9zZSBkaXN0cmlidXRpb24gY29uZGl0aW9ucyBhcmUgZGlmZmVyZW50LCB3cml0ZSB0byB0aGUgYXV0aG9yCnRvIGFzayBmb3IgcGVybWlzc2lvbi4gIEZvciBzb2Z0d2FyZSB3aGljaCBpcyBjb3B5cmlnaHRlZCBieSB0aGUgRnJlZQpTb2Z0d2FyZSBGb3VuZGF0aW9uLCB3cml0ZSB0byB0aGUgRnJlZSBTb2Z0d2FyZSBGb3VuZGF0aW9uOyB3ZSBzb21ldGltZXMKbWFrZSBleGNlcHRpb25zIGZvciB0aGlzLiAgT3VyIGRlY2lzaW9uIHdpbGwgYmUgZ3VpZGVkIGJ5IHRoZSB0d28gZ29hbHMKb2YgcHJlc2VydmluZyB0aGUgZnJlZSBzdGF0dXMgb2YgYWxsIGRlcml2YXRpdmVzIG9mIG91ciBmcmVlIHNvZnR3YXJlIGFuZApvZiBwcm9tb3RpbmcgdGhlIHNoYXJpbmcgYW5kIHJldXNlIG9mIHNvZnR3YXJlIGdlbmVyYWxseS4KCiAgICAgICAgICAgICAgICAgICAgICAgICAgICBOTyBXQVJSQU5UWQoKICAxMS4gQkVDQVVTRSBUSEUgUFJPR1JBTSBJUyBMSUNFTlNFRCBGUkVFIE9GIENIQVJHRSwgVEhFUkUgSVMgTk8gV0FSUkFOVFkKRk9SIFRIRSBQUk9HUkFNLCBUTyBUSEUgRVhURU5UIFBFUk1JVFRFRCBCWSBBUFBMSUNBQkxFIExBVy4gIEVYQ0VQVCBXSEVOCk9USEVSV0lTRSBTVEFURUQgSU4gV1JJVElORyBUSEUgQ09QWVJJR0hUIEhPTERFUlMgQU5EL09SIE9USEVSIFBBUlRJRVMKUFJPVklERSBUSEUgUFJPR1JBTSAiQVMgSVMiIFdJVEhPVVQgV0FSUkFOVFkgT0YgQU5ZIEtJTkQsIEVJVEhFUiBFWFBSRVNTRUQKT1IgSU1QTElFRCwgSU5DTFVESU5HLCBCVVQgTk9UIExJTUlURUQgVE8sIFRIRSBJTVBMSUVEIFdBUlJBTlRJRVMgT0YKTUVSQ0hBTlRBQklMSVRZIEFORCBGSVRORVNTIEZPUiBBIFBBUlRJQ1VMQVIgUFVSUE9TRS4gIFRIRSBFTlRJUkUgUklTSyBBUwpUTyBUSEUgUVVBTElUWSBBTkQgUEVSRk9STUFOQ0UgT0YgVEhFIFBST0dSQU0gSVMgV0lUSCBZT1UuICBTSE9VTEQgVEhFClBST0dSQU0gUFJPVkUgREVGRUNUSVZFLCBZT1UgQVNTVU1FIFRIRSBDT1NUIE9GIEFMTCBORUNFU1NBUlkgU0VSVklDSU5HLApSRVBBSVIgT1IgQ09SUkVDVElPTi4KCiAgMTIuIElOIE5PIEVWRU5UIFVOTEVTUyBSRVFVSVJFRCBCWSBBUFBMSUNBQkxFIExBVyBPUiBBR1JFRUQgVE8gSU4gV1JJVElORwpXSUxMIEFOWSBDT1BZUklHSFQgSE9MREVSLCBPUiBBTlkgT1RIRVIgUEFSVFkgV0hPIE1BWSBNT0RJRlkgQU5EL09SClJFRElTVFJJQlVURSBUSEUgUFJPR1JBTSBBUyBQRVJNSVRURUQgQUJPVkUsIEJFIExJQUJMRSBUTyBZT1UgRk9SIERBTUFHRVMsCklOQ0xVRElORyBBTlkgR0VORVJBTCwgU1BFQ0lBTCwgSU5DSURFTlRBTCBPUiBDT05TRVFVRU5USUFMIERBTUFHRVMgQVJJU0lORwpPVVQgT0YgVEhFIFVTRSBPUiBJTkFCSUxJVFkgVE8gVVNFIFRIRSBQUk9HUkFNIChJTkNMVURJTkcgQlVUIE5PVCBMSU1JVEVEClRPIExPU1MgT0YgREFUQSBPUiBEQVRBIEJFSU5HIFJFTkRFUkVEIElOQUNDVVJBVEUgT1IgTE9TU0VTIFNVU1RBSU5FRCBCWQpZT1UgT1IgVEhJUkQgUEFSVElFUyBPUiBBIEZBSUxVUkUgT0YgVEhFIFBST0dSQU0gVE8gT1BFUkFURSBXSVRIIEFOWSBPVEhFUgpQUk9HUkFNUyksIEVWRU4gSUYgU1VDSCBIT0xERVIgT1IgT1RIRVIgUEFSVFkgSEFTIEJFRU4gQURWSVNFRCBPRiBUSEUKUE9TU0lCSUxJVFkgT0YgU1VDSCBEQU1BR0VTLgoKQXV0b2NvbmYgRXhjZXB0aW9uCgpBcyBhIHNwZWNpYWwgZXhjZXB0aW9uLCB0aGUgRnJlZSBTb2Z0d2FyZSBGb3VuZGF0aW9uIGdpdmVzIHVubGltaXRlZApwZXJtaXNzaW9uIHRvIGNvcHksIGRpc3RyaWJ1dGUgYW5kIG1vZGlmeSB0aGUgY29uZmlndXJlIHNjcmlwdHMgdGhhdCBhcmUgdGhlCm91dHB1dCBvZiBBdXRvY29uZi4gWW91IG5lZWQgbm90IGZvbGxvdyB0aGUgdGVybXMgb2YgdGhlIEdOVSBHZW5lcmFsIFB1YmxpYwpMaWNlbnNlIHdoZW4gdXNpbmcgb3IgZGlzdHJpYnV0aW5nIHN1Y2ggc2NyaXB0cywgZXZlbiB0aG91Z2ggcG9ydGlvbnMgb2YgdGhlCnRleHQgb2YgQXV0b2NvbmYgYXBwZWFyIGluIHRoZW0uIFRoZSBHTlUgR2VuZXJhbCBQdWJsaWMgTGljZW5zZSAoR1BMKSBkb2VzCmdvdmVybiBhbGwgb3RoZXIgdXNlIG9mIHRoZSBtYXRlcmlhbCB0aGF0IGNvbnN0aXR1dGVzIHRoZSBBdXRvY29uZiBwcm9ncmFtLgoKQ2VydGFpbiBwb3J0aW9ucyBvZiB0aGUgQXV0b2NvbmYgc291cmNlIHRleHQgYXJlIGRlc2lnbmVkIHRvIGJlIGNvcGllZCAoaW4KY2VydGFpbiBjYXNlcywgZGVwZW5kaW5nIG9uIHRoZSBpbnB1dCkgaW50byB0aGUgb3V0cHV0IG9mIEF1dG9jb25mLiBXZSBjYWxsCnRoZXNlIHRoZSAiZGF0YSIgcG9ydGlvbnMuIFRoZSByZXN0IG9mIHRoZSBBdXRvY29uZiBzb3VyY2UgdGV4dCBjb25zaXN0cyBvZgpjb21tZW50cyBwbHVzIGV4ZWN1dGFibGUgY29kZSB0aGF0IGRlY2lkZXMgd2hpY2ggb2YgdGhlIGRhdGEgcG9ydGlvbnMgdG8Kb3V0cHV0IGluIGFueSBnaXZlbiBjYXNlLiBXZSBjYWxsIHRoZXNlIGNvbW1lbnRzIGFuZCBleGVjdXRhYmxlIGNvZGUgdGhlICJub24tCmRhdGEiIHBvcnRpb25zLiBBdXRvY29uZiBuZXZlciBjb3BpZXMgYW55IG9mIHRoZSBub24tZGF0YSBwb3J0aW9ucyBpbnRvIGl0cwpvdXRwdXQuCgpUaGlzIHNwZWNpYWwgZXhjZXB0aW9uIHRvIHRoZSBHUEwgYXBwbGllcyB0byB2ZXJzaW9ucyBvZiBBdXRvY29uZiByZWxlYXNlZCBieQp0aGUgRnJlZSBTb2Z0d2FyZSBGb3VuZGF0aW9uLiBXaGVuIHlvdSBtYWtlIGFuZCBkaXN0cmlidXRlIGEgbW9kaWZpZWQgdmVyc2lvbgpvZiBBdXRvY29uZiwgeW91IG1heSBleHRlbmQgdGhpcyBzcGVjaWFsIGV4Y2VwdGlvbiB0byB0aGUgR1BMIHRvIGFwcGx5IHRvIHlvdXIKbW9kaWZpZWQgdmVyc2lvbiBhcyB3ZWxsLCAqdW5sZXNzKiB5b3VyIG1vZGlmaWVkIHZlcnNpb24gaGFzIHRoZSBwb3RlbnRpYWwgdG8KY29weSBpbnRvIGl0cyBvdXRwdXQgc29tZSBvZiB0aGUgdGV4dCB0aGF0IHdhcyB0aGUgbm9uLWRhdGEgcG9ydGlvbiBvZiB0aGUKdmVyc2lvbiB0aGF0IHlvdSBzdGFydGVkIHdpdGguIChJbiBvdGhlciB3b3JkcywgdW5sZXNzIHlvdXIgY2hhbmdlIG1vdmVzIG9yCmNvcGllcyB0ZXh0IGZyb20gdGhlIG5vbi1kYXRhIHBvcnRpb25zIHRvIHRoZSBkYXRhIHBvcnRpb25zLikgSWYgeW91cgptb2RpZmljYXRpb24gaGFzIHN1Y2ggcG90ZW50aWFsLCB5b3UgbXVzdCBkZWxldGUgYW55IG5vdGljZSBvZiB0aGlzIHNwZWNpYWwKZXhjZXB0aW9uIHRvIHRoZSBHUEwgZnJvbSB5b3VyIG1vZGlmaWVkIHZlcnNpb24uCgogICAgICAgICAgICAgICAgICAgICBFTkQgT0YgVEVSTVMgQU5EIENPTkRJVElPTlMK'))
+          if ((Get-FileHash (Join-Path $notices 'DXC-LICENSE.TXT') -Algorithm SHA256).Hash.ToLowerInvariant() -ne '27a49e35d1da96eba18fba54bc882667ff0ff8c0254f16f2b6e165d605ba7df8') { throw 'License text hash mismatch: DXC-LICENSE.TXT' }
+          [IO.File]::WriteAllBytes((Join-Path $notices 'DXC-ThirdPartyNotices.txt'), [Convert]::FromBase64String('TWljcm9zb2Z0L0RpcmVjdFhTaGFkZXJDb21waWxlcgoKVEhJUkQtUEFSVFkgU09GVFdBUkUgTk9USUNFUyBBTkQgSU5GT1JNQVRJT04KCkRvIE5vdCBUcmFuc2xhdGUgb3IgTG9jYWxpemUKClRoaXMgcHJvamVjdCBpbmNvcnBvcmF0ZXMgY29tcG9uZW50cyBmcm9tIHRoZSBwcm9qZWN0cyBsaXN0ZWQgYmVsb3cuIFRoZQpvcmlnaW5hbCBjb3B5cmlnaHQgbm90aWNlcyBhbmQgdGhlIGxpY2Vuc2VzIHVuZGVyIHdoaWNoIE1pY3Jvc29mdCByZWNlaXZlZApzdWNoIGNvbXBvbmVudHMgYXJlIHNldCBmb3J0aCBiZWxvdy4gTWljcm9zb2Z0IHJlc2VydmVzIGFsbCByaWdodHMgbm90CmV4cHJlc3NseSBncmFudGVkIGhlcmVpbiwgd2hldGhlciBieSBpbXBsaWNhdGlvbiwgZXN0b3BwZWwgb3Igb3RoZXJ3aXNlLgoKCiogTExWTQoKPT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09CkxMVk0gUmVsZWFzZSBMaWNlbnNlCj09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PQpVbml2ZXJzaXR5IG9mIElsbGlub2lzL05DU0EKT3BlbiBTb3VyY2UgTGljZW5zZQoKQ29weXJpZ2h0IChjKSAyMDAzLTIwMTUgVW5pdmVyc2l0eSBvZiBJbGxpbm9pcyBhdCBVcmJhbmEtQ2hhbXBhaWduLgpBbGwgcmlnaHRzIHJlc2VydmVkLgoKRGV2ZWxvcGVkIGJ5OgoKICAgIExMVk0gVGVhbQoKICAgIFVuaXZlcnNpdHkgb2YgSWxsaW5vaXMgYXQgVXJiYW5hLUNoYW1wYWlnbgoKICAgIGh0dHA6Ly9sbHZtLm9yZwoKUGVybWlzc2lvbiBpcyBoZXJlYnkgZ3JhbnRlZCwgZnJlZSBvZiBjaGFyZ2UsIHRvIGFueSBwZXJzb24gb2J0YWluaW5nIGEgY29weSBvZgp0aGlzIHNvZnR3YXJlIGFuZCBhc3NvY2lhdGVkIGRvY3VtZW50YXRpb24gZmlsZXMgKHRoZSAiU29mdHdhcmUiKSwgdG8gZGVhbCB3aXRoCnRoZSBTb2Z0d2FyZSB3aXRob3V0IHJlc3RyaWN0aW9uLCBpbmNsdWRpbmcgd2l0aG91dCBsaW1pdGF0aW9uIHRoZSByaWdodHMgdG8KdXNlLCBjb3B5LCBtb2RpZnksIG1lcmdlLCBwdWJsaXNoLCBkaXN0cmlidXRlLCBzdWJsaWNlbnNlLCBhbmQvb3Igc2VsbCBjb3BpZXMKb2YgdGhlIFNvZnR3YXJlLCBhbmQgdG8gcGVybWl0IHBlcnNvbnMgdG8gd2hvbSB0aGUgU29mdHdhcmUgaXMgZnVybmlzaGVkIHRvIGRvCnNvLCBzdWJqZWN0IHRvIHRoZSBmb2xsb3dpbmcgY29uZGl0aW9uczoKCiAgICAqIFJlZGlzdHJpYnV0aW9ucyBvZiBzb3VyY2UgY29kZSBtdXN0IHJldGFpbiB0aGUgYWJvdmUgY29weXJpZ2h0IG5vdGljZSwKICAgICAgdGhpcyBsaXN0IG9mIGNvbmRpdGlvbnMgYW5kIHRoZSBmb2xsb3dpbmcgZGlzY2xhaW1lcnMuCgogICAgKiBSZWRpc3RyaWJ1dGlvbnMgaW4gYmluYXJ5IGZvcm0gbXVzdCByZXByb2R1Y2UgdGhlIGFib3ZlIGNvcHlyaWdodCBub3RpY2UsCiAgICAgIHRoaXMgbGlzdCBvZiBjb25kaXRpb25zIGFuZCB0aGUgZm9sbG93aW5nIGRpc2NsYWltZXJzIGluIHRoZQogICAgICBkb2N1bWVudGF0aW9uIGFuZC9vciBvdGhlciBtYXRlcmlhbHMgcHJvdmlkZWQgd2l0aCB0aGUgZGlzdHJpYnV0aW9uLgoKICAgICogTmVpdGhlciB0aGUgbmFtZXMgb2YgdGhlIExMVk0gVGVhbSwgVW5pdmVyc2l0eSBvZiBJbGxpbm9pcyBhdAogICAgICBVcmJhbmEtQ2hhbXBhaWduLCBub3IgdGhlIG5hbWVzIG9mIGl0cyBjb250cmlidXRvcnMgbWF5IGJlIHVzZWQgdG8KICAgICAgZW5kb3JzZSBvciBwcm9tb3RlIHByb2R1Y3RzIGRlcml2ZWQgZnJvbSB0aGlzIFNvZnR3YXJlIHdpdGhvdXQgc3BlY2lmaWMKICAgICAgcHJpb3Igd3JpdHRlbiBwZXJtaXNzaW9uLgoKVEhFIFNPRlRXQVJFIElTIFBST1ZJREVEICJBUyBJUyIsIFdJVEhPVVQgV0FSUkFOVFkgT0YgQU5ZIEtJTkQsIEVYUFJFU1MgT1IKSU1QTElFRCwgSU5DTFVESU5HIEJVVCBOT1QgTElNSVRFRCBUTyBUSEUgV0FSUkFOVElFUyBPRiBNRVJDSEFOVEFCSUxJVFksIEZJVE5FU1MKRk9SIEEgUEFSVElDVUxBUiBQVVJQT1NFIEFORCBOT05JTkZSSU5HRU1FTlQuICBJTiBOTyBFVkVOVCBTSEFMTCBUSEUKQ09OVFJJQlVUT1JTIE9SIENPUFlSSUdIVCBIT0xERVJTIEJFIExJQUJMRSBGT1IgQU5ZIENMQUlNLCBEQU1BR0VTIE9SIE9USEVSCkxJQUJJTElUWSwgV0hFVEhFUiBJTiBBTiBBQ1RJT04gT0YgQ09OVFJBQ1QsIFRPUlQgT1IgT1RIRVJXSVNFLCBBUklTSU5HIEZST00sCk9VVCBPRiBPUiBJTiBDT05ORUNUSU9OIFdJVEggVEhFIFNPRlRXQVJFIE9SIFRIRSBVU0UgT1IgT1RIRVIgREVBTElOR1MgV0lUSCBUSEUKU09GVFdBUkUuCgo9PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT0KQ29weXJpZ2h0cyBhbmQgTGljZW5zZXMgZm9yIFRoaXJkIFBhcnR5IFNvZnR3YXJlIERpc3RyaWJ1dGVkIHdpdGggTExWTToKPT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09ClRoZSBMTFZNIHNvZnR3YXJlIGNvbnRhaW5zIGNvZGUgd3JpdHRlbiBieSB0aGlyZCBwYXJ0aWVzLiAgU3VjaCBzb2Z0d2FyZSB3aWxsCmhhdmUgaXRzIG93biBpbmRpdmlkdWFsIExJQ0VOU0UuVFhUIGZpbGUgaW4gdGhlIGRpcmVjdG9yeSBpbiB3aGljaCBpdCBhcHBlYXJzLgpUaGlzIGZpbGUgd2lsbCBkZXNjcmliZSB0aGUgY29weXJpZ2h0cywgbGljZW5zZSwgYW5kIHJlc3RyaWN0aW9ucyB3aGljaCBhcHBseQp0byB0aGF0IGNvZGUuCgpUaGUgZGlzY2xhaW1lciBvZiB3YXJyYW50eSBpbiB0aGUgVW5pdmVyc2l0eSBvZiBJbGxpbm9pcyBPcGVuIFNvdXJjZSBMaWNlbnNlCmFwcGxpZXMgdG8gYWxsIGNvZGUgaW4gdGhlIExMVk0gRGlzdHJpYnV0aW9uLCBhbmQgbm90aGluZyBpbiBhbnkgb2YgdGhlCm90aGVyIGxpY2Vuc2VzIGdpdmVzIHBlcm1pc3Npb24gdG8gdXNlIHRoZSBuYW1lcyBvZiB0aGUgTExWTSBUZWFtIG9yIHRoZQpVbml2ZXJzaXR5IG9mIElsbGlub2lzIHRvIGVuZG9yc2Ugb3IgcHJvbW90ZSBwcm9kdWN0cyBkZXJpdmVkIGZyb20gdGhpcwpTb2Z0d2FyZS4KClRoZSBmb2xsb3dpbmcgcGllY2VzIG9mIHNvZnR3YXJlIGhhdmUgYWRkaXRpb25hbCBvciBhbHRlcm5hdGUgY29weXJpZ2h0cywKbGljZW5zZXMsIGFuZC9vciByZXN0cmljdGlvbnM6CgpQcm9ncmFtICAgICAgICAgICAgIERpcmVjdG9yeQotLS0tLS0tICAgICAgICAgICAgIC0tLS0tLS0tLQpPcGVuQlNEIHJlZ2V4ICAgICAgIGxsdm0vbGliL1N1cHBvcnQve3JlZyosIENPUFlSSUdIVC5yZWdleH0KcHl5YW1sIHRlc3RzICAgICAgICBsbHZtL3Rlc3QvWUFNTFBhcnNlci97Ki5kYXRhLCBMSUNFTlNFLlRYVH0KbWQ1IGNvbnRyaWJ1dGlvbnMgICBsbHZtL2xpYi9TdXBwb3J0L01ENS5jcHAgbGx2bS9pbmNsdWRlL2xsdm0vU3VwcG9ydC9NRDUuaAoKCiogdG9vbHNcY2xhbmcKCj09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PQpMTFZNIFJlbGVhc2UgTGljZW5zZQo9PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT0KVW5pdmVyc2l0eSBvZiBJbGxpbm9pcy9OQ1NBCk9wZW4gU291cmNlIExpY2Vuc2UKCkNvcHlyaWdodCAoYykgMjAwNy0yMDE1IFVuaXZlcnNpdHkgb2YgSWxsaW5vaXMgYXQgVXJiYW5hLUNoYW1wYWlnbi4KQWxsIHJpZ2h0cyByZXNlcnZlZC4KCkRldmVsb3BlZCBieToKCiAgICBMTFZNIFRlYW0KCiAgICBVbml2ZXJzaXR5IG9mIElsbGlub2lzIGF0IFVyYmFuYS1DaGFtcGFpZ24KCiAgICBodHRwOi8vbGx2bS5vcmcKClBlcm1pc3Npb24gaXMgaGVyZWJ5IGdyYW50ZWQsIGZyZWUgb2YgY2hhcmdlLCB0byBhbnkgcGVyc29uIG9idGFpbmluZyBhIGNvcHkgb2YKdGhpcyBzb2Z0d2FyZSBhbmQgYXNzb2NpYXRlZCBkb2N1bWVudGF0aW9uIGZpbGVzICh0aGUgIlNvZnR3YXJlIiksIHRvIGRlYWwgd2l0aAp0aGUgU29mdHdhcmUgd2l0aG91dCByZXN0cmljdGlvbiwgaW5jbHVkaW5nIHdpdGhvdXQgbGltaXRhdGlvbiB0aGUgcmlnaHRzIHRvCnVzZSwgY29weSwgbW9kaWZ5LCBtZXJnZSwgcHVibGlzaCwgZGlzdHJpYnV0ZSwgc3VibGljZW5zZSwgYW5kL29yIHNlbGwgY29waWVzCm9mIHRoZSBTb2Z0d2FyZSwgYW5kIHRvIHBlcm1pdCBwZXJzb25zIHRvIHdob20gdGhlIFNvZnR3YXJlIGlzIGZ1cm5pc2hlZCB0byBkbwpzbywgc3ViamVjdCB0byB0aGUgZm9sbG93aW5nIGNvbmRpdGlvbnM6CgogICAgKiBSZWRpc3RyaWJ1dGlvbnMgb2Ygc291cmNlIGNvZGUgbXVzdCByZXRhaW4gdGhlIGFib3ZlIGNvcHlyaWdodCBub3RpY2UsCiAgICAgIHRoaXMgbGlzdCBvZiBjb25kaXRpb25zIGFuZCB0aGUgZm9sbG93aW5nIGRpc2NsYWltZXJzLgoKICAgICogUmVkaXN0cmlidXRpb25zIGluIGJpbmFyeSBmb3JtIG11c3QgcmVwcm9kdWNlIHRoZSBhYm92ZSBjb3B5cmlnaHQgbm90aWNlLAogICAgICB0aGlzIGxpc3Qgb2YgY29uZGl0aW9ucyBhbmQgdGhlIGZvbGxvd2luZyBkaXNjbGFpbWVycyBpbiB0aGUKICAgICAgZG9jdW1lbnRhdGlvbiBhbmQvb3Igb3RoZXIgbWF0ZXJpYWxzIHByb3ZpZGVkIHdpdGggdGhlIGRpc3RyaWJ1dGlvbi4KCiAgICAqIE5laXRoZXIgdGhlIG5hbWVzIG9mIHRoZSBMTFZNIFRlYW0sIFVuaXZlcnNpdHkgb2YgSWxsaW5vaXMgYXQKICAgICAgVXJiYW5hLUNoYW1wYWlnbiwgbm9yIHRoZSBuYW1lcyBvZiBpdHMgY29udHJpYnV0b3JzIG1heSBiZSB1c2VkIHRvCiAgICAgIGVuZG9yc2Ugb3IgcHJvbW90ZSBwcm9kdWN0cyBkZXJpdmVkIGZyb20gdGhpcyBTb2Z0d2FyZSB3aXRob3V0IHNwZWNpZmljCiAgICAgIHByaW9yIHdyaXR0ZW4gcGVybWlzc2lvbi4KClRIRSBTT0ZUV0FSRSBJUyBQUk9WSURFRCAiQVMgSVMiLCBXSVRIT1VUIFdBUlJBTlRZIE9GIEFOWSBLSU5ELCBFWFBSRVNTIE9SCklNUExJRUQsIElOQ0xVRElORyBCVVQgTk9UIExJTUlURUQgVE8gVEhFIFdBUlJBTlRJRVMgT0YgTUVSQ0hBTlRBQklMSVRZLCBGSVRORVNTCkZPUiBBIFBBUlRJQ1VMQVIgUFVSUE9TRSBBTkQgTk9OSU5GUklOR0VNRU5ULiAgSU4gTk8gRVZFTlQgU0hBTEwgVEhFCkNPTlRSSUJVVE9SUyBPUiBDT1BZUklHSFQgSE9MREVSUyBCRSBMSUFCTEUgRk9SIEFOWSBDTEFJTSwgREFNQUdFUyBPUiBPVEhFUgpMSUFCSUxJVFksIFdIRVRIRVIgSU4gQU4gQUNUSU9OIE9GIENPTlRSQUNULCBUT1JUIE9SIE9USEVSV0lTRSwgQVJJU0lORyBGUk9NLApPVVQgT0YgT1IgSU4gQ09OTkVDVElPTiBXSVRIIFRIRSBTT0ZUV0FSRSBPUiBUSEUgVVNFIE9SIE9USEVSIERFQUxJTkdTIFdJVEggVEhFClNPRlRXQVJFLgoKPT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09ClRoZSBMTFZNIHNvZnR3YXJlIGNvbnRhaW5zIGNvZGUgd3JpdHRlbiBieSB0aGlyZCBwYXJ0aWVzLiAgU3VjaCBzb2Z0d2FyZSB3aWxsCmhhdmUgaXRzIG93biBpbmRpdmlkdWFsIExJQ0VOU0UuVFhUIGZpbGUgaW4gdGhlIGRpcmVjdG9yeSBpbiB3aGljaCBpdCBhcHBlYXJzLgpUaGlzIGZpbGUgd2lsbCBkZXNjcmliZSB0aGUgY29weXJpZ2h0cywgbGljZW5zZSwgYW5kIHJlc3RyaWN0aW9ucyB3aGljaCBhcHBseQp0byB0aGF0IGNvZGUuCgpUaGUgZGlzY2xhaW1lciBvZiB3YXJyYW50eSBpbiB0aGUgVW5pdmVyc2l0eSBvZiBJbGxpbm9pcyBPcGVuIFNvdXJjZSBMaWNlbnNlCmFwcGxpZXMgdG8gYWxsIGNvZGUgaW4gdGhlIExMVk0gRGlzdHJpYnV0aW9uLCBhbmQgbm90aGluZyBpbiBhbnkgb2YgdGhlCm90aGVyIGxpY2Vuc2VzIGdpdmVzIHBlcm1pc3Npb24gdG8gdXNlIHRoZSBuYW1lcyBvZiB0aGUgTExWTSBUZWFtIG9yIHRoZQpVbml2ZXJzaXR5IG9mIElsbGlub2lzIHRvIGVuZG9yc2Ugb3IgcHJvbW90ZSBwcm9kdWN0cyBkZXJpdmVkIGZyb20gdGhpcwpTb2Z0d2FyZS4KCgoqIHRlc3RcWUFNTFBhcnNlcgoKQ29weXJpZ2h0IChjKSAyMDA2IEtpcmlsbCBTaW1vbm92CgpQZXJtaXNzaW9uIGlzIGhlcmVieSBncmFudGVkLCBmcmVlIG9mIGNoYXJnZSwgdG8gYW55IHBlcnNvbiBvYnRhaW5pbmcgYSBjb3B5IG9mCnRoaXMgc29mdHdhcmUgYW5kIGFzc29jaWF0ZWQgZG9jdW1lbnRhdGlvbiBmaWxlcyAodGhlICJTb2Z0d2FyZSIpLCB0byBkZWFsIGluCnRoZSBTb2Z0d2FyZSB3aXRob3V0IHJlc3RyaWN0aW9uLCBpbmNsdWRpbmcgd2l0aG91dCBsaW1pdGF0aW9uIHRoZSByaWdodHMgdG8KdXNlLCBjb3B5LCBtb2RpZnksIG1lcmdlLCBwdWJsaXNoLCBkaXN0cmlidXRlLCBzdWJsaWNlbnNlLCBhbmQvb3Igc2VsbCBjb3BpZXMKb2YgdGhlIFNvZnR3YXJlLCBhbmQgdG8gcGVybWl0IHBlcnNvbnMgdG8gd2hvbSB0aGUgU29mdHdhcmUgaXMgZnVybmlzaGVkIHRvIGRvCnNvLCBzdWJqZWN0IHRvIHRoZSBmb2xsb3dpbmcgY29uZGl0aW9uczoKClRoZSBhYm92ZSBjb3B5cmlnaHQgbm90aWNlIGFuZCB0aGlzIHBlcm1pc3Npb24gbm90aWNlIHNoYWxsIGJlIGluY2x1ZGVkIGluIGFsbApjb3BpZXMgb3Igc3Vic3RhbnRpYWwgcG9ydGlvbnMgb2YgdGhlIFNvZnR3YXJlLgoKVEhFIFNPRlRXQVJFIElTIFBST1ZJREVEICJBUyBJUyIsIFdJVEhPVVQgV0FSUkFOVFkgT0YgQU5ZIEtJTkQsIEVYUFJFU1MgT1IKSU1QTElFRCwgSU5DTFVESU5HIEJVVCBOT1QgTElNSVRFRCBUTyBUSEUgV0FSUkFOVElFUyBPRiBNRVJDSEFOVEFCSUxJVFksCkZJVE5FU1MgRk9SIEEgUEFSVElDVUxBUiBQVVJQT1NFIEFORCBOT05JTkZSSU5HRU1FTlQuIElOIE5PIEVWRU5UIFNIQUxMIFRIRQpBVVRIT1JTIE9SIENPUFlSSUdIVCBIT0xERVJTIEJFIExJQUJMRSBGT1IgQU5ZIENMQUlNLCBEQU1BR0VTIE9SIE9USEVSCkxJQUJJTElUWSwgV0hFVEhFUiBJTiBBTiBBQ1RJT04gT0YgQ09OVFJBQ1QsIFRPUlQgT1IgT1RIRVJXSVNFLCBBUklTSU5HIEZST00sCk9VVCBPRiBPUiBJTiBDT05ORUNUSU9OIFdJVEggVEhFIFNPRlRXQVJFIE9SIFRIRSBVU0UgT1IgT1RIRVIgREVBTElOR1MgSU4gVEhFClNPRlRXQVJFLgoKKiBpbmNsdWRlXGxsdm1cU3VwcG9ydAoKTExWTSBTeXN0ZW0gSW50ZXJmYWNlIExpYnJhcnkKLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLQpUaGUgTExWTSBTeXN0ZW0gSW50ZXJmYWNlIExpYnJhcnkgaXMgbGljZW5zZWQgdW5kZXIgdGhlIElsbGlub2lzIE9wZW4gU291cmNlCkxpY2Vuc2UgYW5kIGhhcyB0aGUgZm9sbG93aW5nIGFkZGl0aW9uYWwgY29weXJpZ2h0OgoKQ29weXJpZ2h0IChDKSAyMDA0IGVYdGVuc2libGUgU3lzdGVtcywgSW5jLgoKKiBPcGVuQlNEIHJlZ2V4CgokT3BlbkJTRDogQ09QWVJJR0hULHYgMS4zIDIwMDMvMDYvMDIgMjA6MTg6MzYgbWlsbGVydCBFeHAgJAoKQ29weXJpZ2h0IDE5OTIsIDE5OTMsIDE5OTQgSGVucnkgU3BlbmNlci4gIEFsbCByaWdodHMgcmVzZXJ2ZWQuClRoaXMgc29mdHdhcmUgaXMgbm90IHN1YmplY3QgdG8gYW55IGxpY2Vuc2Ugb2YgdGhlIEFtZXJpY2FuIFRlbGVwaG9uZQphbmQgVGVsZWdyYXBoIENvbXBhbnkgb3Igb2YgdGhlIFJlZ2VudHMgb2YgdGhlIFVuaXZlcnNpdHkgb2YgQ2FsaWZvcm5pYS4KClBlcm1pc3Npb24gaXMgZ3JhbnRlZCB0byBhbnlvbmUgdG8gdXNlIHRoaXMgc29mdHdhcmUgZm9yIGFueSBwdXJwb3NlIG9uCmFueSBjb21wdXRlciBzeXN0ZW0sIGFuZCB0byBhbHRlciBpdCBhbmQgcmVkaXN0cmlidXRlIGl0LCBzdWJqZWN0CnRvIHRoZSBmb2xsb3dpbmcgcmVzdHJpY3Rpb25zOgoKMS4gVGhlIGF1dGhvciBpcyBub3QgcmVzcG9uc2libGUgZm9yIHRoZSBjb25zZXF1ZW5jZXMgb2YgdXNlIG9mIHRoaXMKICAgc29mdHdhcmUsIG5vIG1hdHRlciBob3cgYXdmdWwsIGV2ZW4gaWYgdGhleSBhcmlzZSBmcm9tIGZsYXdzIGluIGl0LgoKMi4gVGhlIG9yaWdpbiBvZiB0aGlzIHNvZnR3YXJlIG11c3Qgbm90IGJlIG1pc3JlcHJlc2VudGVkLCBlaXRoZXIgYnkKICAgZXhwbGljaXQgY2xhaW0gb3IgYnkgb21pc3Npb24uICBTaW5jZSBmZXcgdXNlcnMgZXZlciByZWFkIHNvdXJjZXMsCiAgIGNyZWRpdHMgbXVzdCBhcHBlYXIgaW4gdGhlIGRvY3VtZW50YXRpb24uCgozLiBBbHRlcmVkIHZlcnNpb25zIG11c3QgYmUgcGxhaW5seSBtYXJrZWQgYXMgc3VjaCwgYW5kIG11c3Qgbm90IGJlCiAgIG1pc3JlcHJlc2VudGVkIGFzIGJlaW5nIHRoZSBvcmlnaW5hbCBzb2Z0d2FyZS4gIFNpbmNlIGZldyB1c2VycwogICBldmVyIHJlYWQgc291cmNlcywgY3JlZGl0cyBtdXN0IGFwcGVhciBpbiB0aGUgZG9jdW1lbnRhdGlvbi4KCjQuIFRoaXMgbm90aWNlIG1heSBub3QgYmUgcmVtb3ZlZCBvciBhbHRlcmVkLgoKPS09LT0tPS09LT0tPS09LT0tPS09LT0tPS09LT0tPS09LT0tPS09LT0tPS09LT0tPS09LT0tPS09LT0tPS09LT0tPS09LT0tPQovKi0KICogQ29weXJpZ2h0IChjKSAxOTk0CiAqCVRoZSBSZWdlbnRzIG9mIHRoZSBVbml2ZXJzaXR5IG9mIENhbGlmb3JuaWEuICBBbGwgcmlnaHRzIHJlc2VydmVkLgogKgogKiBSZWRpc3RyaWJ1dGlvbiBhbmQgdXNlIGluIHNvdXJjZSBhbmQgYmluYXJ5IGZvcm1zLCB3aXRoIG9yIHdpdGhvdXQKICogbW9kaWZpY2F0aW9uLCBhcmUgcGVybWl0dGVkIHByb3ZpZGVkIHRoYXQgdGhlIGZvbGxvd2luZyBjb25kaXRpb25zCiAqIGFyZSBtZXQ6CiAqIDEuIFJlZGlzdHJpYnV0aW9ucyBvZiBzb3VyY2UgY29kZSBtdXN0IHJldGFpbiB0aGUgYWJvdmUgY29weXJpZ2h0CiAqICAgIG5vdGljZSwgdGhpcyBsaXN0IG9mIGNvbmRpdGlvbnMgYW5kIHRoZSBmb2xsb3dpbmcgZGlzY2xhaW1lci4KICogMi4gUmVkaXN0cmlidXRpb25zIGluIGJpbmFyeSBmb3JtIG11c3QgcmVwcm9kdWNlIHRoZSBhYm92ZSBjb3B5cmlnaHQKICogICAgbm90aWNlLCB0aGlzIGxpc3Qgb2YgY29uZGl0aW9ucyBhbmQgdGhlIGZvbGxvd2luZyBkaXNjbGFpbWVyIGluIHRoZQogKiAgICBkb2N1bWVudGF0aW9uIGFuZC9vciBvdGhlciBtYXRlcmlhbHMgcHJvdmlkZWQgd2l0aCB0aGUgZGlzdHJpYnV0aW9uLgogKiAzLiBOZWl0aGVyIHRoZSBuYW1lIG9mIHRoZSBVbml2ZXJzaXR5IG5vciB0aGUgbmFtZXMgb2YgaXRzIGNvbnRyaWJ1dG9ycwogKiAgICBtYXkgYmUgdXNlZCB0byBlbmRvcnNlIG9yIHByb21vdGUgcHJvZHVjdHMgZGVyaXZlZCBmcm9tIHRoaXMgc29mdHdhcmUKICogICAgd2l0aG91dCBzcGVjaWZpYyBwcmlvciB3cml0dGVuIHBlcm1pc3Npb24uCiAqCiAqIFRISVMgU09GVFdBUkUgSVMgUFJPVklERUQgQlkgVEhFIFJFR0VOVFMgQU5EIENPTlRSSUJVVE9SUyBgYEFTIElTJycgQU5ECiAqIEFOWSBFWFBSRVNTIE9SIElNUExJRUQgV0FSUkFOVElFUywgSU5DTFVESU5HLCBCVVQgTk9UIExJTUlURUQgVE8sIFRIRQogKiBJTVBMSUVEIFdBUlJBTlRJRVMgT0YgTUVSQ0hBTlRBQklMSVRZIEFORCBGSVRORVNTIEZPUiBBIFBBUlRJQ1VMQVIgUFVSUE9TRQogKiBBUkUgRElTQ0xBSU1FRC4gIElOIE5PIEVWRU5UIFNIQUxMIFRIRSBSRUdFTlRTIE9SIENPTlRSSUJVVE9SUyBCRSBMSUFCTEUKICogRk9SIEFOWSBESVJFQ1QsIElORElSRUNULCBJTkNJREVOVEFMLCBTUEVDSUFMLCBFWEVNUExBUlksIE9SIENPTlNFUVVFTlRJQUwKICogREFNQUdFUyAoSU5DTFVESU5HLCBCVVQgTk9UIExJTUlURUQgVE8sIFBST0NVUkVNRU5UIE9GIFNVQlNUSVRVVEUgR09PRFMKICogT1IgU0VSVklDRVM7IExPU1MgT0YgVVNFLCBEQVRBLCBPUiBQUk9GSVRTOyBPUiBCVVNJTkVTUyBJTlRFUlJVUFRJT04pCiAqIEhPV0VWRVIgQ0FVU0VEIEFORCBPTiBBTlkgVEhFT1JZIE9GIExJQUJJTElUWSwgV0hFVEhFUiBJTiBDT05UUkFDVCwgU1RSSUNUCiAqIExJQUJJTElUWSwgT1IgVE9SVCAoSU5DTFVESU5HIE5FR0xJR0VOQ0UgT1IgT1RIRVJXSVNFKSBBUklTSU5HIElOIEFOWSBXQVkKICogT1VUIE9GIFRIRSBVU0UgT0YgVEhJUyBTT0ZUV0FSRSwgRVZFTiBJRiBBRFZJU0VEIE9GIFRIRSBQT1NTSUJJTElUWSBPRgogKiBTVUNIIERBTUFHRS4KICoKICoJQCgjKUNPUFlSSUdIVAk4LjEgKEJlcmtlbGV5KSAzLzE2Lzk0CiAqLwoKKiBsaWJcSGVhZGVycyBGaWxlcwoKUGVybWlzc2lvbiBpcyBoZXJlYnkgZ3JhbnRlZCwgZnJlZSBvZiBjaGFyZ2UsIHRvIGFueSBwZXJzb24gb2J0YWluaW5nIGEgY29weQpvZiB0aGlzIHNvZnR3YXJlIGFuZCBhc3NvY2lhdGVkIGRvY3VtZW50YXRpb24gZmlsZXMgKHRoZSAiU29mdHdhcmUiKSwgdG8gZGVhbAppbiB0aGUgU29mdHdhcmUgd2l0aG91dCByZXN0cmljdGlvbiwgaW5jbHVkaW5nIHdpdGhvdXQgbGltaXRhdGlvbiB0aGUgcmlnaHRzCnRvIHVzZSwgY29weSwgbW9kaWZ5LCBtZXJnZSwgcHVibGlzaCwgZGlzdHJpYnV0ZSwgc3VibGljZW5zZSwgYW5kL29yIHNlbGwKY29waWVzIG9mIHRoZSBTb2Z0d2FyZSwgYW5kIHRvIHBlcm1pdCBwZXJzb25zIHRvIHdob20gdGhlIFNvZnR3YXJlIGlzCmZ1cm5pc2hlZCB0byBkbyBzbywgc3ViamVjdCB0byB0aGUgZm9sbG93aW5nIGNvbmRpdGlvbnM6CgpUaGUgYWJvdmUgY29weXJpZ2h0IG5vdGljZSBhbmQgdGhpcyBwZXJtaXNzaW9uIG5vdGljZSBzaGFsbCBiZSBpbmNsdWRlZCBpbgphbGwgY29waWVzIG9yIHN1YnN0YW50aWFsIHBvcnRpb25zIG9mIHRoZSBTb2Z0d2FyZS4KClRIRSBTT0ZUV0FSRSBJUyBQUk9WSURFRCAiQVMgSVMiLCBXSVRIT1VUIFdBUlJBTlRZIE9GIEFOWSBLSU5ELCBFWFBSRVNTIE9SCklNUExJRUQsIElOQ0xVRElORyBCVVQgTk9UIExJTUlURUQgVE8gVEhFIFdBUlJBTlRJRVMgT0YgTUVSQ0hBTlRBQklMSVRZLApGSVRORVNTIEZPUiBBIFBBUlRJQ1VMQVIgUFVSUE9TRSBBTkQgTk9OSU5GUklOR0VNRU5ULiBJTiBOTyBFVkVOVCBTSEFMTCBUSEUKQVVUSE9SUyBPUiBDT1BZUklHSFQgSE9MREVSUyBCRSBMSUFCTEUgRk9SIEFOWSBDTEFJTSwgREFNQUdFUyBPUiBPVEhFUgpMSUFCSUxJVFksIFdIRVRIRVIgSU4gQU4gQUNUSU9OIE9GIENPTlRSQUNULCBUT1JUIE9SIE9USEVSV0lTRSwgQVJJU0lORyBGUk9NLApPVVQgT0YgT1IgSU4gQ09OTkVDVElPTiBXSVRIIFRIRSBTT0ZUV0FSRSBPUiBUSEUgVVNFIE9SIE9USEVSIERFQUxJTkdTIElOClRIRSBTT0ZUV0FSRS4K'))
+          if ((Get-FileHash (Join-Path $notices 'DXC-ThirdPartyNotices.txt') -Algorithm SHA256).Hash.ToLowerInvariant() -ne '19512a5d0a015ef16d167272c164da49a604614a786206212a80ad486ed0be6d') { throw 'License text hash mismatch: DXC-ThirdPartyNotices.txt' }
+          foreach ($n in @('dxcompiler.dll','dxil.dll')) {
+            $f = Get-Item (Join-Path $stage $n)
+            Write-Host "$n $($f.VersionInfo.ProductVersion) $((Get-FileHash $f.FullName -Algorithm SHA256).Hash)"
+          }
+          # Public source assets were digest-verified at job start. Download only small companion texts.
+          foreach ($n in @('QT-6.12.1-WebEngine-6.140.1-SOURCE-LICENSE-TEXTS.zip','THIRD-PARTY-SOURCE-REBUILD.md','THIRD-PARTY-SOURCE-MANIFEST.sha256')) {
+            curl.exe --fail --location --retry 3 --max-time 120 --silent --show-error ('https://github.com/TIZZ13/DeepTiz-Browser/releases/download/v1.2.11/'+$n) -o (Join-Path $notices $n)
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          if ((Get-FileHash (Join-Path $notices 'THIRD-PARTY-SOURCE-REBUILD.md') -Algorithm SHA256).Hash.ToLowerInvariant() -ne 'c5e10771420b3ebc2d4cfd3f8fa2d643a294c89a8299bb4b4f7b480bbc8ed6e2') { throw 'Source rebuild instructions changed' }
+          if ((Get-FileHash (Join-Path $notices 'THIRD-PARTY-SOURCE-MANIFEST.sha256') -Algorithm SHA256).Hash.ToLowerInvariant() -ne '7e4595d7c6c88b1a6f7f8151e4f17ec7e214fe960e5a0c315da614e8ebc3a949') { throw 'Public source manifest changed' }
+          @'
+          import pathlib,zipfile,hashlib,json,re,sys
+          notices=pathlib.Path(sys.argv[1]);evidence=pathlib.Path(sys.argv[2])
+          kit=notices/'QT-6.12.1-WebEngine-6.140.1-SOURCE-LICENSE-TEXTS.zip'
+          with kit.open('rb') as f:assert hashlib.file_digest(f,'sha256').hexdigest()=='62ffa2fac93b124e7bedff8a61fbb201c787b309a3d39fe779c7cca4bee46bfa'
+          with zipfile.ZipFile(kit) as z:
+              assert z.testzip() is None and len(z.infolist())==1876
+              m=z.read('qt-corresponding-source-verified.json');idx=z.read('qt-license-source-index.json')
+              assert hashlib.sha256(m).hexdigest()=='4d2fea9c8e2254e7b5abbdc49649b1de3ab7b694ffd22343791f0a09d5766538'
+              assert hashlib.sha256(idx).hexdigest()=='661be610e898e3a0ee60f01301fc334f4b289d49c84321b8e5d5fa019efe5c88'
+              x=json.loads(idx);assert len(x['files'])==3003
+              for n in z.namelist():
+                  if n.startswith('licenses/by-sha256/'):assert hashlib.sha256(z.read(n)).hexdigest()==pathlib.PurePosixPath(n).name.split('.')[0]
+              for name,sha in [('LGPL-3.0.txt','da7eabb7bafdf7d3ae5e9f223aa5bdc1eece45ac569dc21b3b037520b4464768'),('LGPL-2.1.txt','fa6f36630bb1e0c571d34b2bbdf188d08495c9dbf58f28cac112f303fc1f58fb')]:
+                  b=z.read('licenses/by-sha256/'+sha+'.txt');assert hashlib.sha256(b).hexdigest()==sha;(notices/name).write_bytes(b)
+              (notices/'QT-CORRESPONDING-SOURCE.json').write_bytes(m)
+          sbom=notices/'qt-sdk-sbom'/'qtwebengine-chromium-webengine-6.140.1.spdx.json'
+          b=sbom.read_bytes();assert hashlib.sha256(b).hexdigest()=='851b79366a90013f5d3ac3dde99afbc50fda622a63865a9f2c460c277cc5b8d4'
+          x=json.loads(b);packages=x['packages'];infos=x['hasExtractedLicensingInfos']
+          licenses={i['licenseId']:i for i in infos}
+          refs={l for q in packages for l in re.findall(r'LicenseRef-[A-Za-z0-9_.-]+',q.get('licenseConcluded',''))}
+          assert refs==set(licenses) and len(packages)==144 and len(refs)==135 and all(v['extractedText'].strip() for v in infos)
+          out=['CHROMIUM / QT WEBENGINE WINDOWS SDK COMPONENT LICENSE NOTICES\n','Generated from unmodified exact official Qt SDK SPDX output for Qt WebEngine 6.140.1. SPDX source SHA-256: 851b79366a90013f5d3ac3dde99afbc50fda622a63865a9f2c460c277cc5b8d4.\n','This is a readable rendering of source license texts; original SPDX metadata, corresponding source and other notices accompany this document.\n']
+          for i in infos:
+              ident=i['licenseId'];packs=[(q.get('name'),q.get('versionInfo') or 'version not separately listed') for q in packages if ident in re.findall(r'LicenseRef-[A-Za-z0-9_.-]+',q.get('licenseConcluded',''))]
+              out.extend(['\n'+'='*72+'\n',ident+'\n','Applicable SDK records: '+', '.join(a+' ('+b+')' for a,b in packs)+'\n','\n',i['extractedText'],'\n'])
+          notice=notices/'WINDOWS-CHROMIUM-SBOM-NOTICES.txt';notice.write_bytes(''.join(out).encode())
+          result={'source_kit_public_sha256':'c1324be805c312d6bd623a8b79a264b99051d36eb67aa0ddda31b04523471a2b','source_kit_public_bytes':1526784000,'license_zip_sha256':'62ffa2fac93b124e7bedff8a61fbb201c787b309a3d39fe779c7cca4bee46bfa','license_index_sha256':hashlib.sha256(idx).hexdigest(),'license_paths':3003,'dedup_license_texts':1873,'kit_member_bytes_verified':True,'windows_chromium_spdx_sha256':hashlib.sha256(sbom.read_bytes()).hexdigest(),'chromium_records':len(packages),'chromium_full_license_texts':len(refs),'chromium_notice_sha256':hashlib.sha256(notice.read_bytes()).hexdigest()}
+          (evidence/'QT-SOURCE-LICENSE-EVIDENCE.json').write_text(json.dumps(result,indent=2)+'\n')
+          print(json.dumps(result),flush=True)
+          '@ | Set-Content (Join-Path $env:RUNNER_TEMP 'deeptiz-verify-source-kit.py') -Encoding utf8
+          python (Join-Path $env:RUNNER_TEMP 'deeptiz-verify-source-kit.py') $notices (Resolve-Path dist).Path
+          if ($LASTEXITCODE -ne 0) { throw 'Public source/license kit verification failed' }
+          @"
+          DeepTiz Browser 1.2.12 Windows x64 runtime notices.
+          Source: https://github.com/TIZZ13/DeepTiz-Browser/tree/2507244e170eefd868766b87dd39bf491380a8ab
+          Qt base 6.12.1 from the official Qt archive installer, with matching Qt WebEngine extension.
+          Qt libraries dynamically linked. Proprietary codec feature confirmed disabled in SDK header.
+          Qt licensing: https://doc.qt.io/qt-6/licensing.html
+          Qt WebEngine third-party notices: https://doc.qt.io/qtwebengine/qtwebengine-licensing.html
+          Corresponding upstream source archives: https://download.qt.io/official_releases/qt/6.12/6.12.1/submodules/
+          Qt WebEngine extension source 6.140.1: https://download.qt.io/official_releases/qtwebengine/6.140/6.140.1/src/
+          Chromium 140.0.7339.264, security backports 158.0.8127.89: https://wiki.qt.io/QtWebEngine/ChromiumVersions
+          DXC/dxil source commit: https://github.com/microsoft/DirectXShaderCompiler/tree/21d28f727ad395b59394815ef76012e432f7e4e5
+          LGPL replacement: close DeepTiz, unpack the ZIP in a separate directory, replace the ABI-compatible Qt runtime DLLs/plugins/WebEngine resources there with your own source build, and run deeptiz-browser.exe. No signature check of a user-modified app-local Qt runtime is imposed by DeepTiz; rebuild the app from the exact published source with your Qt prefix if needed.
+          Exact Qt source archive URLs, SHA-256 and sizes are in QT-CORRESPONDING-SOURCE.json; the source-license kit maps original source paths to exact notices. Full corresponding third-party source is available at https://github.com/TIZZ13/DeepTiz-Browser/releases/download/v1.2.11/DeepTiz-Browser-1.2.11-third-party-sources.tar (1526784000 bytes, SHA-256 c1324be805c312d6bd623a8b79a264b99051d36eb67aa0ddda31b04523471a2b). Exact manifest and rebuild instructions accompany this package. Request restored source through the project repository if a source link becomes unavailable.
+          Qt SDK license directories copied from the downloaded official SDK: $i.
+          Qt runtime deployment by windeployqt; packaged runtime/license provenance must be reviewed before public release.
+          Microsoft Visual C++ v14 x64 runtime is a separate official Microsoft prerequisite, not redistributed or installed by this application. The hosted runner system-runtime version/signature evidence is in MSVC-PREREQUISITE.json. See WINDOWS-PREREQUISITES.txt. Windows system D3DCompiler_47.dll is not redistributed.
+          DeepTiz Setup is unsigned. No independent audit or Windows 10/11 physical-machine test is implied.
+          "@ | Set-Content (Join-Path $notices 'RUNTIME-NOTICE.txt') -Encoding utf8
+          $zip = Join-Path (Resolve-Path dist).Path 'DeepTiz-Browser-1.2.12-win64.zip'
+          Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $zip -Force
+          $inventory = foreach ($file in (Get-ChildItem $stage -Recurse -File | Sort-Object FullName)) {
+            $rel = $file.FullName.Substring($stage.Length + 1).Replace('\','/')
+            $rel + [char]9 + $file.Length + [char]9 + (Get-FileHash $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          }
+          $inventory | Set-Content dist\WINDOWS-RUNTIME-INVENTORY.tsv -Encoding utf8
+
+      - name: Install pinned official Inno Setup on disposable runner
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $is = Join-Path $env:RUNNER_TEMP 'innosetup-6.7.4.exe'
+          Invoke-WebRequest 'https://github.com/jrsoftware/issrc/releases/download/is-6_7_4/innosetup-6.7.4.exe' -OutFile $is
+          if ((Get-FileHash $is -Algorithm SHA256).Hash.ToLowerInvariant() -ne 'a549929319f9120716677c685535ca4671e4b937b5fdc87e2585f32d8eb30e8c') { throw 'Inno Setup SHA-256 mismatch' }
+          $sig = Get-AuthenticodeSignature $is
+          if ($sig.Status -ne 'Valid') { throw "Inno Setup signature status: $($sig.Status)" }
+          Write-Host "Inno Setup signature verified: $($sig.SignerCertificate.Subject)"
+          $install = Start-Process -FilePath $is -ArgumentList '/SP- /VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -PassThru -Wait
+          if ($install.ExitCode -ne 0) { throw "Inno Setup installer exit: $($install.ExitCode)" }
+      - name: Build exact Inno Setup installer
+        id: candidate_setup
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $iscc = Get-ChildItem "C:\Program Files (x86)\Inno Setup*" -Filter ISCC.exe -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $iscc) { $iscc = Get-ChildItem "$env:ProgramFiles\Inno Setup*" -Filter ISCC.exe -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1 }
+          if (-not $iscc) { throw 'ISCC.exe not found' }
+          $stage = (Resolve-Path 'dist\DeepTiz-Browser-1.2.12-win64').Path
+          $out = (Resolve-Path dist).Path
+          # Packaging-only installer overlay: provide the official prerequisite and fail before installing
+          # if the supported VC runtime is absent/too old. Never download or install it automatically.
+          $minimum = [version]$env:VCToolsVersion
+          $iss = Get-Content 'packaging\windows\deeptiz.iss' -Raw
+          if (-not $iss.Contains('LicenseFile={#SourceDir}\LICENSE') -or $iss.Contains('[Code]')) { throw 'Unexpected installer source' }
+          $iss = $iss.Replace('LicenseFile={#SourceDir}\LICENSE',('LicenseFile={#SourceDir}\LICENSE'+[Environment]::NewLine+'InfoBeforeFile={#SourceDir}\WINDOWS-PREREQUISITES.txt'+[Environment]::NewLine+'MinVersion=10.0.17763'))
+          $prerequisiteCode = @'
+
+          [Code]
+          function HasRequiredVC(const Name: String): Boolean;
+          var V: Int64;
+          begin
+            Result := GetPackedVersion(ExpandConstant('{sys}\') + Name, V);
+            if Result then Result := ComparePackedVersion(V, PackVersionComponents(__MAJOR__, __MINOR__, __BUILD__, 0)) >= 0;
+          end;
+
+          function InitializeSetup(): Boolean;
+          var Msg: String;
+          begin
+            Result := HasRequiredVC('msvcp140.dll') and HasRequiredVC('msvcp140_1.dll') and HasRequiredVC('vcruntime140.dll') and HasRequiredVC('vcruntime140_1.dll');
+            if not Result then
+            begin
+              if ActiveLanguage = 'russian' then
+                Msg := 'Для DeepTiz требуется Microsoft Visual C++ v14 Redistributable (x64) __VERSION__ или новее. Установите официальный компонент Microsoft, затем запустите установщик снова: https://aka.ms/vc14/vc_redist.x64.exe'
+              else
+                Msg := 'DeepTiz requires Microsoft Visual C++ v14 Redistributable (x64) __VERSION__ or newer. Install the official Microsoft prerequisite, then run Setup again: https://aka.ms/vc14/vc_redist.x64.exe';
+              SuppressibleMsgBox(Msg, mbError, MB_OK, IDOK);
+            end;
+          end;
+          '@
+          $iss += $prerequisiteCode.Replace('__MAJOR__',[string]$minimum.Major).Replace('__MINOR__',[string]$minimum.Minor).Replace('__BUILD__',[string]$minimum.Build).Replace('__VERSION__',[string]$minimum)
+          $recipe = Join-Path $env:RUNNER_TEMP 'deeptiz-final-prerequisite.iss'
+          $iss | Set-Content $recipe -Encoding utf8BOM
+          Copy-Item $recipe dist\WINDOWS-FINAL-INSTALLER-RECIPE.iss
+          & $iscc.FullName "/DMyAppVersion=1.2.12" "/DSourceDir=$stage" "/DOutputDir=$out" $recipe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (-not (Test-Path 'dist\DeepTiz-Browser-1.2.12-win64-setup.exe')) { throw 'Expected setup not produced' }
+      - name: Smoke test extracted ZIP and real installed executable on disposable runner
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $scratch = Join-Path $env:RUNNER_TEMP 'DeepTiz-win-qa-1212'
+          New-Item -ItemType Directory -Force $scratch | Out-Null
+          $zipDir = Join-Path $scratch 'zip'
+          $setupDir = Join-Path $scratch 'installed'
+          Expand-Archive 'dist\DeepTiz-Browser-1.2.12-win64.zip' -DestinationPath $zipDir
+          $before = @{}
+          foreach ($scheme in @('http','https')) {
+            $key = "HKCU:\Software\Microsoft\Windows\Shell\Associations\UrlAssociations\$scheme\UserChoice"
+            $value = Get-ItemProperty $key -ErrorAction SilentlyContinue
+            $before[$scheme] = [string]$value.ProgId
+          }
+          $installer = (Resolve-Path 'dist\DeepTiz-Browser-1.2.12-win64-setup.exe').Path
+          $installArgs = "/SP- /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=`"$setupDir`" /TASKS= /LOG=`"$scratch\install.log`""
+          $p = Start-Process -FilePath $installer -ArgumentList $installArgs -PassThru -Wait
+          if ($p.ExitCode -ne 0) { throw "Candidate setup exit: $($p.ExitCode)" }
+          foreach ($scheme in @('http','https')) {
+            $key = "HKCU:\Software\Microsoft\Windows\Shell\Associations\UrlAssociations\$scheme\UserChoice"
+            $value = Get-ItemProperty $key -ErrorAction SilentlyContinue
+            if ($before[$scheme] -ne [string]$value.ProgId) { throw "Installer changed user choice for $scheme" }
+          }
+          $stage = (Resolve-Path 'dist\DeepTiz-Browser-1.2.12-win64').Path
+          foreach ($f in Get-ChildItem $stage -Recurse -File) {
+            $relative = $f.FullName.Substring($stage.Length + 1)
+            $expected = (Get-FileHash $f.FullName -Algorithm SHA256).Hash
+            foreach ($target in @($zipDir, $setupDir)) {
+              $copy = Join-Path $target $relative
+              if (-not (Test-Path $copy -PathType Leaf)) { throw "Missing deployed copy: $relative" }
+              if ((Get-FileHash $copy -Algorithm SHA256).Hash -ne $expected) { throw "Different deployed copy: $relative" }
+            }
+          }
+          @'
+          import http.server, json, os, pathlib, socket, subprocess, sys, threading, time, urllib.request, urllib.parse, ctypes
+          from ctypes import wintypes
+          opener=urllib.request.build_opener(urllib.request.ProxyHandler({}))
+          hits=[]
+          os.environ['NO_PROXY']='127.0.0.1,localhost'
+          def port():
+              with socket.socket() as sock:
+                  sock.bind(("127.0.0.1", 0))
+                  return sock.getsockname()[1]
+          class Fixture(http.server.BaseHTTPRequestHandler):
+              def do_GET(self):
+                  hits.append(self.path)
+                  page = b"""<!doctype html><meta charset=utf-8><title>starting</title><body>DeepTiz offline fixture<script>
+                  let v=document.createElement('video'), a=document.createElement('audio');
+                  document.title='DT-QA-PASS|vp9='+v.canPlayType('video/webm; codecs="vp9"')+
+                  '|h264='+v.canPlayType('video/mp4; codecs="avc1.42E01E"')+
+                  '|aac='+a.canPlayType('audio/mp4; codecs="mp4a.40.2"');</script>"""
+                  self.send_response(200); self.send_header("Content-Type","text/html"); self.end_headers(); self.wfile.write(page)
+              def log_message(self, *args): pass
+          web = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Fixture)
+          threading.Thread(target=web.serve_forever, daemon=True).start()
+          def loaded_runtime_paths(pid, exe):
+              kernel=ctypes.WinDLL('kernel32',use_last_error=True); psapi=ctypes.WinDLL('psapi',use_last_error=True)
+              kernel.OpenProcess.argtypes=[wintypes.DWORD,wintypes.BOOL,wintypes.DWORD]; kernel.OpenProcess.restype=wintypes.HANDLE
+              kernel.CloseHandle.argtypes=[wintypes.HANDLE]; kernel.CloseHandle.restype=wintypes.BOOL
+              psapi.EnumProcessModulesEx.argtypes=[wintypes.HANDLE,ctypes.POINTER(wintypes.HMODULE),wintypes.DWORD,ctypes.POINTER(wintypes.DWORD),wintypes.DWORD]; psapi.EnumProcessModulesEx.restype=wintypes.BOOL
+              psapi.GetModuleFileNameExW.argtypes=[wintypes.HANDLE,wintypes.HMODULE,wintypes.LPWSTR,wintypes.DWORD]; psapi.GetModuleFileNameExW.restype=wintypes.DWORD
+              handle=kernel.OpenProcess(0x0400|0x0010,False,pid)
+              if not handle: raise ctypes.WinError(ctypes.get_last_error())
+              try:
+                  array=(wintypes.HMODULE*4096)(); needed=wintypes.DWORD()
+                  if not psapi.EnumProcessModulesEx(handle,array,ctypes.sizeof(array),ctypes.byref(needed),3): raise ctypes.WinError(ctypes.get_last_error())
+                  if needed.value>ctypes.sizeof(array): raise RuntimeError('module list too large')
+                  paths={}
+                  for m in array[:needed.value//ctypes.sizeof(wintypes.HMODULE)]:
+                      buf=ctypes.create_unicode_buffer(32768)
+                      if psapi.GetModuleFileNameExW(handle,m,buf,len(buf)):
+                          p=pathlib.Path(buf.value);paths[p.name.lower()]=p
+                  wanted=('msvcp140.dll','msvcp140_1.dll','vcruntime140.dll','vcruntime140_1.dll','qt6core.dll','qt6webenginecore.dll')
+                  result={}
+                  for name in wanted:
+                      actual=paths.get(name)
+                      external=not name.startswith('qt6')
+                      expected=(pathlib.Path(os.environ['SystemRoot'])/'System32'/name) if external else (exe.parent/name)
+                      if actual is None or os.path.normcase(str(actual.resolve()))!=os.path.normcase(str(expected.resolve())):
+                          raise RuntimeError('DLL source mismatch: '+name+' '+str(actual)+' expected '+str(expected))
+                      result[name]='Windows system prerequisite' if external else 'application directory'
+                  return result
+              finally: kernel.CloseHandle(handle)
+          def smoke(exe, profile):
+              profile.mkdir(parents=True)
+              appdata = profile / 'roaming'; local = profile / 'local'
+              conf = appdata / 'DeepTiz Browser'; conf.mkdir(parents=True)
+              local.mkdir()
+              (conf/'settings.json').write_text(json.dumps({'onboardingDone':True,'setupDone':True,'language':'en','autoUpdate':False,'adblock':False,'filterLists':False,'bookmarkUpdates':False,'dohEnabled':False,'httpsOnly':False,'proxyMode':'none','safeBrowsing':False,'privacyPreset':'custom'}))
+              debug = port()
+              env=os.environ.copy()
+              for k in ('QT_ROOT_DIR','Qt6_DIR','Qt6_ROOT','QML2_IMPORT_PATH','QT_PLUGIN_PATH','QT_QPA_PLATFORM_PLUGIN_PATH'):
+                  env.pop(k,None)
+              env.pop('DEEPTIZ_TEST_NOACTIVATE',None)
+              env.update(APPDATA=str(appdata),LOCALAPPDATA=str(local),PATH=os.environ['SystemRoot']+'\\System32;'+os.environ['SystemRoot'],QT_QPA_PLATFORM='windows',QTWEBENGINE_REMOTE_DEBUGGING='127.0.0.1:'+str(debug),DEEPTIZ_SOFTWARE_GPU='1',DEEPTIZ_NO_UPDATE_PROMPT='1',NO_PROXY='127.0.0.1,localhost',QT_LOGGING_RULES='qt.webenginecontext.debug=true')
+              addr='http://127.0.0.1:'+str(web.server_port)+'/fixture'
+              with (profile/'launch.log').open('wb') as log:
+                  last_targets=[]; last_error=''; start_hits=len(hits); ok=False
+                  proc=subprocess.Popen([str(exe),'--url',addr],cwd=str(exe.parent),env=env,stdout=log,stderr=log)
+                  try:
+                      until=time.monotonic()+95
+                      while time.monotonic()<until:
+                          if proc.poll() is not None: raise RuntimeError('browser exited: '+str(proc.returncode))
+                          try:
+                              with opener.open('http://127.0.0.1:'+str(debug)+'/json/list',timeout=2) as reply:
+                                  targets=json.load(reply)
+                              last_targets=[{'url':t.get('url'),'title':t.get('title')} for t in targets]
+                              for t in targets:
+                                  actual=urllib.parse.urlsplit(t.get('url',''))
+                                  if actual.hostname=='127.0.0.1' and actual.port==web.server_port and t.get('title','').startswith('DT-QA-PASS|') and len(hits)>start_hits:
+                                      modules=loaded_runtime_paths(proc.pid,exe)
+                                      ok=True
+                                      return {'javascript_fixture':'pass','title':t['title'],'process_started':True,'http_requests':len(hits)-start_hits,'loaded_modules':modules}
+                          except (OSError,ValueError) as err: last_error=str(err)
+                          time.sleep(.5)
+                      raise RuntimeError('packaged WebEngine did not render the offline fixture')
+                  finally:
+                      if proc.poll() is None: subprocess.run(['taskkill','/PID',str(proc.pid),'/T','/F'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,check=False)
+                      try: proc.wait(timeout=10)
+                      except subprocess.TimeoutExpired: proc.kill(); proc.wait()
+                      log.flush()
+                      if not ok:
+                          print('Rendered-target diagnostic:',json.dumps(last_targets),flush=True)
+                          print('Last CDP error:',last_error,'Fixture HTTP requests:',len(hits)-start_hits,flush=True)
+                          print('Packaged native launch log:',(profile/'launch.log').read_bytes()[-12000:].decode(errors='replace'),flush=True)
+          root=pathlib.Path(sys.argv[1])
+          result={'source_commit':'2507244e170eefd868766b87dd39bf491380a8ab','runner':'Windows hosted CI (not physical Windows 10/11)','zip':smoke(root/'zip'/'deeptiz-browser.exe',root/'zip-profile'),'installed':smoke(root/'installed'/'deeptiz-browser.exe',root/'installed-profile'),'media_note':'canPlayType capability only, not complete real-media playback or DRM validation'}
+          web.shutdown()
+          pathlib.Path('dist/WINDOWS-QA.json').write_text(json.dumps(result,indent=2)+'\n')
+          print(json.dumps(result))
+          '@ | Set-Content "$scratch\smoke.py" -Encoding utf8
+          try {
+            python "$scratch\smoke.py" "$scratch"
+            if ($LASTEXITCODE -ne 0) { throw 'Packaged browser smoke test failed' }
+            $qaScripts = Join-Path $env:GITHUB_WORKSPACE 'qa-control/ci/hotfix'
+            $networkOut = (New-Item -ItemType Directory -Force 'dist/network-qa').FullName
+            & node.exe (Join-Path $qaScripts 'windows-network-qa.mjs') external (Join-Path $setupDir 'deeptiz-browser.exe') (Join-Path $networkOut 'installed-public-https.json')
+            if ($LASTEXITCODE -ne 0) { throw 'Mandatory public HTTPS gate failed (YouTube availability separately recorded)' }
+            & node.exe (Join-Path $qaScripts 'windows-network-qa.mjs') encoded-url (Join-Path $zipDir 'deeptiz-browser.exe') (Join-Path $networkOut 'zip-encoded-url.json')
+            if ($LASTEXITCODE -ne 0) { throw 'Exact encoded URL gate failed' }
+            & node.exe (Join-Path $qaScripts 'windows-window-ui-qa.mjs') (Join-Path $setupDir 'deeptiz-browser.exe') (Join-Path $networkOut 'installed-window-dpi.json') '1'
+            if ($LASTEXITCODE -ne 0) { throw 'Windows actual native window geometry gate failed' }
+            & node.exe (Join-Path $qaScripts 'windows-window-ui-qa.mjs') (Join-Path $zipDir 'deeptiz-browser.exe') (Join-Path $networkOut 'zip-window-scale-125.json') '1.25'
+            if ($LASTEXITCODE -ne 0) { throw 'Windows package app-scale geometry gate failed' }
+
+          } finally {
+            $uninstall = Get-ChildItem $setupDir -File -Filter 'unins*.exe' | Select-Object -First 1
+            if ($uninstall) {
+              $u = Start-Process -FilePath $uninstall.FullName -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -PassThru -Wait
+              if ($u.ExitCode -ne 0) { throw "Uninstall test exit: $($u.ExitCode)" }
+            } else { throw 'Candidate uninstaller missing' }
+            if (Test-Path (Join-Path $setupDir 'deeptiz-browser.exe')) { throw 'Uninstall left the browser executable' }
+          }
+      - name: Verify actual old 1.2.11 updater installs this exact setup on isolated Windows runner
+        if: ${{ !cancelled() && steps.candidate_setup.outcome == 'success' }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $scratch = Join-Path $env:RUNNER_TEMP 'DeepTiz-native-upgrade-qa'
+          New-Item -ItemType Directory -Force $scratch | Out-Null
+          $old = Join-Path $scratch 'DeepTiz-Browser-1.2.11-win64-setup.exe'
+          curl.exe --fail --location --retry 3 --max-time 300 --silent --show-error 'https://github.com/TIZZ13/DeepTiz-Browser/releases/download/v1.2.11/DeepTiz-Browser-1.2.11-win64-setup.exe' -o $old
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ((Get-FileHash $old -Algorithm SHA256).Hash.ToLowerInvariant() -ne '551c53cdeae25948d1bb596b0574ba42ada714d5b9a1b9c0e515567fc2e7ee4e') { throw 'Historical setup SHA-256 mismatch' }
+          $dir = Join-Path $scratch 'old-installed'
+          $before = @{}
+          foreach ($scheme in @('http','https')) {
+            $key = "HKCU:\Software\Microsoft\Windows\Shell\Associations\UrlAssociations\$scheme\UserChoice"
+            $value = Get-ItemProperty $key -ErrorAction SilentlyContinue
+            $before[$scheme] = [string]$value.ProgId
+          }
+          $installArgs = "/SP- /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=`"$dir`" /TASKS= /LOG=`"$scratch\old-install.log`""
+          $p = Start-Process $old -ArgumentList $installArgs -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Exact historical setup install exit: $($p.ExitCode)" }
+          $qaScripts = Join-Path $env:GITHUB_WORKSPACE 'qa-control/ci/hotfix'
+          $networkOut = (New-Item -ItemType Directory -Force 'dist/network-qa').FullName
+          $newExe = (Resolve-Path 'dist/DeepTiz-Browser-1.2.12-win64/deeptiz-browser.exe').Path
+          & pwsh -NoProfile -File (Join-Path $qaScripts 'windows-proxy-qa.ps1') -NewExe $newExe -OldExe (Join-Path $dir 'deeptiz-browser.exe') -OutputDir $networkOut
+          if ($LASTEXITCODE -ne 0) { throw 'Hosted Windows system/explicit proxy fixture failed' }
+
+          @'
+          // Windows disposable CI: old 1.2.11 actual updater -> exact candidate setup.
+          // No app source changes, no live user profile, no requests beyond loopback fixtures.
+          import fs from 'node:fs';
+          import fsp from 'node:fs/promises';
+          import path from 'node:path';
+          import http from 'node:http';
+          import crypto from 'node:crypto';
+          import {spawn,execFileSync} from 'node:child_process';
+          const [scratch,installed,stage,setup,qaOut] = process.argv.slice(2).map(p=>path.resolve(p));
+          const basename='DeepTiz-Browser-1.2.12-win64-setup.exe';
+          const wait=ms=>new Promise(r=>setTimeout(r,ms));
+          async function digest(file){const h=crypto.createHash('sha256');for await(const b of fs.createReadStream(file))h.update(b);return h.digest('hex');}
+          async function poll(fn,timeout,label){let until=Date.now()+timeout,last;while(Date.now()<until){try{let v=await fn();if(v)return v;}catch(e){last=e.message;}await wait(250);}throw Error(label+(last?' ('+last+')':''));}
+          const setupSha=await digest(setup),newExe=path.join(stage,'deeptiz-browser.exe'),expectedExe=await digest(newExe),exe=path.join(installed,'deeptiz-browser.exe'),beforeExe=await digest(exe);
+          if(beforeExe===expectedExe)throw Error('Old package did not install a different executable');
+          const requests=[];
+          const server=http.createServer((req,res)=>{
+           requests.push(req.url);
+           const origin='http://127.0.0.1:'+server.address().port;
+           if(req.url==='/latest'){
+            res.setHeader('content-type','application/json');res.end(JSON.stringify({tag_name:'v1.2.12',html_url:origin+'/release',assets:[
+             {name:'DeepTiz-Browser-1.2.12-linux-x64.tar.gz',browser_download_url:origin+'/unexpected-linux'},
+             {name:'DeepTiz-Browser-1.2.12-linux-amd64.deb',browser_download_url:origin+'/unexpected-deb'},
+             {name:'DeepTiz-Browser-1.2.12-linux-x64.AppImage',browser_download_url:origin+'/unexpected-appimage'},
+             {name:'DeepTiz-Browser-1.2.12-linux-x64.flatpak',browser_download_url:origin+'/unexpected-flatpak'},
+             {name:'DeepTiz-Browser-1.2.12-win64.zip',browser_download_url:origin+'/unexpected-zip'},
+             {name:basename,browser_download_url:origin+'/setup.exe'},
+             {name:'SHA256SUMS',browser_download_url:origin+'/SHA256SUMS'}]}));return;
+           }
+           if(req.url==='/SHA256SUMS'){res.setHeader('content-type','text/plain');res.end(setupSha+'  '+basename+'\n');return;}
+           if(req.url==='/setup.exe'){res.setHeader('content-type','application/octet-stream');res.setHeader('content-length',fs.statSync(setup).size);fs.createReadStream(setup).pipe(res);return;}
+           if(req.url==='/release'){res.end('Local QA fixture');return;}
+           res.statusCode=404;res.end();
+          });
+          await new Promise((ok,no)=>{server.once('error',no);server.listen(0,'127.0.0.1',ok)});
+          const origin='http://127.0.0.1:'+server.address().port, bookmark=origin+'/synthetic-bookmark';
+          const profile=path.join(scratch,'update-profile'),roaming=path.join(profile,'roaming'),local=path.join(profile,'local'),conf=path.join(roaming,'DeepTiz Browser');
+          fs.mkdirSync(conf,{recursive:true});fs.mkdirSync(local,{recursive:true});
+          fs.writeFileSync(path.join(conf,'settings.json'),JSON.stringify({onboardingDone:true,setupDone:true,language:'en',autoUpdate:true,adblock:false,filterLists:false,bookmarkUpdates:false,dohEnabled:false,httpsOnly:false,proxyMode:'none',safeBrowsing:false,privacyPreset:'custom'}));
+          const marker=path.join(conf,'qa-preservation.txt');fs.writeFileSync(marker,'synthetic upgrade QA marker');
+          const debug=9331, owned=[];
+          const env={...process.env,APPDATA:roaming,LOCALAPPDATA:local,PATH:process.env.SystemRoot+'\\System32;'+process.env.SystemRoot,QT_QPA_PLATFORM:'windows',QTWEBENGINE_REMOTE_DEBUGGING:'127.0.0.1:'+debug,DEEPTIZ_SOFTWARE_GPU:'1',DEEPTIZ_UPDATE_URL:origin+'/latest',DEEPTIZ_UPDATE_INITIAL_DELAY_MS:'500',DEEPTIZ_NO_UPDATE_PROMPT:'1',NO_PROXY:'127.0.0.1,localhost'};
+          for(const k of ['QT_ROOT_DIR','Qt6_DIR','Qt6_ROOT','QML2_IMPORT_PATH','QT_PLUGIN_PATH','QT_QPA_PLATFORM_PLUGIN_PATH','DEEPTIZ_TEST_NOACTIVATE'])delete env[k];
+          function launch(label){const log=fs.openSync(path.join(scratch,label+'.log'),'w');let p=spawn(exe,['--url','deeptiz://settings'],{cwd:installed,env,stdio:['ignore',log,log],windowsHide:false});fs.closeSync(log);owned.push(p);return p;}
+          async function getTarget(){return poll(async()=>{let a=await(await fetch('http://127.0.0.1:'+debug+'/json/list',{signal:AbortSignal.timeout(1000)})).json();return a.find(x=>x.type==='page'&&x.url.startsWith('deeptiz://settings')&&x.webSocketDebuggerUrl)},45000,'settings CDP target not ready');}
+          async function connect(){let target=await getTarget(),w=new WebSocket(target.webSocketDebuggerUrl);await new Promise((ok,no)=>{w.onopen=ok;w.onerror=no});let seq=0,pending=new Map();w.onmessage=({data})=>{let m=JSON.parse(data),cb=pending.get(m.id);if(cb){clearTimeout(cb[2]);pending.delete(m.id);m.error?cb[1](Error(m.error.message)):cb[0](m.result)}};let send=(method,params={})=>new Promise((ok,no)=>{let id=++seq,t=setTimeout(()=>{pending.delete(id);no(Error('timeout '+method))},15000);pending.set(id,[ok,no,t]);w.send(JSON.stringify({id,method,params}))});let ev=async expression=>{let r=await send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true,userGesture:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description||r.exceptionDetails.text);return r.result.value;};await poll(async()=>await ev('document.readyState==="complete" && !!window.deep && typeof deep.getUpdateState==="function"'),15000,'native bridge not ready');return{ev,close:()=>w.close(),send};}
+          function samePathPids(){const ps=execFileSync('powershell.exe',['-NoProfile','-NonInteractive','-Command',"$r=@(Get-CimInstance Win32_Process -Filter \"Name='deeptiz-browser.exe'\" | Where-Object { $_.ExecutablePath -and [string]::Equals($_.ExecutablePath,$env:QA_EXE,[StringComparison]::OrdinalIgnoreCase) } | Select-Object -ExpandProperty ProcessId); $r | ConvertTo-Json -Compress"],{env:{...process.env,QA_EXE:exe},encoding:'utf8'}).trim();if(!ps)return[];let v=JSON.parse(ps);return Array.isArray(v)?v:[v];}
+          function treeFiles(dir,root=dir){return fs.readdirSync(dir,{withFileTypes:true}).flatMap(d=>d.isDirectory()?treeFiles(path.join(dir,d.name),root):[path.relative(root,path.join(dir,d.name))]);}
+          const report={source_old:'v1.2.11 published SHA verified',source_new:'2507244e170eefd868766b87dd39bf491380a8ab',before_exe_sha256:beforeExe,after_expected_sha256:expectedExe,setup_sha256:setupSha,local_http_only:true};
+          let bridge=null;
+          try{
+           let p=launch('upgrade-old');bridge=await connect();
+           report.old_state=await bridge.ev('deep.getUpdateState()');if(report.old_state.version!=='1.2.11')throw Error('exact old app version not 1.2.11');
+           if(!await bridge.ev('deep.toggleBookmark('+JSON.stringify(bookmark)+',"QA update persistence")'))throw Error('synthetic bookmark creation failed');
+           if(!await bridge.ev('deep.isBookmarked('+JSON.stringify(bookmark)+')'))throw Error('synthetic bookmark missing before update');
+           await wait(600);
+           await bridge.ev('deep.checkForUpdates()');
+           let ready=await poll(async()=>{let v=await bridge.ev('deep.getUpdateState()');if(v.phase==='error')throw Error('updater '+v.error);return v.phase==='ready'?v:null;},120000,'old updater download did not become ready');
+           report.selected_asset=ready.assetName;report.latest_version=ready.latestVersion;
+           if(ready.assetName!==basename||ready.latestVersion!=='1.2.12')throw Error('old updater selected unexpected asset');
+           // User confirmation is simulated by calling the existing native bridge, not modifying the mechanism.
+           try{report.install_reply=await bridge.ev('deep.installUpdate()')}catch(e){report.install_reply='bridge disconnected after install request: '+e.message}
+           bridge.close();bridge=null;
+           await poll(()=>p.exitCode!==null,20000,'old app did not exit after update request');
+           // Wait for the installer to finish writing all expected deployed application files.
+           const files=treeFiles(stage);const expected={};for(const rel of files)expected[rel]=await digest(path.join(stage,rel));
+           await poll(async()=>{
+            if(await digest(exe)!==expectedExe)return false;
+            for(const [rel,h] of Object.entries(expected))if(!fs.existsSync(path.join(installed,rel))||await digest(path.join(installed,rel))!==h)return false;
+            return true;
+           },120000,'updated application directory did not match exact new setup payload');
+           report.payload_match_files=files.length;report.updated_exe_sha256=await digest(exe);
+           report.auto_reopen=false;let newPid=null;let until=Date.now()+15000;
+           while(Date.now()<until){let pids=samePathPids();if(pids.length){report.auto_reopen=true;newPid=pids[0];break;}await wait(750);}
+           if(report.auto_reopen){
+            try{bridge=await connect()}catch(e){report.auto_reopen_cdp='unavailable: '+e.message;execFileSync('taskkill.exe',['/PID',String(newPid),'/T','/F'],{stdio:'ignore'});await wait(1500);}
+           }
+           if(!bridge){launch('upgrade-manual-new');bridge=await connect();}
+           report.new_state=await bridge.ev('deep.getUpdateState()');if(report.new_state.version!=='1.2.12')throw Error('new app version missing');
+           report.bookmark_preserved=await bridge.ev('deep.isBookmarked('+JSON.stringify(bookmark)+')');if(!report.bookmark_preserved)throw Error('synthetic bookmark not preserved');
+           report.profile_marker_preserved=fs.readFileSync(marker,'utf8')==='synthetic upgrade QA marker';if(!report.profile_marker_preserved)throw Error('synthetic profile marker not preserved');
+           report.request_paths=requests;if(!requests.includes('/setup.exe')||!requests.includes('/SHA256SUMS')||requests.some(x=>x.startsWith('/unexpected')))throw Error('old updater selected wrong file or skipped required checksum');
+           report.result='pass';fs.writeFileSync(qaOut,JSON.stringify(report,null,2)+'\n');console.log(JSON.stringify({result:report.result,selected_asset:report.selected_asset,auto_reopen:report.auto_reopen,bookmark_preserved:report.bookmark_preserved,profile_marker_preserved:report.profile_marker_preserved,payload_match_files:report.payload_match_files}));
+          }finally{
+           if(bridge){try{await bridge.send('Browser.close')}catch{}bridge.close();}
+           for(const p of owned)if(p.exitCode===null){try{execFileSync('taskkill.exe',['/PID',String(p.pid),'/T','/F'],{stdio:'ignore'})}catch{}}
+           // Any auto-opened child is owned by this exact ephemeral installed path.
+           for(const pid of samePathPids()){try{execFileSync('taskkill.exe',['/PID',String(pid),'/T','/F'],{stdio:'ignore'})}catch{}}
+           server.close();
+          }
+          '@ | Set-Content (Join-Path $scratch 'upgrade.mjs') -Encoding utf8
+          try {
+            node (Join-Path $scratch 'upgrade.mjs') $scratch $dir (Resolve-Path 'dist\DeepTiz-Browser-1.2.12-win64').Path (Resolve-Path 'dist\DeepTiz-Browser-1.2.12-win64-setup.exe').Path ((Resolve-Path dist).Path+'\WINDOWS-UPGRADE-QA.json')
+            if ($LASTEXITCODE -ne 0) { throw 'Historical actual updater test failed' }
+            foreach ($scheme in @('http','https')) {
+              $key = "HKCU:\Software\Microsoft\Windows\Shell\Associations\UrlAssociations\$scheme\UserChoice"
+              $value = Get-ItemProperty $key -ErrorAction SilentlyContinue
+              if ($before[$scheme] -ne [string]$value.ProgId) { throw "Update unexpectedly changed UserChoice $scheme" }
+            }
+          } finally {
+            $uninstall = Get-ChildItem $dir -File -Filter 'unins*.exe' | Select-Object -First 1
+            if ($uninstall) {
+              $u = Start-Process -FilePath $uninstall.FullName -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -PassThru -Wait
+              if ($u.ExitCode -ne 0) { throw "Upgrade fixture uninstall exit: $($u.ExitCode)" }
+            }
+          }
+      - name: Candidate checksums and scope
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $files = @('DeepTiz-Browser-1.2.12-win64.zip','DeepTiz-Browser-1.2.12-win64-setup.exe','WINDOWS-QA.json','WINDOWS-UPGRADE-QA.json','QT-SOURCE-LICENSE-EVIDENCE.json')
+          $lines = foreach ($n in $files) {
+            $hash = (Get-FileHash "dist\$n" -Algorithm SHA256).Hash.ToLowerInvariant()
+            "$hash  $n"
+            Write-Host "$n $((Get-Item "dist\$n").Length) bytes"
+          }
+          # Generate only the actual checksum lines (no signatures or release writes).
+          $lines | Set-Content dist\SHA256SUMS -Encoding ascii
+          if (git status --porcelain --untracked-files=no) { throw 'Tracked application source changed during build' }
+      - name: Upload authorized real candidate packages after source gate and successful full QA
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-1.2.12-final-candidates-verified-QA
+          path: |
+            dist/DeepTiz-Browser-1.2.12-win64.zip
+            dist/DeepTiz-Browser-1.2.12-win64-setup.exe
+            dist/SHA256SUMS
+            dist/WINDOWS-QA.json
+            dist/WINDOWS-UPGRADE-QA.json
+            dist/network-qa/
+          if-no-files-found: error
+          retention-days: 3
+          compression-level: 0
+      - name: Upload evidence only (no runtime binaries or release files)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-1.2.12-QA-evidence-no-binaries
+          path: |
+            dist/WINDOWS-QA.json
+            dist/WINDOWS-UPGRADE-QA.json
+            dist/network-qa/
+            dist/QT-SOURCE-LICENSE-EVIDENCE.json
+            dist/MSVC-PREREQUISITE.json
+            dist/WINDOWS-RUNTIME-INVENTORY.tsv
+            dist/WINDOWS-FINAL-INSTALLER-RECIPE.iss
+            dist/qt-sdk-sbom/
+            dist/SHA256SUMS
+          if-no-files-found: warn
+          retention-days: 3
+          compression-level: 0
