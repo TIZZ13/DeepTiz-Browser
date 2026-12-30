@@ -1,0 +1,259 @@
+name: QA Windows 1.2.11 (candidate artifacts only)
+
+on:
+  push:
+    branches: [qa/windows-1.2.11-e76209e]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: qa-windows-1211
+  cancel-in-progress: false
+
+jobs:
+  windows:
+    name: Windows x64 candidate packaging and smoke tests
+    runs-on: windows-latest
+    timeout-minutes: 35
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: e76209ed5697dc54827eed152394c765f1a83adc
+          persist-credentials: false
+      - name: Assert exact reviewed application source
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ((git rev-parse HEAD).Trim() -ne 'e76209ed5697dc54827eed152394c765f1a83adc') { throw 'Unexpected source commit' }
+          if (git status --porcelain --untracked-files=no) { throw 'Unexpected tracked modifications' }
+          if ((Get-Content .github/qt-version -Raw).Trim() -ne '6.12.1') { throw 'Unexpected Qt version' }
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Install same official Qt archives as passing CI
+        run: |
+          $ErrorActionPreference = 'Stop'
+          python -m pip install --quiet --disable-pip-version-check py7zr
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $ver = (Get-Content .github/qt-version -Raw).Trim()
+          $qtRoot = Join-Path $env:RUNNER_TEMP "Qt\$ver\msvc2022_64"
+          python tools/install_qt_webengine.py --version $ver --platform windows --include-windows-base --target $qtRoot
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "QT_ROOT_DIR=$qtRoot" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "$qtRoot\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+      - name: Setup MSVC
+        uses: ilammy/msvc-dev-cmd@v1
+      - name: Compile and run exact release tests
+        run: |
+          $ErrorActionPreference = 'Stop'
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DDEEPTIZ_BUILD_TESTS=ON -DDEEPTIZ_NATIVE_OPTIMIZATIONS=OFF -DCMAKE_PREFIX_PATH="$env:QT_ROOT_DIR"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cmake --build build --parallel 2
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $env:QT_QPA_PLATFORM = 'offscreen'
+          ctest --test-dir build --output-on-failure
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Inspect proprietary codec build feature before redistributing
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $headers = @(Get-ChildItem (Join-Path $env:QT_ROOT_DIR 'include\QtWebEngineCore') -Recurse -Filter qtwebenginecore-config_p.h)
+          if ($headers.Count -eq 0) { throw 'Qt WebEngine proprietary codec setting cannot be verified' }
+          $values = @($headers | ForEach-Object {
+            $m = [regex]::Match((Get-Content $_.FullName -Raw), '(?m)^\s*#\s*define\s+QT_FEATURE_webengine_proprietary_codecs\s+(-?\d+)')
+            if (-not $m.Success) { throw 'Qt WebEngine codec feature missing' }
+            $m.Groups[1].Value
+          })
+          Write-Host "Qt proprietary codec configuration: $($values -join ',')"
+          if (@($values | Where-Object { $_ -ne '-1' }).Count -ne 0) { throw 'Unconfirmed proprietary codec rights: no packaged runtime upload' }
+          "QT_CODEC_PROOF=disabled" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Package exact reviewed Windows binary
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Remove-Item Env:WINDOWS_PFX_BASE64,Env:WINDOWS_PFX_PASSWORD,Env:WINDOWS_CERT_THUMBPRINT -ErrorAction SilentlyContinue
+          pwsh -NoProfile -File packaging/windows/package.ps1 -BuildDir build -Version 1.2.11 -Configuration Release
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $stage = (Resolve-Path 'dist\DeepTiz-Browser-1.2.11-win64').Path
+          foreach ($n in @('deeptiz-browser.exe','Qt6Core.dll','Qt6WebEngineCore.dll','QtWebEngineProcess.exe','qwindows.dll','icudtl.dat','qtwebengine_resources.pak','LICENSE','FONT_LICENSES.md','miniz-LICENSE.txt')) {
+            if (-not (Get-ChildItem $stage -Recurse -File -Filter $n | Select-Object -First 1)) { throw "Missing deployment item: $n" }
+          }
+          if ((Get-FileHash build\deeptiz-browser.exe -Algorithm SHA256).Hash -ne (Get-FileHash "$stage\deeptiz-browser.exe" -Algorithm SHA256).Hash) { throw 'Deployed application differs from the tested build' }
+      - name: Include Qt runtime provenance and license material
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $stage = (Resolve-Path 'dist\DeepTiz-Browser-1.2.11-win64').Path
+          $notices = Join-Path $stage 'runtime-licenses'
+          New-Item -ItemType Directory -Force $notices | Out-Null
+          $qtRoot = (Resolve-Path $env:QT_ROOT_DIR).Path
+          $licenseDirs = @(Get-ChildItem $qtRoot -Recurse -Directory -Filter LICENSES -ErrorAction SilentlyContinue)
+          $i = 0
+          foreach ($dir in $licenseDirs) {
+            $i++
+            Copy-Item $dir.FullName (Join-Path $notices "Qt-LICENSES-$i") -Recurse -Force
+          }
+          Write-Host "Qt SDK license directories copied: $i"
+          Invoke-WebRequest 'https://www.gnu.org/licenses/lgpl-3.0.txt' -OutFile (Join-Path $notices 'LGPL-3.0.txt')
+          @"
+          DeepTiz Browser 1.2.11 Windows x64 review candidate.
+          Source: https://github.com/TIZZ13/DeepTiz-Browser/tree/e76209ed5697dc54827eed152394c765f1a83adc
+          Qt base 6.12.1 from the official Qt archive installer, with matching Qt WebEngine extension.
+          Qt libraries dynamically linked. Proprietary codec feature confirmed disabled in SDK header.
+          Qt licensing: https://doc.qt.io/qt-6/licensing.html
+          Qt WebEngine third-party notices: https://doc.qt.io/qtwebengine/qtwebengine-licensing.html
+          Corresponding upstream source archives: https://download.qt.io/official_releases/qt/6.12/6.12.1/submodules/
+          Qt WebEngine sources: https://code.qt.io/cgit/qt/qtwebengine.git/
+          Qt SDK license directories copied from the downloaded official SDK: $i.
+          Qt runtime deployment by windeployqt; packaged runtime/license provenance must be reviewed before public release.
+          Microsoft Visual C++ redistributable runtime deployed by windeployqt from the licensed standard build environment.
+          Inno Setup review candidate is unsigned. No independent audit or Windows 10/11 physical-machine test is implied.
+          "@ | Set-Content (Join-Path $notices 'RUNTIME-NOTICE.txt') -Encoding utf8
+          $zip = Join-Path (Resolve-Path dist).Path 'DeepTiz-Browser-1.2.11-win64.zip'
+          Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $zip -Force
+      - name: Install pinned official Inno Setup on disposable runner
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $is = Join-Path $env:RUNNER_TEMP 'innosetup-6.7.4.exe'
+          Invoke-WebRequest 'https://github.com/jrsoftware/issrc/releases/download/is-6_7_4/innosetup-6.7.4.exe' -OutFile $is
+          if ((Get-FileHash $is -Algorithm SHA256).Hash.ToLowerInvariant() -ne 'a549929319f9120716677c685535ca4671e4b937b5fdc87e2585f32d8eb30e8c') { throw 'Inno Setup SHA-256 mismatch' }
+          $sig = Get-AuthenticodeSignature $is
+          if ($sig.Status -ne 'Valid') { throw "Inno Setup signature status: $($sig.Status)" }
+          Write-Host "Inno Setup signature verified: $($sig.SignerCertificate.Subject)"
+          $install = Start-Process -FilePath $is -ArgumentList '/SP- /VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -PassThru -Wait
+          if ($install.ExitCode -ne 0) { throw "Inno Setup installer exit: $($install.ExitCode)" }
+      - name: Build exact Inno Setup installer
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $iscc = Get-ChildItem "C:\Program Files (x86)\Inno Setup*" -Filter ISCC.exe -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $iscc) { $iscc = Get-ChildItem "$env:ProgramFiles\Inno Setup*" -Filter ISCC.exe -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1 }
+          if (-not $iscc) { throw 'ISCC.exe not found' }
+          $stage = (Resolve-Path 'dist\DeepTiz-Browser-1.2.11-win64').Path
+          $out = (Resolve-Path dist).Path
+          & $iscc.FullName "/DMyAppVersion=1.2.11" "/DSourceDir=$stage" "/DOutputDir=$out" 'packaging\windows\deeptiz.iss'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (-not (Test-Path 'dist\DeepTiz-Browser-1.2.11-win64-setup.exe')) { throw 'Expected setup not produced' }
+      - name: Smoke test extracted ZIP and real installed executable on disposable runner
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $scratch = Join-Path $env:RUNNER_TEMP 'DeepTiz-win-qa-1211'
+          New-Item -ItemType Directory -Force $scratch | Out-Null
+          $zipDir = Join-Path $scratch 'zip'
+          $setupDir = Join-Path $scratch 'installed'
+          Expand-Archive 'dist\DeepTiz-Browser-1.2.11-win64.zip' -DestinationPath $zipDir
+          $before = @{}
+          foreach ($scheme in @('http','https')) {
+            $key = "HKCU:\Software\Microsoft\Windows\Shell\Associations\UrlAssociations\$scheme\UserChoice"
+            $value = Get-ItemProperty $key -ErrorAction SilentlyContinue
+            $before[$scheme] = [string]$value.ProgId
+          }
+          $installer = (Resolve-Path 'dist\DeepTiz-Browser-1.2.11-win64-setup.exe').Path
+          $installArgs = "/SP- /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=`"$setupDir`" /TASKS= /LOG=`"$scratch\install.log`""
+          $p = Start-Process -FilePath $installer -ArgumentList $installArgs -PassThru -Wait
+          if ($p.ExitCode -ne 0) { throw "Candidate setup exit: $($p.ExitCode)" }
+          foreach ($scheme in @('http','https')) {
+            $key = "HKCU:\Software\Microsoft\Windows\Shell\Associations\UrlAssociations\$scheme\UserChoice"
+            $value = Get-ItemProperty $key -ErrorAction SilentlyContinue
+            if ($before[$scheme] -ne [string]$value.ProgId) { throw "Installer changed user choice for $scheme" }
+          }
+          $stage = (Resolve-Path 'dist\DeepTiz-Browser-1.2.11-win64').Path
+          foreach ($f in Get-ChildItem $stage -Recurse -File) {
+            $relative = $f.FullName.Substring($stage.Length + 1)
+            $expected = (Get-FileHash $f.FullName -Algorithm SHA256).Hash
+            foreach ($target in @($zipDir, $setupDir)) {
+              $copy = Join-Path $target $relative
+              if (-not (Test-Path $copy -PathType Leaf)) { throw "Missing deployed copy: $relative" }
+              if ((Get-FileHash $copy -Algorithm SHA256).Hash -ne $expected) { throw "Different deployed copy: $relative" }
+            }
+          }
+          @'
+          import http.server, json, os, pathlib, socket, subprocess, sys, threading, time, urllib.request
+          def port():
+              with socket.socket() as sock:
+                  sock.bind(("127.0.0.1", 0))
+                  return sock.getsockname()[1]
+          class Fixture(http.server.BaseHTTPRequestHandler):
+              def do_GET(self):
+                  page = b"""<!doctype html><meta charset=utf-8><title>starting</title><body>DeepTiz offline fixture<script>
+                  let v=document.createElement('video'), a=document.createElement('audio');
+                  document.title='DT-QA-PASS|vp9='+v.canPlayType('video/webm; codecs="vp9"')+
+                  '|h264='+v.canPlayType('video/mp4; codecs="avc1.42E01E"')+
+                  '|aac='+a.canPlayType('audio/mp4; codecs="mp4a.40.2"');</script>"""
+                  self.send_response(200); self.send_header("Content-Type","text/html"); self.end_headers(); self.wfile.write(page)
+              def log_message(self, *args): pass
+          web = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Fixture)
+          threading.Thread(target=web.serve_forever, daemon=True).start()
+          def smoke(exe, profile):
+              profile.mkdir(parents=True)
+              appdata = profile / 'roaming'; local = profile / 'local'
+              conf = appdata / 'DeepTiz Browser'; conf.mkdir(parents=True)
+              local.mkdir()
+              (conf/'settings.json').write_text(json.dumps({'onboardingDone':True,'setupDone':True,'language':'en','autoUpdate':False,'adblock':False,'filterLists':False,'bookmarkUpdates':False,'dohEnabled':False,'privacyPreset':'custom'}))
+              debug = port()
+              env=os.environ.copy()
+              for k in ('QT_ROOT_DIR','Qt6_DIR','Qt6_ROOT','QML2_IMPORT_PATH','QT_PLUGIN_PATH','QT_QPA_PLATFORM_PLUGIN_PATH'):
+                  env.pop(k,None)
+              env.update(APPDATA=str(appdata),LOCALAPPDATA=str(local),PATH=os.environ['SystemRoot']+'\\System32;'+os.environ['SystemRoot'],QT_QPA_PLATFORM='offscreen',QTWEBENGINE_REMOTE_DEBUGGING='127.0.0.1:'+str(debug),DEEPTIZ_SOFTWARE_GPU='1',DEEPTIZ_TEST_NOACTIVATE='1',DEEPTIZ_NO_UPDATE_PROMPT='1')
+              addr='http://127.0.0.1:'+str(web.server_port)+'/fixture'
+              with (profile/'launch.log').open('wb') as log:
+                  proc=subprocess.Popen([str(exe),addr],cwd=str(exe.parent),env=env,stdout=log,stderr=log)
+                  try:
+                      until=time.monotonic()+70
+                      while time.monotonic()<until:
+                          if proc.poll() is not None: raise RuntimeError('browser exited: '+str(proc.returncode))
+                          try:
+                              with urllib.request.urlopen('http://127.0.0.1:'+str(debug)+'/json/list',timeout=2) as reply:
+                                  targets=json.load(reply)
+                              for t in targets:
+                                  if t.get('url')==addr and t.get('title','').startswith('DT-QA-PASS|'):
+                                      return {'javascript_fixture':'pass','title':t['title'],'process_started':True}
+                          except (OSError,ValueError): pass
+                          time.sleep(.5)
+                      raise RuntimeError('packaged WebEngine did not render the offline fixture')
+                  finally:
+                      if proc.poll() is None: subprocess.run(['taskkill','/PID',str(proc.pid),'/T','/F'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,check=False)
+                      try: proc.wait(timeout=10)
+                      except subprocess.TimeoutExpired: proc.kill(); proc.wait()
+          root=pathlib.Path(sys.argv[1])
+          result={'source_commit':'e76209ed5697dc54827eed152394c765f1a83adc','runner':'Windows hosted CI (not physical Windows 10/11)','zip':smoke(root/'zip'/'deeptiz-browser.exe',root/'zip-profile'),'installed':smoke(root/'installed'/'deeptiz-browser.exe',root/'installed-profile'),'media_note':'canPlayType capability only, not complete real-media playback or DRM validation'}
+          web.shutdown()
+          pathlib.Path('dist/WINDOWS-QA.json').write_text(json.dumps(result,indent=2)+'\n')
+          print(json.dumps(result))
+          '@ | Set-Content "$scratch\smoke.py" -Encoding utf8
+          try {
+            python "$scratch\smoke.py" "$scratch"
+            if ($LASTEXITCODE -ne 0) { throw 'Packaged browser smoke test failed' }
+          } finally {
+            $uninstall = Get-ChildItem $setupDir -File -Filter 'unins*.exe' | Select-Object -First 1
+            if ($uninstall) {
+              $u = Start-Process -FilePath $uninstall.FullName -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -PassThru -Wait
+              if ($u.ExitCode -ne 0) { throw "Uninstall test exit: $($u.ExitCode)" }
+            } else { throw 'Candidate uninstaller missing' }
+            if (Test-Path (Join-Path $setupDir 'deeptiz-browser.exe')) { throw 'Uninstall left the browser executable' }
+          }
+      - name: Candidate checksums and scope
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $files = @('DeepTiz-Browser-1.2.11-win64.zip','DeepTiz-Browser-1.2.11-win64-setup.exe','WINDOWS-QA.json')
+          $lines = foreach ($n in $files) {
+            $hash = (Get-FileHash "dist\$n" -Algorithm SHA256).Hash.ToLowerInvariant()
+            "$hash  $n"
+            Write-Host "$n $((Get-Item "dist\$n").Length) bytes"
+          }
+          # Generate only the actual checksum lines (no signatures or release writes).
+          $lines | Set-Content dist\SHA256SUMS -Encoding ascii
+          if (git status --porcelain --untracked-files=no) { throw 'Tracked application source changed during build' }
+      - name: Upload review artifacts only (not GitHub Release)
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-1.2.11-candidate
+          path: |
+            dist/DeepTiz-Browser-1.2.11-win64.zip
+            dist/DeepTiz-Browser-1.2.11-win64-setup.exe
+            dist/WINDOWS-QA.json
+            dist/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 3
+          compression-level: 0
