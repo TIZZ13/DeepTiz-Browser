@@ -5,7 +5,7 @@
     window.__dtWidgetsLoaded = true;
     if (window.top !== window.self) return;
 
-    var IDS = ['clock', 'calendar', 'quote', 'day', 'focus', 'stopwatch', 'note', 'countdown'];
+    var IDS = ['clock', 'calendar', 'quote', 'day', 'focus', 'stopwatch', 'note', 'countdown', 'ai'];
     var QUOTES = [
         { text: 'Простота — предельная форма изысканности.', author: 'Леонардо да Винчи' },
         { text: 'Лучший способ предсказать будущее — создать его.', author: 'Питер Друкер' },
@@ -30,6 +30,10 @@
     var ownLayout = '';
     var hiddenIds = {};
     var hiddenSig = '';
+    // Default CSS sizes remain untouched until a user explicitly resizes a widget.
+    var BASE_SIZE = { clock:[190,190], calendar:[212,204], quote:[292,118], day:[200,126],
+        focus:[206,178], stopwatch:[206,148], note:[252,164], countdown:[206,110], ai:[304,176] };
+    var FLEX_MIN = { quote:[200,120], note:[170,110], ai:[265,170] };
     var COLLISION_GAP = 6;
     var dragging = null;
     var saveTimer = null;
@@ -43,6 +47,52 @@
     var focusState = { total: 1500, remaining: 1500, running: false, endAt: 0, done: false, lastRing: 0, lastSec: -1 };
     var swState = { running: false, startAt: 0, elapsed: 0 };
     var clockLastText = '';
+    var aiBound = false;
+    var aiBusy = false;
+    var aiReq = '';
+    var aiStateKey = 'Готов';
+    var aiTypingEnabled = true;
+    var aiTypingStyle = 'rise';
+    var aiTargetText = '';
+    var aiRenderedText = '';
+    var aiStreamRaf = 0;
+    var aiRevealAccum = 0;
+    var aiLastFrameTs = 0;
+    var aiFinalPending = false;
+    var aiWaitingPlaceholder = false;
+    var aiWordEl = null;
+    var aiExpanded = false;
+    var aiScrollRaf = 0;
+    var aiScrollTarget = 0;
+    var aiScrollLastTs = 0;
+    var aiScrollActive = false;
+    var aiScrollPos = 0;
+    var aiScrollFast = false;
+    var aiCodeMode = false;
+    var aiCopyText = '';
+    var aiPendingReady = null;
+    var aiPendingUpdate = null;
+    var aiAttachmentInfo = null;
+    var aiAttachBusy = false;
+    var aiGraphemeSegmenter = null;
+    try {
+        if (typeof Intl !== 'undefined' && Intl.Segmenter) {
+            aiGraphemeSegmenter = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
+        }
+    } catch (e) {}
+    function aiGraphemes(str) {
+        if (!str) return [];
+        if (aiGraphemeSegmenter) {
+            var out = [];
+            var segs = aiGraphemeSegmenter.segment(str);
+            var it = segs[Symbol.iterator]();
+            for (var part = it.next(); !part.done; part = it.next()) out.push(part.value.segment);
+            return out;
+        }
+        return Array.from(str);
+    }
+    var aiTargetGraphemes = [];
+    var aiRenderedGraphemeCount = 0;
 
     function pad2(n) { n = Math.floor(n); return (n < 10 ? '0' : '') + n; }
     function clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
@@ -154,6 +204,33 @@
             '<div class="widget" data-id="countdown" tabindex="0" style="--i:7" role="group" aria-label="До Нового года">' +
                 '<div class="dtw-count"><div class="dtw-count-num"><span id="dtwCountDays">--</span><small id="dtwCountWord">дней</small></div>' +
                     '<div class="dtw-cap">до Нового года</div></div>' +
+            '</div>',
+            '<div class="widget" data-id="ai" tabindex="0" style="--i:8" role="group" aria-label="DeepTiz AI">' +
+                '<div class="dtw-ai">' +
+                    '<div class="dtw-ai-head"><div class="dtw-ai-brand">DeepTiz AI</div>' +
+                        '<div class="dtw-ai-head-right"><div class="dtw-ai-state" id="dtwAiState">Готов</div>' +
+                            '<button type="button" class="dtw-ai-copy" id="dtwAiCopy" data-dtw-nodrag disabled aria-label="Скопировать текст" title="Скопировать текст">' +
+                                '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M5 15V6a2 2 0 0 1 2-2h9" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>' +
+                                '<span class="dtw-ai-copy-label">Скопировать текст</span>' +
+                            '</button>' +
+                            '<button type="button" class="dtw-ai-expand" id="dtwAiExpand" data-dtw-nodrag aria-label="Развернуть ответ" title="Развернуть">' +
+                                '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>' +
+                            '</button></div></div>' +
+                    '<div class="dtw-ai-answer dtw-ai-idle" id="dtwAiAnswer" data-dtw-nodrag tabindex="0" aria-live="polite">Спросите что угодно…</div>' +
+                    '<div class="dtw-ai-attachment" id="dtwAiAttachChip" hidden>' +
+                    '<img id="dtwAiAttachThumb" class="dtw-ai-attach-thumb" alt="" hidden>' +
+                    '<span id="dtwAiAttachExt" class="dtw-ai-attach-ext" hidden>FILE</span>' +
+                    '<div class="dtw-ai-attach-meta"><div id="dtwAiAttachName" class="dtw-ai-attach-name"></div><div id="dtwAiAttachSize" class="dtw-ai-attach-size"></div></div>' +
+                    '<button type="button" id="dtwAiAttachRemove" class="dtw-ai-attach-remove" aria-label="Убрать вложение" title="Убрать вложение">×</button>' +
+                    '</div>' +
+                    '<form class="dtw-ai-form" id="dtwAiForm" data-dtw-nodrag autocomplete="off">' +
+                        '<button type="button" id="dtwAiAttach" class="dtw-ai-attach" aria-label="Прикрепить файл" title="Прикрепить файл (или вставьте/перетащите)">' + '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21.4 11.6l-8.5 8.5a5 5 0 0 1-7.1-7.1l9.2-9.2a3.4 3.4 0 0 1 4.8 4.8l-9.2 9.2a1.8 1.8 0 0 1-2.5-2.5l8.1-8.1" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>' + '</button>' +
+                        '<input type="text" id="dtwAiInput" class="dtw-ai-input" maxlength="500" placeholder="Спросите что угодно…" spellcheck="false">' +
+                        '<button type="submit" id="dtwAiSend" class="dtw-ai-send" aria-label="Спросить">' +
+                            '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>' +
+                        '</button>' +
+                    '</form>' +
+                '</div>' +
             '</div>'
         ].join('');
 
@@ -162,6 +239,15 @@
             var map = { root: root };
             root.querySelectorAll('[id]').forEach(function (n) { map[n.id] = n; });
             els[id] = map;
+            ['nw','ne','sw','se'].forEach(function (corner) {
+                var grip = document.createElement('button');
+                grip.type = 'button';
+                grip.className = 'dtw-resize-grip dtw-resize-' + corner;
+                grip.dataset.corner = corner;
+                grip.setAttribute('data-dtw-nodrag', '');
+                grip.tabIndex = corner === 'se' ? 0 : -1;
+                root.appendChild(grip);
+            });
         });
         // Некоторые элементы без id (иконка/текст) достаём по селекторам.
         els.day.ring = els.day.dtwDayRing;
@@ -244,6 +330,864 @@
                 try { localStorage.setItem('deeptiz.widget.note', els.note.dtwNote.value); } catch (e) {}
             }, 300);
         });
+        if (els.ai.dtwAiForm) {
+            els.ai.dtwAiForm.addEventListener('submit', function (e) {
+                e.preventDefault();
+                submitAi();
+            });
+        }
+        var aiAttachBtn = document.getElementById('dtwAiAttach');
+        if (aiAttachBtn) {
+            aiAttachBtn.addEventListener('click', function (e) {
+                e.preventDefault();
+                pickAiAttachmentUi();
+            });
+        }
+        var aiAttachRemoveBtn = document.getElementById('dtwAiAttachRemove');
+        if (aiAttachRemoveBtn) {
+            aiAttachRemoveBtn.addEventListener('click', function (e) {
+                e.preventDefault();
+                if (aiBusy || aiAttachBusy) return;
+                clearAiAttachmentUi(true);
+            });
+        }
+        if (els.ai && els.ai.root) {
+            var aiDropBox = els.ai.root.querySelector('.dtw-ai') || els.ai.root;
+            var aiDropClear = function () { if (aiDropBox) aiDropBox.classList.remove('dtw-ai-dropping'); };
+            var aiDropHasFile = function (dt) {
+                if (!dt) return false;
+                if (dt.files && dt.files.length) return true;
+                if (dt.items) {
+                    for (var i = 0; i < dt.items.length; i++) {
+                        if (dt.items[i].kind === 'file') return true;
+                    }
+                }
+                return false;
+            };
+            var aiTakeFile = function (dt) {
+                if (!dt) return null;
+                if (dt.files && dt.files.length) return dt.files[0];
+                if (dt.items) {
+                    for (var i = 0; i < dt.items.length; i++) {
+                        if (dt.items[i].kind === 'file') {
+                            var f = dt.items[i].getAsFile();
+                            if (f) return f;
+                        }
+                    }
+                }
+                return null;
+            };
+            els.ai.root.addEventListener('paste', function (e) {
+                if (aiBusy || aiAttachBusy) return;
+                if (!e.clipboardData) return;
+                var f = aiTakeFile(e.clipboardData);
+                if (!f) return;
+                e.preventDefault();
+                readAiFileAttachment(f, true);
+            });
+            ['dragenter', 'dragover'].forEach(function (evName) {
+                els.ai.root.addEventListener(evName, function (e) {
+                    if (aiBusy || aiAttachBusy) return;
+                    if (!aiDropHasFile(e.dataTransfer)) return;
+                    e.preventDefault();
+                    if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
+                    if (aiDropBox) aiDropBox.classList.add('dtw-ai-dropping');
+                });
+            });
+            els.ai.root.addEventListener('dragleave', function (e) {
+                if (!aiDropBox) return;
+                if (e.relatedTarget && els.ai.root.contains(e.relatedTarget)) return;
+                aiDropClear();
+            });
+            els.ai.root.addEventListener('drop', function (e) {
+                if (!aiDropHasFile(e.dataTransfer)) return;
+                e.preventDefault();
+                aiDropClear();
+                if (aiBusy || aiAttachBusy) return;
+                var f = aiTakeFile(e.dataTransfer);
+                if (f) readAiFileAttachment(f, false);
+            });
+        }
+        if (els.ai.dtwAiExpand) {
+            els.ai.dtwAiExpand.addEventListener('click', function (e) {
+                e.preventDefault();
+                e.stopPropagation();
+                toggleAiExpanded();
+            });
+        }
+        if (els.ai.dtwAiCopy) {
+            els.ai.dtwAiCopy.addEventListener('click', function (e) {
+                e.preventDefault();
+                e.stopPropagation();
+                copyAiAnswer();
+            });
+        }
+        if (els.ai.dtwAiAnswer) {
+            els.ai.dtwAiAnswer.addEventListener('wheel', aiWheel, { passive: false });
+        }
+        document.addEventListener('keydown', function (e) {
+            if (e.key === 'Escape' && aiExpanded) {
+                e.preventDefault();
+                e.stopPropagation();
+                toggleAiExpanded(false);
+            }
+        }, true);
+    }
+
+    function setAiState(key) {
+        aiStateKey = key;
+        if (els.ai && els.ai.dtwAiState) els.ai.dtwAiState.textContent = T(key);
+    }
+
+    function setAiBusy(on) {
+        aiBusy = !!on;
+        if (els.ai && els.ai.root) els.ai.root.classList.toggle('dtw-ai-busy', aiBusy);
+        if (els.ai && els.ai.dtwAiInput) els.ai.dtwAiInput.disabled = aiBusy;
+        if (els.ai && els.ai.dtwAiSend) els.ai.dtwAiSend.disabled = aiBusy;
+        var attachBtn = document.getElementById('dtwAiAttach');
+        if (attachBtn) attachBtn.disabled = aiBusy || aiAttachBusy;
+        var rmBtn = document.getElementById('dtwAiAttachRemove');
+        if (rmBtn) rmBtn.disabled = aiBusy || aiAttachBusy;
+        if (aiBusy && els.ai && els.ai.root) {
+            var dropBox = els.ai.root.querySelector('.dtw-ai');
+            if (dropBox) dropBox.classList.remove('dtw-ai-dropping');
+        }
+        if (aiBusy) {
+            setAiState('');
+        } else if (!aiStateKey) {
+            setAiState('Готов');
+        }
+    }
+
+    function aiStopScroll(resetTarget) {
+        if (aiScrollRaf) { cancelAnimationFrame(aiScrollRaf); aiScrollRaf = 0; }
+        aiScrollLastTs = 0;
+        aiScrollActive = false;
+        aiScrollFast = false;
+        if (resetTarget) { aiScrollTarget = 0; aiScrollPos = 0; }
+    }
+
+    function aiScrollTo(target, fast) {
+        if (!els.ai || !els.ai.dtwAiAnswer) return;
+        var box = els.ai.dtwAiAnswer;
+        aiScrollFast = !!fast;
+        var max = Math.max(0, box.scrollHeight - box.clientHeight);
+        if (!aiScrollActive) {
+            aiScrollActive = true;
+            aiScrollLastTs = 0;
+            aiScrollTarget = box.scrollTop;
+            aiScrollPos = box.scrollTop;
+        }
+        aiScrollTarget = clamp(Number(target) || 0, 0, max);
+        if (!aiScrollRaf) aiScrollRaf = requestAnimationFrame(aiSmoothScrollStep);
+    }
+
+    function aiSmoothScrollStep(ts) {
+        aiScrollRaf = 0;
+        if (!els.ai || !els.ai.dtwAiAnswer) { aiStopScroll(false); return; }
+        var box = els.ai.dtwAiAnswer;
+        var dt = aiScrollLastTs ? clamp(ts - aiScrollLastTs, 8, 64) : 16;
+        aiScrollLastTs = ts;
+        var max = Math.max(0, box.scrollHeight - box.clientHeight);
+        if (aiScrollTarget > max) aiScrollTarget = max;
+        if (aiScrollTarget < 0) aiScrollTarget = 0;
+        aiScrollPos = clamp(aiScrollPos, 0, max);
+        var diff = aiScrollTarget - aiScrollPos;
+        if (Math.abs(diff) < 0.1) {
+            aiScrollPos = aiScrollTarget;
+            box.scrollTop = aiScrollPos;
+            aiStopScroll(false);
+            return;
+        }
+        // Мягкое длинное затухание: колесо двигает цель маленькими шагами,
+        // а лента догоняет её без рывков. Дробную позицию копим отдельно,
+        // иначе округление scrollTop до целых пикселей съедает шаги у цели.
+        var tau = aiScrollFast ? 95 : 260;
+        var cap = aiScrollFast ? 0.34 : 0.16;
+        var floor = aiScrollFast ? 0.025 : 0.012;
+        var ease = 1 - Math.exp(-dt / tau);
+        aiScrollPos += diff * Math.min(cap, Math.max(floor, ease));
+        box.scrollTop = aiScrollPos;
+        aiScrollRaf = requestAnimationFrame(aiSmoothScrollStep);
+    }
+
+    function aiWheel(e) {
+        if (!els.ai || !els.ai.dtwAiAnswer) return;
+        var box = els.ai.dtwAiAnswer;
+        var max = Math.max(0, box.scrollHeight - box.clientHeight);
+        if (e.ctrlKey || e.metaKey || max <= 0) return;
+        e.preventDefault();
+        var unit = e.deltaMode === 1 ? 20 : (e.deltaMode === 2 ? Math.max(40, box.clientHeight * 0.9) : 1);
+        if (!aiScrollActive) {
+            aiScrollActive = true;
+            aiScrollLastTs = 0;
+            aiScrollTarget = box.scrollTop;
+            aiScrollPos = box.scrollTop;
+        }
+        aiScrollFast = false;
+        aiScrollTarget = clamp(aiScrollTarget + e.deltaY * unit * 0.24, 0, max);
+        if (!aiScrollRaf) aiScrollRaf = requestAnimationFrame(aiSmoothScrollStep);
+    }
+
+    function toggleAiExpanded(open) {
+        if (!els.ai || !els.ai.root) return;
+        aiExpanded = (typeof open === 'boolean') ? open : !aiExpanded;
+        els.ai.root.classList.toggle('dtw-ai-expanded', aiExpanded);
+        if (layer) layer.classList.toggle('dtw-ai-reading', aiExpanded);
+        var btn = els.ai.dtwAiExpand;
+        if (btn) {
+            var label = T(aiExpanded ? 'Свернуть' : 'Развернуть');
+            btn.setAttribute('aria-label', label);
+            btn.title = label;
+            btn.classList.toggle('active', aiExpanded);
+        }
+        if (els.ai && els.ai.dtwAiAnswer) {
+            aiStopScroll(false);
+            aiScrollTarget = els.ai.dtwAiAnswer.scrollTop;
+            aiScrollPos = aiScrollTarget;
+        }
+    }
+
+    function stopAiReveal() {
+        if (aiStreamRaf) { cancelAnimationFrame(aiStreamRaf); aiStreamRaf = 0; }
+        aiRevealAccum = 0;
+        aiLastFrameTs = 0;
+        aiTargetText = '';
+        aiTargetGraphemes = [];
+        aiRenderedText = '';
+        aiRenderedGraphemeCount = 0;
+        aiFinalPending = false;
+        aiWaitingPlaceholder = false;
+        aiWordEl = null;
+    }
+
+    function stopAiRevealKeepTarget() {
+        if (aiStreamRaf) { cancelAnimationFrame(aiStreamRaf); aiStreamRaf = 0; }
+        aiRevealAccum = 0;
+        aiLastFrameTs = 0;
+        aiRenderedText = '';
+        aiRenderedGraphemeCount = 0;
+        aiFinalPending = false;
+        aiWaitingPlaceholder = false;
+        aiCodeMode = false;
+        aiWordEl = null;
+        aiStopScroll(false);
+    }
+
+    function aiFail(message) {
+        aiReq = '';
+        stopAiReveal();
+        aiCopyText = '';
+        aiCodeMode = false;
+        setAiCopyEnabled(false);
+        aiPendingReady = null;
+        aiPendingUpdate = null;
+        aiStopScroll(true);
+        setAiBusy(false);
+        setAiState('Ошибка');
+        if (els.ai && els.ai.dtwAiAnswer) {
+            var box = els.ai.dtwAiAnswer;
+            box.classList.remove('dtw-ai-idle', 'dtw-ai-loading');
+            box.classList.add('dtw-ai-error');
+            box.textContent = message;
+        }
+    }
+
+    function aiTextNodeWithChars(units, startIndex, count) {
+        if (!els.ai || !els.ai.dtwAiAnswer) return;
+        var box = els.ai.dtwAiAnswer;
+        var nearBottom = (box.scrollHeight - box.scrollTop - box.clientHeight) < 30;
+        var frag = document.createDocumentFragment();
+        var animated = [];
+        var c = 0;
+        for (var i = startIndex; i < startIndex + count && i < units.length; ++i) {
+            var ch = units[i];
+            if (/\s/.test(ch)) {
+                frag.appendChild(document.createTextNode(ch));
+                aiWordEl = null;
+                continue;
+            }
+            if (!aiWordEl || !aiWordEl.parentNode) {
+                aiWordEl = document.createElement('span');
+                aiWordEl.className = 'dtw-ai-word';
+                frag.appendChild(aiWordEl);
+            }
+            var sp = document.createElement('span');
+            sp.className = 'dtw-ai-ch dtw-ai-new';
+            sp.textContent = ch;
+            if (aiTypingEnabled) sp.style.setProperty('--dt-i', String(Math.min(c, 7)));
+            aiWordEl.appendChild(sp);
+            animated.push(sp);
+            ++c;
+        }
+        box.appendChild(frag);
+        if (animated.length) {
+            setTimeout(function () {
+                for (var k = 0; k < animated.length; ++k) animated[k].classList.remove('dtw-ai-new');
+            }, 1450);
+        }
+        if (nearBottom) {
+            var maxScroll = Math.max(0, box.scrollHeight - box.clientHeight);
+            if (!(aiScrollActive && aiScrollTarget < maxScroll - 5)) aiScrollTo(box.scrollHeight, true);
+        }
+    }
+
+    function finishAiTyping() {
+        if (!els.ai || !els.ai.dtwAiAnswer) return false;
+        if (aiFinalPending && aiRenderedGraphemeCount >= aiTargetGraphemes.length) {
+            stopAiReveal();
+            aiReq = '';
+            if (!aiBusy) setAiState('Готов');
+            var box = els.ai.dtwAiAnswer;
+            box.classList.remove('dtw-ai-loading', 'dtw-ai-error', 'dtw-ai-idle');
+            setAiCopyEnabled(true);
+            return true;
+        }
+        return false;
+    }
+
+    function aiRevealTick(ts) {
+        aiStreamRaf = 0;
+        if (!els.ai || !els.ai.dtwAiAnswer) return;
+        if (!aiBusy && !aiFinalPending) return;
+        var box = els.ai.dtwAiAnswer;
+        var backlog = aiTargetGraphemes.length - aiRenderedGraphemeCount;
+        if (backlog > 0) {
+            if (aiWaitingPlaceholder) {
+                box.textContent = '';
+                aiWordEl = null;
+                aiWaitingPlaceholder = false;
+            }
+            setAiState('Пишет…');
+            var dt = aiLastFrameTs ? clamp(ts - aiLastFrameTs, 8, 80) : 16;
+            aiLastFrameTs = ts;
+            var maxCount = aiFinalPending ? 36 : 10;
+            var rate = aiFinalPending ? 520 : 140;
+            if (backlog > 400) rate += aiFinalPending ? 320 : 80;
+            if (backlog > 1000) rate += aiFinalPending ? 360 : 140;
+            aiRevealAccum += rate * dt / 1000;
+            var count = Math.min(backlog, maxCount, Math.floor(aiRevealAccum));
+            if (count <= 0) {
+                count = 0;
+            } else {
+                aiRevealAccum -= count;
+                aiTextNodeWithChars(aiTargetGraphemes, aiRenderedGraphemeCount, count);
+                aiRenderedGraphemeCount += count;
+                aiRenderedText = aiTargetGraphemes.slice(0, aiRenderedGraphemeCount).join('');
+            }
+            if (finishAiTyping()) return;
+            if (aiRenderedGraphemeCount < aiTargetGraphemes.length || (aiFinalPending && aiRenderedGraphemeCount < aiTargetGraphemes.length)) {
+                aiStreamRaf = requestAnimationFrame(aiRevealTick);
+            } else {
+                aiLastFrameTs = 0;
+            }
+        } else if (finishAiTyping()) {
+            return;
+        } else if (aiFinalPending) {
+            aiStreamRaf = requestAnimationFrame(aiRevealTick);
+        } else {
+            aiLastFrameTs = 0;
+        }
+    }
+
+    function kickAiReveal() {
+        if (!aiStreamRaf && (aiBusy || aiFinalPending)) aiStreamRaf = requestAnimationFrame(aiRevealTick);
+    }
+
+    function aiCopyLegacy(text) {
+        var ta = document.createElement('textarea');
+        ta.value = text;
+        ta.setAttribute('readonly', '');
+        ta.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0;';
+        document.body.appendChild(ta);
+        ta.focus();
+        ta.select();
+        var ok = false;
+        try { ok = document.execCommand('copy'); } catch (e) {}
+        if (ta.parentNode) ta.parentNode.removeChild(ta);
+        return ok;
+    }
+
+    function aiCopyWrite(text) {
+        function localFallback() {
+            if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+                return navigator.clipboard.writeText(text).then(function () { return true; }, function () {
+                    if (aiCopyLegacy(text)) return true;
+                    throw new Error('copy failed');
+                });
+            }
+            if (aiCopyLegacy(text)) return Promise.resolve(true);
+            return Promise.reject(new Error('copy failed'));
+        }
+        try {
+            if (window.deep && typeof window.deep.copyTextToClipboard === 'function') {
+                var r = window.deep.copyTextToClipboard(text);
+                if (r && typeof r.then === 'function') {
+                    return r.then(function (ok) {
+                        return ok ? true : localFallback();
+                    }, function () { return localFallback(); });
+                }
+                if (r) return Promise.resolve(true);
+            }
+        } catch (e) {}
+        return localFallback();
+    }
+
+    function setAiCopyEnabled(on) {
+        if (!els.ai || !els.ai.dtwAiCopy) return;
+        els.ai.dtwAiCopy.disabled = !on;
+        els.ai.dtwAiCopy.classList.toggle('ready', !!on);
+    }
+
+    function aiPlainCopyText() {
+        var raw = aiCopyText || '';
+        raw = raw.replace(/```[^\n`]*\n?/g, '').replace(/```/g, '');
+        raw = raw.replace(/\n{3,}/g, '\n\n').trim();
+        return raw;
+    }
+
+    function aiFlashCopyButton(btn, labelEl, ok) {
+        if (!btn) return;
+        btn.classList.toggle('copied', ok !== false);
+        if (labelEl) labelEl.textContent = ok === false ? T('Не удалось скопировать') : T('Скопировано');
+        clearTimeout(btn._copyTimer);
+        btn._copyTimer = setTimeout(function () {
+            btn.classList.remove('copied');
+            if (labelEl) {
+                var base = T(labelEl.classList.contains('dtw-ai-copy-label') ? 'Скопировать текст' : 'Скопировать код');
+                labelEl.textContent = base;
+            }
+        }, 1600);
+    }
+
+    function copyAiAnswer() {
+        var text = aiPlainCopyText();
+        if (!text || !els.ai || !els.ai.dtwAiCopy) return;
+        var btn = els.ai.dtwAiCopy;
+        var label = btn.querySelector('.dtw-ai-copy-label');
+        aiCopyWrite(text).then(function () {
+            aiFlashCopyButton(btn, label, true);
+        }).catch(function () {
+            aiFlashCopyButton(btn, label, false);
+        });
+    }
+
+    function aiAppendCodeBlock(box, lang, code) {
+        var wrap = document.createElement('div');
+        wrap.className = 'dtw-ai-code';
+        var head = document.createElement('div');
+        head.className = 'dtw-ai-code-head';
+        var langEl = document.createElement('span');
+        langEl.className = 'dtw-ai-code-lang';
+        var langText = (lang || '').trim();
+        langEl.textContent = langText || 'code';
+        var btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'dtw-ai-code-copy';
+        btn.setAttribute('data-dtw-nodrag', '');
+        btn.setAttribute('aria-label', T('Скопировать код'));
+        btn.textContent = T('Скопировать код');
+        var codeText = (code || '').replace(/\n+$/, '');
+        btn.addEventListener('click', function (e) {
+            e.preventDefault();
+            e.stopPropagation();
+            aiCopyWrite(codeText).then(function () {
+                aiFlashCopyButton(btn, btn, true);
+            }).catch(function () {
+                aiFlashCopyButton(btn, btn, false);
+            });
+        });
+        head.appendChild(langEl);
+        head.appendChild(btn);
+        var pre = document.createElement('pre');
+        var codeEl = document.createElement('code');
+        codeEl.textContent = codeText;
+        pre.appendChild(codeEl);
+        wrap.appendChild(head);
+        wrap.appendChild(pre);
+        box.appendChild(wrap);
+    }
+
+    function aiRenderFormatted(box, text) {
+        box.textContent = '';
+        aiWordEl = null;
+        var fence = /```([^\n`]*)\n?([\s\S]*?)(?:```|$)/g;
+        var last = 0;
+        var m;
+        while ((m = fence.exec(text)) !== null) {
+            var before = text.slice(last, m.index);
+            if (before) {
+                var cleanBefore = before.replace(/^\n+/, '').replace(/\n+$/, '');
+                if (cleanBefore) box.appendChild(document.createTextNode(cleanBefore + '\n'));
+            }
+            aiAppendCodeBlock(box, m[1], m[2]);
+            last = fence.lastIndex;
+            if (m[0].length === 0) fence.lastIndex++;
+        }
+        var tail = text.slice(last).replace(/^\n+/, '');
+        if (tail) box.appendChild(document.createTextNode(tail));
+    }
+
+    function updateAiTarget(text) {
+        if (!els.ai || !els.ai.dtwAiAnswer) return;
+        if (!aiBusy && !aiFinalPending) return;
+        var box = els.ai.dtwAiAnswer;
+        var wasCode = aiCodeMode;
+        if (aiRenderedText && text.indexOf(aiRenderedText) !== 0) {
+            stopAiRevealKeepTarget();
+            box.textContent = '';
+            aiWordEl = null;
+            aiStopScroll(true);
+            box.scrollTop = 0;
+        }
+        if (text.indexOf('```') >= 0) {
+            if (aiStreamRaf) { cancelAnimationFrame(aiStreamRaf); aiStreamRaf = 0; }
+            aiRevealAccum = 0;
+            aiLastFrameTs = 0;
+            aiRenderedText = '';
+            aiRenderedGraphemeCount = 0;
+            aiFinalPending = false;
+            aiWaitingPlaceholder = false;
+            aiWordEl = null;
+            aiCodeMode = true;
+            aiTargetText = text;
+            aiTargetGraphemes = [];
+            aiStopScroll(true);
+            box.scrollTop = 0;
+            aiRenderFormatted(box, text);
+            setAiState('Пишет…');
+            return;
+        }
+        if (wasCode) {
+            box.textContent = '';
+            aiWordEl = null;
+            aiStopScroll(true);
+            box.scrollTop = 0;
+        }
+        aiCodeMode = false;
+        aiTargetText = text;
+        aiTargetGraphemes = aiGraphemes(text);
+        if (aiWaitingPlaceholder) {
+            box.textContent = '';
+            aiWordEl = null;
+            aiWaitingPlaceholder = false;
+            aiStopScroll(true);
+            box.scrollTop = 0;
+        }
+        kickAiReveal();
+    }
+
+    function applyAiAnswer(reqId, answer, error) {
+        if (!reqId || reqId !== aiReq) return;
+        if (error) { aiFail(error); return; }
+        aiCopyText = answer || '';
+        updateAiTarget(answer || '');
+        if (aiAttachmentInfo) clearAiAttachmentUi(false);
+        if (els.ai && els.ai.dtwAiInput) els.ai.dtwAiInput.value = '';
+        if (aiCodeMode) {
+            setAiBusy(false);
+            setAiState('Готов');
+            var cbox = els.ai.dtwAiAnswer;
+            if (cbox) cbox.classList.remove('dtw-ai-loading', 'dtw-ai-error', 'dtw-ai-idle');
+            aiFinalPending = false;
+            aiReq = '';
+            setAiCopyEnabled(true);
+            return;
+        }
+        aiFinalPending = true;
+        setAiBusy(false);
+        setAiState('Пишет…');
+        kickAiReveal();
+        finishAiTyping();
+    }
+
+    function bindAiBridge() {
+        if (aiBound || !window.deep) return;
+        var d = window.deep;
+        if (!d.aiAnswerReady || typeof d.aiAnswerReady.connect !== 'function') return;
+        try {
+            if (d.aiAnswerUpdate && typeof d.aiAnswerUpdate.connect === 'function') {
+                d.aiAnswerUpdate.connect(function (reqId, text) {
+                    if (!reqId || !aiBusy) return;
+                    if (reqId !== aiReq) {
+                        if (!aiReq) aiPendingUpdate = { reqId: String(reqId), text: text || '' };
+                        return;
+                    }
+                    updateAiTarget(text || '');
+                });
+            }
+            d.aiAnswerReady.connect(function (reqId, answer, error) {
+                if (!reqId) return;
+                if (!aiReq && aiBusy) {
+                    aiPendingReady = { reqId: String(reqId), answer: answer || '', error: error || '' };
+                    return;
+                }
+                applyAiAnswer(reqId, answer, error);
+            });
+            aiBound = true;
+        } catch (e) {}
+    }
+
+    function aiFormatFileSize(bytes) {
+        var n = Number(bytes) || 0;
+        if (n < 1024) return n + ' Б';
+        if (n < 1024 * 1024) return (n / 1024).toFixed(n < 10240 ? 1 : 0) + ' КБ';
+        return (n / (1024 * 1024)).toFixed(1) + ' МБ';
+    }
+    function renderAiAttachment() {
+        var chip = document.getElementById('dtwAiAttachChip');
+        if (!chip) return;
+        var thumb = document.getElementById('dtwAiAttachThumb');
+        var ext = document.getElementById('dtwAiAttachExt');
+        var nameEl = document.getElementById('dtwAiAttachName');
+        var sizeEl = document.getElementById('dtwAiAttachSize');
+        var root = document.querySelector('.widget[data-id="ai"]');
+        if (root) root.classList.toggle('dtw-ai-has-attachment', !!aiAttachmentInfo);
+        if (!aiAttachmentInfo) {
+            chip.hidden = true;
+            return;
+        }
+        chip.hidden = false;
+        if (nameEl) nameEl.textContent = aiAttachmentInfo.name || 'Файл';
+        if (sizeEl) sizeEl.textContent = aiFormatFileSize(aiAttachmentInfo.size);
+        if (aiAttachmentInfo.thumb && thumb) {
+            thumb.src = aiAttachmentInfo.thumb;
+            thumb.hidden = false;
+            if (ext) ext.hidden = true;
+        } else {
+            if (thumb) {
+                thumb.removeAttribute('src');
+                thumb.hidden = true;
+            }
+            if (ext) {
+                var parts = (aiAttachmentInfo.name || '').split('.');
+                var e = parts.length > 1 ? parts.pop() : '';
+                e = (e || aiAttachmentInfo.kind || 'FILE').toUpperCase();
+                if (e.length > 5) e = e.slice(0, 5);
+                ext.textContent = e;
+                ext.hidden = false;
+            }
+        }
+    }
+    function setAiAttachBusy(on) {
+        aiAttachBusy = !!on;
+        var btn = document.getElementById('dtwAiAttach');
+        if (btn) btn.disabled = aiAttachBusy || aiBusy;
+        var rm = document.getElementById('dtwAiAttachRemove');
+        if (rm) rm.disabled = aiAttachBusy || aiBusy;
+    }
+    function clearAiAttachmentUi(clearBridge) {
+        aiAttachmentInfo = null;
+        renderAiAttachment();
+        if (clearBridge && window.deep && typeof window.deep.clearAiAttachment === 'function') {
+            try { window.deep.clearAiAttachment(); } catch (e) {}
+        }
+    }
+    function applyAiAttachmentResult(res) {
+        if (!res) return;
+        if (res.cancelled) return;
+        if (!res.ok) {
+            aiFail(res.error || 'Не удалось прикрепить файл.');
+            return;
+        }
+        aiAttachmentInfo = {
+            name: res.name || 'Файл',
+            mime: res.mime || '',
+            kind: res.kind || 'file',
+            size: Number(res.size) || 0,
+            thumb: res.thumb || ''
+        };
+        renderAiAttachment();
+    }
+    function applyAiAttachmentPromise(p) {
+        setAiAttachBusy(true);
+        if (p && typeof p.then === 'function') {
+            p.then(function (res) {
+                applyAiAttachmentResult(res);
+                setAiAttachBusy(false);
+            }, function () {
+                setAiAttachBusy(false);
+                aiFail('Не удалось прикрепить файл.');
+            });
+        } else {
+            applyAiAttachmentResult(p);
+            setAiAttachBusy(false);
+        }
+    }
+    function pickAiAttachmentUi() {
+        if (aiBusy || aiAttachBusy) return;
+        if (!window.deep || typeof window.deep.pickAiAttachment !== 'function') {
+            aiFail('DeepTiz AI временно недоступен.');
+            return;
+        }
+        try {
+            applyAiAttachmentPromise(window.deep.pickAiAttachment());
+        } catch (e) {
+            setAiAttachBusy(false);
+            aiFail('Не удалось открыть выбор файла.');
+        }
+    }
+    function setAiAttachmentFromBase64(name, mime, b64) {
+        if (aiBusy || aiAttachBusy) return;
+        if (!window.deep || typeof window.deep.setAiAttachmentData !== 'function') {
+            aiFail('DeepTiz AI временно недоступен.');
+            return;
+        }
+        try {
+            applyAiAttachmentPromise(window.deep.setAiAttachmentData(name || 'clipboard.png', mime || 'application/octet-stream', b64 || ''));
+        } catch (e) {
+            setAiAttachBusy(false);
+            aiFail('Не удалось прикрепить файл.');
+        }
+    }
+    function readAiFileAttachment(file, fromPaste) {
+        if (!file) return;
+        if (aiBusy || aiAttachBusy) return;
+        if (file.size > 20 * 1024 * 1024) {
+            aiFail('Файл больше 20 МБ.');
+            return;
+        }
+        // A single 20 MiB file previously crossed the WebChannel as one
+        // ~27 MiB Base64 string, creating multiple native/renderer copies.
+        // Slice the file into bounded requests; only finalize after the
+        // original bytes have been collected and checked by the bridge.
+        if (file.size > 1024 * 1024 && window.deep &&
+            typeof window.deep.beginAiAttachmentTransfer === 'function' &&
+            typeof window.deep.appendAiAttachmentTransfer === 'function') {
+            var bridge = window.deep;
+            var token = '';
+            var offset = 0;
+            var chunk = 1024 * 1024;
+            setAiAttachBusy(true);
+            var fail = function () {
+                if (token) {
+                    try { bridge.cancelAiAttachmentTransfer(token); } catch (e) {}
+                }
+                setAiAttachBusy(false);
+                aiFail('Не удалось прикрепить файл.');
+            };
+            var readChunk = function () {
+                var end = Math.min(file.size, offset + chunk);
+                var reader = new FileReader();
+                reader.onerror = fail;
+                reader.onload = async function () {
+                    try {
+                        var m = String(reader.result || '').match(/^data:([^;,]*)(?:;[^,]*)?;base64,(.*)$/);
+                        if (!m || !m[2]) { fail(); return; }
+                        if (!token) {
+                            token = await bridge.beginAiAttachmentTransfer(
+                                file.name || (fromPaste ? 'clipboard.png' : 'file'),
+                                m[1] || file.type || 'application/octet-stream',
+                                file.size);
+                            if (!token) { fail(); return; }
+                        }
+                        var res = await bridge.appendAiAttachmentTransfer(token, m[2]);
+                        if (!res || !res.ok) {
+                            if (res) applyAiAttachmentResult(res);
+                            else aiFail('Не удалось прикрепить файл.');
+                            try { bridge.cancelAiAttachmentTransfer(token); } catch (e) {}
+                            setAiAttachBusy(false);
+                            return;
+                        }
+                        if (res.done) {
+                            applyAiAttachmentResult(res);
+                            setAiAttachBusy(false);
+                            return;
+                        }
+                        offset = end;
+                        if (offset >= file.size) { fail(); return; }
+                        readChunk();
+                    } catch (e) { fail(); }
+                };
+                try { reader.readAsDataURL(file.slice(offset, end, file.type)); } catch (e) { fail(); }
+            };
+            readChunk();
+            return;
+        }
+        var reader = new FileReader();
+        reader.onload = function () {
+            var dataUrl = String(reader.result || '');
+            var m = dataUrl.match(/^data:([^;,]*)(?:;[^,]*)?;base64,(.*)$/);
+            var mime = (m && m[1]) ? m[1] : (file.type || 'application/octet-stream');
+            var b64 = m ? m[2] : '';
+            if (!b64) { aiFail('Не удалось прочитать файл.'); return; }
+            setAiAttachmentFromBase64(file.name || (fromPaste ? 'clipboard.png' : 'file'), mime, b64);
+        };
+        reader.onerror = function () { aiFail('Не удалось прочитать файл.'); };
+        try { reader.readAsDataURL(file); } catch (e) { aiFail('Не удалось прочитать файл.'); }
+    }
+    function setAiLoadingPlaceholder() {
+        var box = els.ai && els.ai.dtwAiAnswer;
+        if (!box) return;
+        var label = T('Секунду…');
+        box.textContent = '';
+        var sr = document.createElement('span');
+        sr.className = 'dtw-ai-sr';
+        sr.textContent = label;
+        var visual = document.createElement('span');
+        visual.className = 'dtw-ai-loading-visual';
+        visual.setAttribute('aria-hidden', 'true');
+        Array.from(label).forEach(function (ch, i) {
+            var sp = document.createElement('span');
+            sp.className = (ch === '…' || ch === '.') ? 'dtw-ai-loading-dot' : 'dtw-ai-loading-ch';
+            sp.style.setProperty('--i', String(i));
+            sp.textContent = ch;
+            visual.appendChild(sp);
+        });
+        box.appendChild(sr);
+        box.appendChild(visual);
+    }
+
+    function submitAi() {
+        if (aiBusy) return;
+        bindAiBridge();
+        aiReq = '';
+        aiPendingReady = null;
+        aiPendingUpdate = null;
+        aiCopyText = '';
+        aiCodeMode = false;
+        setAiCopyEnabled(false);
+        var q = (els.ai.dtwAiInput.value || '').trim();
+        if (!q && !aiAttachmentInfo) { els.ai.dtwAiInput.focus(); return; }
+        if (!window.deep || typeof window.deep.askAi !== 'function') {
+            aiFail(T('DeepTiz AI временно недоступен.'));
+            return;
+        }
+        var box = els.ai.dtwAiAnswer;
+        stopAiReveal();
+        aiStopScroll(true);
+        if (box) box.scrollTop = 0;
+        aiWaitingPlaceholder = true;
+        box.classList.remove('dtw-ai-idle', 'dtw-ai-error', 'dtw-ai-loading');
+        box.classList.add('dtw-ai-loading');
+        setAiLoadingPlaceholder();
+        setAiBusy(true);
+        var p;
+        try { p = window.deep.askAi(q); }
+        catch (e) { aiFail(T('Не удалось отправить запрос. Попробуйте ещё раз.')); return; }
+        function acceptRid(rid) {
+            if (!aiBusy) return;
+            if (!rid) { aiFail(T('Не удалось отправить запрос. Попробуйте ещё раз.')); return; }
+            aiReq = String(rid);
+            if (aiAttachmentInfo) clearAiAttachmentUi(false);
+            if (aiPendingUpdate && aiPendingUpdate.reqId === aiReq) {
+                var pu = aiPendingUpdate;
+                aiPendingUpdate = null;
+                updateAiTarget(pu.text);
+            }
+            if (aiPendingReady && aiPendingReady.reqId === aiReq) {
+                var pr = aiPendingReady;
+                aiPendingReady = null;
+                applyAiAnswer(pr.reqId, pr.answer, pr.error);
+            }
+        }
+        if (p && typeof p.then === 'function') {
+            p.then(acceptRid).catch(function () {
+                if (aiBusy) aiFail(T('Не удалось отправить запрос. Попробуйте ещё раз.'));
+            });
+        } else {
+            acceptRid(p);
+        }
     }
 
     /* ----------------------------- геометрия и drag ---------------------------- */
@@ -260,17 +1204,61 @@
         if (id === 'stopwatch') return [m, H - h - 28];
         if (id === 'note') return [W - w - m, H - h - 28];
         if (id === 'countdown') return [(W - w) / 2, H - h - 26];
+        if (id === 'ai') {
+            var y = 20 + els.clock.root.offsetHeight + 16 + els.day.root.offsetHeight + 16;
+            var maxY = H - h - 28 - els.stopwatch.root.offsetHeight - 16;
+            if (maxY >= 20 && y > maxY) y = maxY;
+            return [m, y];
+        }
         return [m, m];
+    }
+
+    function savedSize(id) {
+        var item = layout && layout[id];
+        if (!Array.isArray(item) || item.length < 4) return null;
+        var w = Number(item[2]), h = Number(item[3]);
+        return Number.isFinite(w) && Number.isFinite(h) && w > 0 && h > 0 ? [w, h] : null;
+    }
+
+    function minSize(id) {
+        if (FLEX_MIN[id]) return FLEX_MIN[id];
+        return BASE_SIZE[id].map(function (v) { return Math.ceil(v * .70); });
+    }
+
+    function setWidgetSize(id, size) {
+        var el = els[id].root;
+        el.classList.toggle('dtw-custom-size', !!size);
+        el.classList.toggle('dtw-fixed-content', !!size && !FLEX_MIN[id]);
+        if (!size) {
+            ['--dtw-w','--dtw-h','--dtw-content-w','--dtw-content-h','--dtw-content-scale'].forEach(function (key) { el.style.removeProperty(key); });
+            return;
+        }
+        var W = Math.max(1, window.innerWidth), H = Math.max(1, window.innerHeight);
+        var min = minSize(id);
+        var w = Math.round(clamp(size[0], Math.min(min[0], W), Math.min(1200, W)));
+        var h = Math.round(clamp(size[1], Math.min(min[1], H), Math.min(950, H)));
+        el.style.setProperty('--dtw-w', w + 'px');
+        el.style.setProperty('--dtw-h', h + 'px');
+        if (!FLEX_MIN[id]) {
+            var base = BASE_SIZE[id];
+            el.style.setProperty('--dtw-content-w', (base[0] - 30) + 'px');
+            el.style.setProperty('--dtw-content-h', (base[1] - 30) + 'px');
+            el.style.setProperty('--dtw-content-scale', String(Math.max(.10, Math.min(3, (w - 24) / (base[0] - 30), (h - 24) / (base[1] - 30)))));
+        }
     }
 
     function applyPositions() {
         if (!built) return;
         var W = window.innerWidth, H = window.innerHeight;
+        IDS.forEach(function (id) { setWidgetSize(id, savedSize(id)); });
         IDS.forEach(function (id) {
             if (hiddenIds[id]) return;
             var el = els[id].root;
             var w = el.offsetWidth, h = el.offsetHeight;
-            if (w <= 0 || h <= 0) w = el.offsetWidth, h = el.offsetHeight;
+            if (id === 'ai' && aiExpanded) {
+                var normal = savedSize(id) || BASE_SIZE[id];
+                w = Math.min(W, normal[0]); h = Math.min(H, normal[1]);
+            }
             var x, y;
             var saved = customLayout && layout && Array.isArray(layout[id]) ? layout[id] : null;
             if (saved && saved.length >= 2 && isFinite(Number(saved[0])) && isFinite(Number(saved[1]))) {
@@ -297,6 +1285,10 @@
                 return;
             }
             var el = els[id].root;
+            if (id === 'ai' && aiExpanded) {
+                if (layout && Array.isArray(layout[id])) obj[id] = layout[id];
+                return;
+            }
             var w = el.offsetWidth, h = el.offsetHeight;
             var x = parseFloat(el.style.left) || 0;
             var y = parseFloat(el.style.top) || 0;
@@ -304,6 +1296,8 @@
                 W - w > 1 ? round4(clamp(x / (W - w), 0, 1)) : 0,
                 H - h > 1 ? round4(clamp(y / (H - h), 0, 1)) : 0
             ];
+            var size = savedSize(id);
+            if (size) obj[id].push(Math.round(size[0]), Math.round(size[1]));
         });
         var json = JSON.stringify(obj);
         layout = obj;
@@ -394,14 +1388,85 @@
         el.__dtwBumpTimer = setTimeout(function () { el.classList.remove('dtw-bump'); }, 270);
     }
 
+    function resizeRect(d, dx, dy) {
+        var start = d.startRect;
+        var west = d.corner.charAt(1) === 'w', north = d.corner.charAt(0) === 'n';
+        var anchorX = west ? start.x + start.w : start.x;
+        var anchorY = north ? start.y + start.h : start.y;
+        var maxW = Math.max(1, Math.min(1200, west ? anchorX : window.innerWidth - anchorX));
+        var maxH = Math.max(1, Math.min(950, north ? anchorY : window.innerHeight - anchorY));
+        var low = minSize(d.id);
+        var w = Math.round(clamp(start.w + (west ? -dx : dx), Math.min(low[0], maxW, start.w), maxW));
+        var h = Math.round(clamp(start.h + (north ? -dy : dy), Math.min(low[1], maxH, start.h), maxH));
+        return {x:west ? anchorX-w : anchorX, y:north ? anchorY-h : anchorY, w:w, h:h};
+    }
+
+    function overlapArea(r, o) {
+        return Math.max(0, Math.min(r.x+r.w, o.right)-Math.max(r.x, o.left)) *
+            Math.max(0, Math.min(r.y+r.h, o.bottom)-Math.max(r.y, o.top));
+    }
+
+    function constrainResize(d, target) {
+        // A cramped existing layout may already overlap; shrinking may reduce
+        // that overlap, but resize must never introduce or increase it.
+        function legal(r) {
+            return d.obs.every(function (o) { return overlapArea(r,o) <= overlapArea(d.startRect,o)+.5; });
+        }
+        if (legal(target)) return target;
+        var lo=0, hi=1, start=d.startRect, best=start;
+        for (var i=0; i<15; ++i) {
+            var k=(lo+hi)/2, r={};
+            ['x','y','w','h'].forEach(function (key) { r[key]=Math.round(start[key]+(target[key]-start[key])*k); });
+            if (legal(r)) { best=r; lo=k; } else hi=k;
+        }
+        return best;
+    }
+
+    function drawResize(d, r) {
+        setWidgetSize(d.id, [r.w,r.h]);
+        d.widget.style.left = r.x + 'px';
+        d.widget.style.top = r.y + 'px';
+        d.result = r;
+    }
+
+    function beginResize(e, widget, corner) {
+        var start = {x:parseFloat(widget.style.left)||0, y:parseFloat(widget.style.top)||0,
+            w:widget.offsetWidth, h:widget.offsetHeight};
+        dragging = {kind:'resize', widget:widget, id:widget.dataset.id, pointerId:e.pointerId,
+            corner:corner, startX:e.clientX, startY:e.clientY, startRect:start, result:start,
+            originalSize:savedSize(widget.dataset.id), obs:obstaclesFor(widget.dataset.id), moved:false};
+        widget.dataset.resizeCorner = corner;
+        widget.classList.add('dtw-resizing','dtw-ready');
+        try { widget.setPointerCapture(e.pointerId); } catch (err) {}
+    }
+
+    function storeResize(d) {
+        var r = d.result, start = d.startRect;
+        if (r.w === start.w && r.h === start.h) {
+            setWidgetSize(d.id, d.originalSize);
+            d.widget.style.left = start.x + 'px'; d.widget.style.top = start.y + 'px';
+            return;
+        }
+        var item = Array.isArray(layout[d.id]) ? layout[d.id].slice(0,2) : [0,0];
+        item.push(r.w,r.h); layout[d.id] = item;
+        customLayout = true;
+        saveLayout();
+    }
+
     function onPointerDown(e) {
         if (!current.enabled) return;
         if (e.pointerType === 'mouse' && e.button !== 0) return;
         var t = e.target;
-        if (!t || !t.closest) return;
-        if (t.closest('button, textarea, input, select, a, [data-dtw-nodrag]')) return;
+        if (!t || !t.closest || dragging) return;
         var widget = t.closest('.widget');
-        if (!widget) return;
+        if (!widget || widget.classList.contains('dtw-ai-expanded')) return;
+        var grip = t.closest('.dtw-resize-grip');
+        if (grip) {
+            e.preventDefault();
+            beginResize(e, widget, grip.dataset.corner);
+            return;
+        }
+        if (t.closest('button, textarea, input, select, a, [data-dtw-nodrag]')) return;
         e.preventDefault();
         var rect = widget.getBoundingClientRect();
         var left = parseFloat(widget.style.left);
@@ -436,6 +1501,11 @@
         var dx = e.clientX - dragging.startX;
         var dy = e.clientY - dragging.startY;
         if (Math.abs(dx) + Math.abs(dy) > 2) dragging.moved = true;
+        if (dragging.kind === 'resize') {
+            if (dragging.moved) drawResize(dragging, constrainResize(dragging, resizeRect(dragging, dx, dy)));
+            if (e.cancelable) e.preventDefault();
+            return;
+        }
         var el = dragging.widget;
         var W = window.innerWidth, H = window.innerHeight;
         var w = el.offsetWidth, h = el.offsetHeight;
@@ -454,6 +1524,16 @@
         if (e && e.pointerId !== undefined && e.pointerId !== dragging.pointerId) return;
         var d = dragging;
         dragging = null;
+        if (d.kind === 'resize') {
+            delete d.widget.dataset.resizeCorner;
+            d.widget.classList.remove('dtw-resizing');
+            if (e && e.type === 'pointercancel') {
+                setWidgetSize(d.id, d.originalSize);
+                d.widget.style.left = d.startRect.x + 'px'; d.widget.style.top = d.startRect.y + 'px';
+            } else if (d.moved) storeResize(d);
+            try { d.widget.releasePointerCapture(d.pointerId); } catch (err) {}
+            return;
+        }
         d.widget.classList.remove('dragging', 'dtw-bump');
         d.widget.classList.add('dtw-ready');
         try { d.widget.releasePointerCapture(d.pointerId); } catch (err) {}
@@ -466,7 +1546,22 @@
     function onLayerKeyDown(e) {
         if (!current.enabled) return;
         var t = e.target;
-        if (t && t.closest && t.closest('button, textarea, input, select')) return;
+        var grip = t && t.closest && t.closest('.dtw-resize-grip');
+        if (grip) {
+            var vectors = {ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]};
+            var v = vectors[e.key];
+            if (!v || dragging) return;
+            e.preventDefault();
+            var root = grip.closest('.widget'), id = root.dataset.id;
+            var start = {x:parseFloat(root.style.left)||0,y:parseFloat(root.style.top)||0,w:root.offsetWidth,h:root.offsetHeight};
+            var d = {id:id,widget:root,corner:grip.dataset.corner,startRect:start,result:start,
+                originalSize:savedSize(id),obs:obstaclesFor(id)};
+            var step = e.shiftKey ? 40 : 12;
+            drawResize(d,constrainResize(d,resizeRect(d,v[0]*step,v[1]*step)));
+            storeResize(d);
+            return;
+        }
+        if (t && t.closest && t.closest('button, textarea, input, select, [data-dtw-nodrag]')) return;
         var widget = t && t.closest ? t.closest('.widget') : null;
         if (!widget) return;
         var step = e.shiftKey ? 40 : 12;
@@ -720,10 +1815,19 @@
         if (!built) return;
         var labels = {
             clock: 'Часы', calendar: 'Календарь', quote: 'Цитата', day: 'Прогресс дня',
-            focus: 'Таймер фокуса', stopwatch: 'Секундомер', note: 'Заметка', countdown: 'До Нового года'
+            focus: 'Таймер фокуса', stopwatch: 'Секундомер', note: 'Заметка', countdown: 'До Нового года',
+            ai: 'DeepTiz AI'
         };
         IDS.forEach(function (id) {
-            if (els[id] && els[id].root && labels[id]) els[id].root.setAttribute('aria-label', T(labels[id]));
+            if (els[id] && els[id].root && labels[id]) {
+                els[id].root.setAttribute('aria-label', T(labels[id]));
+                var label = T('Изменить размер виджета');
+                if (label === 'Изменить размер виджета' && !/^ru(?:-|$)/i.test(curLocale())) label = 'Resize widget';
+                els[id].root.querySelectorAll('.dtw-resize-grip').forEach(function (grip) {
+                    grip.setAttribute('aria-label', label + ' — ' + T(labels[id]));
+                    grip.title = label;
+                });
+            }
         });
         function setCap(id, key) {
             var cap = els[id].root.querySelector('.dtw-cap');
@@ -748,6 +1852,16 @@
         renderQuote(false);
         updateFocusUi(true);
         updateStopwatch();
+        if (els.ai) {
+            if (els.ai.dtwAiInput) els.ai.dtwAiInput.setAttribute('placeholder', T('Спросите что угодно…'));
+            if (els.ai.dtwAiSend) els.ai.dtwAiSend.setAttribute('aria-label', T('Спросить'));
+            if (els.ai.dtwAiExpand) { var elbl = T(aiExpanded ? 'Свернуть' : 'Развернуть'); els.ai.dtwAiExpand.setAttribute('aria-label', elbl); els.ai.dtwAiExpand.title = elbl; }
+            if (els.ai.dtwAiCopy) { var clbl = T('Скопировать текст'); els.ai.dtwAiCopy.setAttribute('aria-label', clbl); els.ai.dtwAiCopy.title = clbl; var clspan = els.ai.dtwAiCopy.querySelector('.dtw-ai-copy-label'); if (clspan) clspan.textContent = clbl; }
+            if (els.ai.dtwAiState) els.ai.dtwAiState.textContent = T(aiStateKey);
+            var aiAnswer = els.ai.dtwAiAnswer;
+            if (aiAnswer && aiAnswer.classList.contains('dtw-ai-idle'))
+                aiAnswer.textContent = T('Спросите что угодно…');
+        }
     }
 
     /* ------------------------------- Конфигурация ----------------------------- */
@@ -762,6 +1876,15 @@
         var noAnim = !ui || !ui.theme || ui.theme.animations === false ||
             !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
         layer.classList.toggle('no-anim', noAnim);
+        var aiStyle = s.typingStyle || 'rise';
+        if (['rise', 'wave', 'pop', 'typewriter', 'glow'].indexOf(aiStyle) < 0) aiStyle = 'rise';
+        aiTypingStyle = aiStyle;
+        aiTypingEnabled = s.typingAnimation !== false &&
+            !(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+        if (els.ai && els.ai.dtwAiAnswer) {
+            els.ai.dtwAiAnswer.dataset.typingStyle = aiStyle;
+            els.ai.dtwAiAnswer.classList.toggle('dtw-ai-animate', aiTypingEnabled);
+        }
         var rawHidden = s.newTabWidgetsHidden;
         if (!Array.isArray(rawHidden) && typeof rawHidden === 'string') {
             try { rawHidden = JSON.parse(rawHidden); } catch (e) { rawHidden = []; }
@@ -815,6 +1938,7 @@
 
     function configure(s, ui) {
         pendingCfg = { s: s, ui: ui };
+        bindAiBridge();
         if (!ensureBuilt()) return;
         applyConfig(s, ui);
     }
@@ -834,6 +1958,17 @@
 
     window.DTWidgets = {
         configure: configure,
+        canLeaveUnusedStart: function () {
+            if (dragging || aiBusy || aiFinalPending || aiAttachBusy || aiAttachmentInfo || aiExpanded ||
+                aiTargetText || aiCopyText || (els.ai && els.ai.dtwAiInput && els.ai.dtwAiInput.value.trim())) return false;
+            if (els.note && els.note.dtwNote) {
+                try { if (els.note.dtwNote.value !== (localStorage.getItem('deeptiz.widget.note') || '')) return false; }
+                catch (e) { return false; }
+            }
+            return !((focusState.running || focusState.remaining !== focusState.total || focusState.done) ||
+                     (typeof swState !== 'undefined' && (swState.running || swState.elapsed)) ||
+                     (typeof cdState !== 'undefined' && cdState.running));
+        },
         applyPositions: function () { if (!dragging) applyPositions(); },
         getLayout: function () { return ownLayout || lastLayoutStr || ''; }
     };

@@ -12,6 +12,9 @@
 class AppCore;
 class BrowserContext;
 class BrowserTab;
+class BrowserPromptPanel;
+struct EmbeddedPrompt;
+namespace dt { struct SavedLogin; }
 class DownloadBar;
 class DownloadsPanel;
 class ExtensionsPanel;
@@ -55,12 +58,17 @@ public:
     bool isSplashActive() const { return m_splash != nullptr; }
     QStringList sessionUrls() const;
     bool isPrivate() const { return m_private; }
+    void showPasswordSettings();
+    void showEmbeddedPrompt(const EmbeddedPrompt& request, QObject* scope,
+                            std::function<void(bool,const QString&)> callback);
+    void offerPasswordSave(const dt::SavedLogin& login,BrowserTab* source);
     BrowserContext* context() const { return m_context; }
     void setTabPinned(BrowserTab* tab, bool pinned);
     bool isTabPinned(BrowserTab* tab) const;
 
     BrowserTab* addTab(const QUrl& url = QUrl(QStringLiteral("deeptiz://newtab")),
                        bool activate = true, bool lazy = false);
+    void openStartLinks(const QList<QUrl>& urls, BrowserTab* source = nullptr);
     BrowserTab* currentTab() const { return m_current; }
     const QList<BrowserTab*>& tabs() const { return m_tabs; }
     void setCurrentTab(BrowserTab* tab);
@@ -71,6 +79,7 @@ public:
     void handleNewWindowRequest(BrowserTab* opener, QWebEngineNewWindowRequest& request);
     void handleFullScreenRequest(QWebEngineFullScreenRequest request);
     bool isTabVisibleInSplit(const BrowserTab* tab) const;
+    bool isPopupFlowTab(const BrowserTab* tab) const;
     bool isSplitActive() const { return m_splitRight != nullptr; }
     void activatePaneForTab(BrowserTab* tab);
     void updateFontPanel(const QString& js);
@@ -189,6 +198,7 @@ private:
     void openDevTools();
     void viewPageSource();
     void showToast(const QString& text);
+    void positionEmbeddedPrompt();
     void clearAllDataWithConfirm();
 
     BrowserContext* m_context = nullptr;
@@ -199,8 +209,10 @@ private:
 
     QList<BrowserTab*> m_tabs;
     BrowserTab* m_current = nullptr;
+    bool m_startReusePending = false;
     QHash<TabItem*, BrowserTab*> m_itemToTab;
     QHash<BrowserTab*, TabItem*> m_tabToItem;
+    QHash<BrowserTab*, QPointer<BrowserTab>> m_popupOpeners;
     QList<QUrl> m_closedUrls;
 
     PanelWidget* m_titleBar = nullptr;
@@ -240,6 +252,7 @@ private:
     ExtensionsPanel* m_extensionsPanel = nullptr;
     ExtensionPopup* m_extensionPopup = nullptr;
     SettingsPanel* m_settingsPanel = nullptr;
+    BrowserPromptPanel* m_embeddedPrompt = nullptr;
     SplashOverlay* m_splash = nullptr;
     QHash<BrowserTab*, QPointer<QWebEngineView>> m_devTools;
     QLabel* m_toast = nullptr;

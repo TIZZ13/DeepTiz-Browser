@@ -65,6 +65,7 @@ public:
     QVariantList list() const;
     QJsonObject storageFor(const QString& id) const;
     bool isEnabled(const QString& id) const;
+    QJsonObject manifestFor(const QString& id) const;
     QString directoryFor(const QString& id) const;
     QString pageShimScript(const QString& id) const;
     QString backgroundPageHtml(const QString& id) const;

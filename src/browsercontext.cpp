@@ -536,7 +536,7 @@ void BrowserContext::installExtensionScripts()
         for (const QWebEngineScript& old : found) scripts->remove(old);
     }
     m_extensionScriptNames.clear();
-    if (!m_core || !m_core->extensions()) return;
+    if (m_private || !m_core || !m_core->extensions()) return;
     for (const ExtensionInjectScript& inject : m_core->extensions()->injectionScripts()) {
         QWebEngineScript script;
         script.setName(inject.name);

@@ -11,9 +11,11 @@
 #include <QUrl>
 #include <QVariantMap>
 
+namespace dt { class PasswordVault; class BookmarkUpdates; }
 class AdBlocker;
 class BookmarkStore;
 class BrowserContext;
+class BrowserTab;
 class BrowserWindow;
 class DownloadManager;
 class ExtensionManager;
@@ -35,10 +37,16 @@ public:
     void start(const QStringList& args = {});
     void shutdown();
 
+    dt::PasswordVault* passwords() const { return m_passwords; }
     Settings* settings() const { return m_settings; }
     Theme* theme() const { return m_theme; }
     HistoryStore* history() const { return m_history; }
     SearchHistoryStore* searchHistory() const { return m_searchHistory; }
+    dt::BookmarkUpdates* bookmarkUpdates() const { return m_bookmarkUpdates; }
+    void registerOpenUpdates(BrowserTab*);
+    QVariantList startUpdates(BrowserWindow *owner) const;
+    bool useStartUpdate(BrowserWindow *owner,const QString&id,bool open);
+    void inspectBookmarkedPage(BrowserTab* tab, bool markRead);
     BookmarkStore* bookmarks() const { return m_bookmarks; }
     AdBlocker* adBlocker() const { return m_adBlocker; }
     FilterUpdater* filterUpdater() const { return m_filterUpdater; }
@@ -83,6 +91,7 @@ public:
     void applyProxy();
 
 signals:
+    void startUpdatesChanged();
     void faviconChanged(const QString& host);
 
 private slots:
@@ -103,10 +112,18 @@ private:
     QString faviconPath(const QString& host) const;
     QByteArray faviconPng(const QString& host) const;
 
+    dt::PasswordVault* m_passwords = nullptr;
     Settings* m_settings = nullptr;
     Theme* m_theme = nullptr;
     HistoryStore* m_history = nullptr;
     SearchHistoryStore* m_searchHistory = nullptr;
+    void syncBookmarkCandidates();
+    void updateBookmarkSession();
+    bool m_openUpdatesAllowed=false; quint64 m_updateOrder=0;
+    struct TabNotice {QString id;quint64 order=0;};
+    QHash<BrowserTab*,TabNotice> m_openNotices;
+
+    dt::BookmarkUpdates* m_bookmarkUpdates = nullptr;
     BookmarkStore* m_bookmarks = nullptr;
     AdBlocker* m_adBlocker = nullptr;
     FilterUpdater* m_filterUpdater = nullptr;

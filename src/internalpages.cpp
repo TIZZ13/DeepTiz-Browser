@@ -10,19 +10,7 @@
 #include <QUrl>
 #include <QWebEngineUrlRequestJob>
 
-namespace {
-
-const QStringList& pageHosts()
-{
-    static const QStringList hosts = {
-        QStringLiteral("newtab"), QStringLiteral("settings"), QStringLiteral("history"),
-        QStringLiteral("bookmarks"), QStringLiteral("downloads"), QStringLiteral("error"),
-        QStringLiteral("welcome"), QStringLiteral("setup")
-    };
-    return hosts;
-}
-
-} // namespace
+#include "internaldocument.h"
 
 InternalSchemeHandler::InternalSchemeHandler(ExtensionManager* extensions, QObject* parent,
                                              std::function<QByteArray()> bootState)
@@ -39,14 +27,14 @@ InternalSchemeHandler::InternalSchemeHandler(ExtensionManager* extensions, QObje
 
 QByteArray InternalSchemeHandler::page(const QString& host) const
 {
-    if (!pageHosts().contains(host)) return QByteArray();
+    if (!dt::internalPageHosts().contains(host)) return QByteArray();
     auto finalize = [&](QByteArray out) {
         out.replace("__DT_LANG_PLACEHOLDER__", I18n::language().toUtf8());
         QByteArray boot;
         if (m_bootState) {
             const QByteArray stateJson = m_bootState();
             if (!stateJson.isEmpty()) {
-                boot = "<script>window.__DT_BOOT_STATE=" + stateJson + ";</script>";
+                boot = "<script>window.__DT_BOOT_STATE=" + dt::jsonForInlineScript(stateJson) + ";</script>";
             }
         }
         out.replace("__DT_BOOT_SCRIPT__", boot);
@@ -98,6 +86,8 @@ QByteArray InternalSchemeHandler::asset(const QString& path, QByteArray* mime) c
     QString res;
     QByteArray m;
     if (a == QLatin1String("common.css")) { res = QStringLiteral(":/pages/common.css"); m = "text/css; charset=utf-8"; }
+    else if (a == QLatin1String("windows-default-guide.js")) { res = QStringLiteral(":/pages/windows-default-guide.js"); m = "application/javascript; charset=utf-8"; }
+    else if (a == QLatin1String("windows-default-guide.css")) { res = QStringLiteral(":/pages/windows-default-guide.css"); m = "text/css; charset=utf-8"; }
     else if (a == QLatin1String("common.js")) { res = QStringLiteral(":/pages/common.js"); m = "application/javascript; charset=utf-8"; }
     else if (a == QLatin1String("livewall.js")) { res = QStringLiteral(":/scripts/livewall.js"); m = "application/javascript; charset=utf-8"; }
     else if (a == QLatin1String("widgets.js")) { res = QStringLiteral(":/scripts/widgets.js"); m = "application/javascript; charset=utf-8"; }
@@ -139,10 +129,21 @@ QByteArray InternalSchemeHandler::asset(const QString& path, QByteArray* mime) c
                                            QStringLiteral("sunset-glow.svg"), QStringLiteral("cotton-candy.svg"),
                                            QStringLiteral("midnight-glow.svg"), QStringLiteral("emerald-mist.svg"),
                                            QStringLiteral("peach-dawn.svg"), QStringLiteral("berry-neon.svg"),
-                                           QStringLiteral("mint-breeze.svg"), QStringLiteral("lavender-haze.svg") };
-        if (!walls.contains(fn)) return QByteArray();
+                                           QStringLiteral("mint-breeze.svg"), QStringLiteral("lavender-haze.svg"),
+                                           QStringLiteral("art-live-aurora.svg"),
+                                           QStringLiteral("art-live-ocean.svg"),
+                                           QStringLiteral("art-live-sakura.svg"),
+                                           QStringLiteral("art-live-desert.svg"),
+                                           QStringLiteral("art-live-meadow.svg"),
+                                           QStringLiteral("art-live-sakura-branch.svg") };
+        static const QStringList previews = { QStringLiteral("preview-live-aurora.webp"),
+            QStringLiteral("preview-live-ocean.webp"),
+            QStringLiteral("preview-live-sakura.webp"),
+            QStringLiteral("preview-live-desert.webp"),
+            QStringLiteral("preview-live-meadow.webp") };
+        if (!walls.contains(fn) && !previews.contains(fn)) return QByteArray();
         res = QStringLiteral(":/wallpapers/%1").arg(fn);
-        m = "image/svg+xml";
+        m = previews.contains(fn) ? "image/webp" : "image/svg+xml";
     }
     else if (a.startsWith(QLatin1String("fonts/"))) {
         const QString fn = a.mid(6);
@@ -174,7 +175,7 @@ void InternalSchemeHandler::requestStarted(QWebEngineUrlRequestJob* job)
     const QString host = url.host().toLower();
     const QString path = url.path();
 
-    if (m_extensions && host != QLatin1String("assets") && !pageHosts().contains(host)) {
+    if (m_extensions && host != QLatin1String("assets") && !dt::internalPageHosts().contains(host)) {
         auto serveExtension = [&](const QString& extId, const QString& rel) {
             if (rel == QLatin1String("__deeptiz_background__.html")) {
                 const QString html = m_extensions->backgroundPageHtml(extId);
@@ -224,7 +225,11 @@ void InternalSchemeHandler::requestStarted(QWebEngineUrlRequestJob* job)
         serveExtension(host, rel);
         return;
     }
-    if (!pageHosts().contains(host)) {
+    if (!dt::mayReadBuiltInResource(job->initiator())) {
+        job->fail(QWebEngineUrlRequestJob::RequestDenied);
+        return;
+    }
+    if (!dt::internalPageHosts().contains(host)) {
         job->fail(QWebEngineUrlRequestJob::UrlNotFound);
         return;
     }

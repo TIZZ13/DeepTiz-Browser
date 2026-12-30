@@ -1,4 +1,6 @@
 #include "toolbar.h"
+#include "folderreordermenu.h"
+#include <QPointer>
 #include "downloadmanager.h"
 #include "filescanner.h"
 #include "icons.h"
@@ -135,6 +137,12 @@ void AddressBar::applyTextForState()
     m_edit->setCursorPosition(0);
 }
 
+bool AddressBar::hasNavigationDraft() const
+{
+    return m_hasFocus && m_edit && !m_edit->text().trimmed().isEmpty()
+        && m_edit->text()!=dt::prettyUrl(m_url,m_showFull) && m_edit->text()!=m_url.toString();
+}
+
 void AddressBar::setBookmarked(bool bookmarked)
 {
     m_bookmarked = bookmarked;
@@ -223,8 +231,11 @@ void AddressBar::refreshTheme()
 void AddressBar::setSuggestions(const QStringList& items)
 {
     if (!m_completer) return;
-    auto* model = new QStringListModel(items, m_completer);
-    m_completer->setModel(model);
+    if (auto* model=qobject_cast<QStringListModel*>(m_completer->model())) {
+        if (model->stringList()!=items) model->setStringList(items);
+        return;
+    }
+    m_completer->setModel(new QStringListModel(items,m_completer));
 }
 
 void AddressBar::focusAddress()
@@ -561,6 +572,24 @@ void BookmarksBar::refreshTheme()
     update();
 }
 
+void BookmarksBar::refreshFavicon(const QString& host)
+{
+    if (!m_theme || !m_innerLayout || host.isEmpty()) return;
+    const auto& c=m_theme->colors();
+    // A changed site icon does not affect the bookmark hierarchy or any
+    // other buttons. Keep existing widgets, menus, focus and drag state.
+    for (int i=0;i<m_innerLayout->count();++i) {
+        auto* button=qobject_cast<QToolButton*>(m_innerLayout->itemAt(i)->widget());
+        if (!button || button->property("bmType").toInt()!=BookmarkStore::TypeBookmark) continue;
+        const QString url=button->property("bmUrl").toString();
+        if (QUrl(url).host().toLower()!=host) continue;
+        QIcon fav=m_faviconProvider?m_faviconProvider(url):QIcon();
+        if (fav.isNull()||fav.availableSizes().isEmpty())
+            fav=QIcon(Icons::pixmap(QStringLiteral("globe"),14,c.muted));
+        button->setIcon(fav);
+    }
+}
+
 void BookmarksBar::rebuild()
 {
     if (!m_innerLayout || !m_theme) return;
@@ -672,6 +701,23 @@ void BookmarksBar::rebuild()
     });
 }
 
+QMenu* BookmarksBar::makeFolderMenu(QWidget* parent, const QString& folderId)
+{
+    return new FolderReorderMenu(parent, m_theme->animations(),
+        [this, folderId](const QString& id, const QString& before) {
+            // A second browser window may have changed the open menu's model.
+            bool itemHere = false, anchorHere = before.isEmpty();
+            for (const Bookmark& b : std::as_const(m_bookmarks)) {
+                if (b.parentId != folderId) continue;
+                if (b.id == id) itemHere = true;
+                if (b.id == before) anchorHere = true;
+            }
+            if (!itemHere || !anchorHere || id == before) return false;
+            emit reorderRequested(id, folderId, before);
+            return true;
+        });
+}
+
 void BookmarksBar::buildFolderMenu(QMenu* menu, const QString& folderId, const ThemeColors& c)
 {
     menu->setProperty("dtBmMenu", true);
@@ -681,13 +727,14 @@ void BookmarksBar::buildFolderMenu(QMenu* menu, const QString& folderId, const T
         if (b.parentId != folderId) continue;
         any = true;
         if (b.type == BookmarkStore::TypeSeparator) {
-            menu->addSeparator();
+            menu->addSeparator()->setData(b.id);
             continue;
         }
         if (b.type == BookmarkStore::TypeFolder) {
-            QMenu* sub = menu->addMenu(Icons::icon(QStringLiteral("folder"), c.muted, c.text),
-                                       b.title.trimmed().isEmpty() ? I18n::t(QStringLiteral("Папка")) : b.title);
-            sub->setAttribute(Qt::WA_TranslucentBackground, true);
+            QMenu* sub = makeFolderMenu(menu, b.id);
+            sub->setTitle(b.title.trimmed().isEmpty() ? I18n::t(QStringLiteral("Папка")) : b.title);
+            sub->setIcon(Icons::icon(QStringLiteral("folder"), c.muted, c.text));
+            menu->addMenu(sub);
             sub->menuAction()->setData(b.id);
             buildFolderMenu(sub, b.id, c);
             continue;
@@ -816,10 +863,10 @@ void BookmarksBar::showItemContextMenu(const QPoint& globalPos, const QString& i
 void BookmarksBar::showFolderMenu(const QString& folderId, const QPoint& globalPos)
 {
     if (!m_theme) return;
-    QMenu menu(this);
-    menu.setAttribute(Qt::WA_TranslucentBackground, true);
-    buildFolderMenu(&menu, folderId, m_theme->colors());
-    menu.exec(globalPos);
+    QPointer<QMenu> menu(makeFolderMenu(this, folderId));
+    buildFolderMenu(menu, folderId, m_theme->colors());
+    menu->exec(globalPos);
+    if (menu) menu->deleteLater();
 }
 
 void BookmarksBar::collectFolderTargets(const QString& parentId, const QString& prefix, QList<QPair<QString, QString>>& out) const

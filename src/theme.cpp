@@ -62,7 +62,8 @@ QStringList Theme::accentList()
 {
     return { QStringLiteral("#4A658E"), QStringLiteral("#3E6273"), QStringLiteral("#5A617D"),
              QStringLiteral("#6C7480"), QStringLiteral("#7D6A4E"), QStringLiteral("#5F7157"),
-             QStringLiteral("#7F5A56") };
+             QStringLiteral("#7F5A56"),
+             QStringLiteral("#476982"), QStringLiteral("#47706A"), QStringLiteral("#506D64"), QStringLiteral("#6A617E"), QStringLiteral("#765D69"), QStringLiteral("#825F51"), QStringLiteral("#78604F"), QStringLiteral("#555B68"), QStringLiteral("#394D69"), QStringLiteral("#625D70") };
 }
 
 QString Theme::accentTitle(const QString& hex)
@@ -75,6 +76,16 @@ QString Theme::accentTitle(const QString& hex)
     if (h == QLatin1String("#7D6A4E")) return I18n::t(QStringLiteral("Янтарь"));
     if (h == QLatin1String("#5F7157")) return I18n::t(QStringLiteral("Мох"));
     if (h == QLatin1String("#7F5A56")) return I18n::t(QStringLiteral("Терракота"));
+    if (h == QLatin1String("#476982")) return I18n::t(QStringLiteral("Океан"));
+    if (h == QLatin1String("#47706A")) return I18n::t(QStringLiteral("Изумрудный туман"));
+    if (h == QLatin1String("#506D64")) return I18n::t(QStringLiteral("Мятный бриз"));
+    if (h == QLatin1String("#6A617E")) return I18n::t(QStringLiteral("Лавандовая дымка"));
+    if (h == QLatin1String("#765D69")) return I18n::t(QStringLiteral("Сахарная вата"));
+    if (h == QLatin1String("#825F51")) return I18n::t(QStringLiteral("Персиковый рассвет"));
+    if (h == QLatin1String("#78604F")) return I18n::t(QStringLiteral("Закатное сияние"));
+    if (h == QLatin1String("#555B68")) return I18n::t(QStringLiteral("Графит"));
+    if (h == QLatin1String("#394D69")) return I18n::t(QStringLiteral("Бездна"));
+    if (h == QLatin1String("#625D70")) return I18n::t(QStringLiteral("Полночь"));
     return I18n::t(QStringLiteral("Акцент"));
 }
 

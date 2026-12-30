@@ -112,6 +112,8 @@
                     '<div class="fav">' + (b.favicon ? '<img src="' + DT.esc(b.favicon) + '" alt="">' : DT.esc(DT.siteLetter(b.url))) + '</div>' +
                     '<div class="item-main">' +
                     '<div class="item-title">' + DT.esc(title) + '</div>' +
+                    (b.update && b.update.kind === 'page' ? '<div class="item-sub"><span class="pill good">'+DT.esc(DT.t('Страница обновилась'))+'</span></div>' :
+                    b.update && b.update.label ? '<div class="item-sub"><span class="pill good">' + DT.esc(DT.t(b.update.kind === 'release' ? 'Новый релиз' : 'Новость игры')) + '</span> ' + DT.esc(b.update.label) + '</div>' : '') +
                     '<div class="item-sub">' + DT.esc(pretty(b.url)) + '</div>' +
                     '</div>' +
                     '<div class="item-actions">' +
@@ -178,6 +180,7 @@
 
         DT.connect(function (deep) {
             if (!deep) return;
+            if(deep.bookmarkUpdatesChanged)deep.bookmarkUpdatesChanged.connect(load);
             deep.getState().then(function (st) {
                 if (st && st.ui) DT.applyTheme(st.ui.theme);
                 load();

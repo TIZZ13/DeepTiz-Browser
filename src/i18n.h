@@ -17,6 +17,8 @@ public:
     static void setLanguage(const QString& code);
     static QString language();
     static QString defaultLanguage();
+    static QString firstRunLanguage(const QStringList& uiLanguages);
+    static QString systemLanguage();
     static QString t(const QString& source);
     static bool isLanguage(const QString& code);
     static QString nativeName(const QString& code);

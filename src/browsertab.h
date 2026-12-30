@@ -8,10 +8,12 @@
 #include <QPointer>
 #include <QString>
 #include <QUrl>
+#include <QVariantMap>
 #include <QWebEngineContextMenuRequest>
 #include <QWebEnginePage>
 #include <QWebEngineView>
 
+namespace dt { class PasswordPage; }
 class AppCore;
 class BrowserContext;
 class BrowserWindow;
@@ -54,6 +56,7 @@ class BrowserView : public QWebEngineView
 public:
     explicit BrowserView(Settings* settings = nullptr, QWidget* parent = nullptr);
     ~BrowserView() override;
+    quint64 interactionSerial() const { return m_interactionSerial; }
 
 signals:
     void activated();
@@ -71,6 +74,7 @@ private:
 
     Settings* m_settings = nullptr;
     bool m_scalingWheel = false;
+    quint64 m_interactionSerial = 0;
     double m_zoomAccum = 0.0;
     // Плавная прокрутка колёсиком: накапливаем дельту и рассылаем её
     // небольшими порциями на каждом кадре вместо резкого прыжка.
@@ -109,6 +113,7 @@ public:
     void loadUrl(const QUrl& url);
     void ensureChannel();
     void detachChannel();
+    void configurePasswordChannel(const QUrl& target);
 
     void goBack();
     void goForward();
@@ -134,9 +139,17 @@ public:
     bool isDiscarded() const;
     qint64 frozenForMs() const;
 
+    bool canReuseStart() const;
+    quint64 startInteractionSerial() const { return m_view ? m_view->interactionSerial() : 0; }
     bool canGoBack() const;
     bool canGoForward() const;
     bool isLoading() const { return m_loading; }
+    bool claimLocalComparison(const QUrl&u) {
+        if (m_localResponseUrl!=u || m_localClaimed) return false;
+        m_localClaimed=true; return true;
+    }
+    bool sharedPublicResponse() const { return m_localShared; }
+    quint64 localDocumentId() const { return m_localDocumentId; }
     int progress() const { return m_progress; }
 
     QString urlString() const { return m_url.toString(); }
@@ -146,6 +159,9 @@ public:
     QString customTitle() const { return m_customTitle; }
     bool hasCustomTitle() const { return !m_customTitle.isEmpty(); }
     void setCustomTitle(const QString& title);
+    QVariantMap openUpdate() const;
+    void acknowledgeOpenUpdate();
+    void setOpenUpdatesAllowed(bool allowed);
     QIcon icon() const { return m_icon; }
 
 signals:
@@ -158,8 +174,16 @@ signals:
     void findResult(int total, int active);
     void userActivated();
     void zoomStepRequested(int steps);
+    void openUpdateChanged();
 
 private:
+    friend class BrowserPage;
+    bool handleOpenUpdateConsole(const QString&);
+    bool maySampleOpenUpdate() const;
+    void queueOpenUpdateSample();
+    void sampleOpenUpdate();
+    void consumeOpenSample(const QVariantMap&,const QUrl&,quint64,bool foreground);
+    void stopOpenObservation(bool clearBaseline,bool stopRenderer);
     void applyJsPolicyForUrl(const QUrl& url);
     void showErrorPage();
     void finishFailedLoad();
@@ -174,6 +198,7 @@ private:
     QWebEnginePage* m_page = nullptr;
     BrowserView* m_view = nullptr;
     QWebChannel* m_channel = nullptr;
+    dt::PasswordPage* m_passwordPage = nullptr;
     PageBridge* m_bridge = nullptr;
 
     QUrl m_url;
@@ -183,6 +208,14 @@ private:
     QString m_title;
     QString m_customTitle;
     QIcon m_icon;
+    QUrl m_localResponseUrl; quint64 m_localDocumentId=0; bool m_localClaimed=false,m_localShared=false;
+    bool m_openAllowed=false,m_openInFlight=false,m_openResponseShared=false,m_openRendererObserver=false;
+    quint64 m_openGeneration=0,m_openLastDocument=0;
+    QUrl m_openResponseUrl,m_openBaselineUrl;
+    QString m_openToken;
+    QVariantMap m_openSeen,m_openLatest,m_openNotice;
+    QTimer* m_openSampleTimer=nullptr;
+    QElapsedTimer m_openSampleClock;
     bool m_loading = false;
     int m_progress = 0;
     bool m_showingError = false;

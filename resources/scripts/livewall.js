@@ -16,10 +16,26 @@
         };
     }
     function rr(r, a, b) { return a + (b - a) * r(); }
+    // A scene owns its generated backing surfaces. Release them explicitly
+    // when the scene is replaced rather than waiting for renderer GC.
+    var sceneSurfaces = [];
+    function releaseSurface(c) {
+        if (!c) return;
+        c.width = 1;
+        c.height = 1;
+    }
+    function releaseScene() {
+        releasePendingArt();
+        scene = null;
+        vignette = null;
+        for (var i = 0; i < sceneSurfaces.length; i++) releaseSurface(sceneSurfaces[i]);
+        sceneSurfaces = [];
+    }
     function makeCanvas(w, h, dpr) {
         var c = document.createElement('canvas');
         c.width = Math.max(1, Math.round(w * dpr));
         c.height = Math.max(1, Math.round(h * dpr));
+        sceneSurfaces.push(c);
         return c;
     }
     function makeLayer(w, h, dpr, fn) {
@@ -30,6 +46,114 @@
         return c;
     }
     function rgba(r, g, b, a) { return 'rgba(' + r + ',' + g + ',' + b + ',' + a + ')'; }
+    var pendingArt = null;
+    function releasePendingArt() {
+        var req = pendingArt;
+        pendingArt = null;
+        if (!req) return;
+        req.cancelled = true;
+        if (req.controller) req.controller.abort();
+        req.images.forEach(function (img) {
+            img.onload = img.onerror = null;
+            img.removeAttribute('src');
+        });
+        req.bitmaps.forEach(function (bitmap) { bitmap.close(); });
+        req.images.length = req.bitmaps.length = 0;
+    }
+    function loadArtwork(name, ready) {
+        releasePendingArt();
+        var req = {cancelled:false, controller:typeof AbortController === 'function' ? new AbortController() : null, images:[], bitmaps:[]};
+        pendingArt = req;
+        var paths = {base: '/assets/wallpapers/art-live-' + name + '.svg?wall=selected2'};
+        if (name === 'sakura') paths.branch = '/assets/wallpapers/art-live-sakura-branch.svg?wall=selected2';
+        var keys = Object.keys(paths), images = {}, left = keys.length, failed = false;
+        function loadImage(url) {
+            return new Promise(function (resolve, reject) {
+                if (req.cancelled) { reject(new Error('cancelled')); return; }
+                var img = new Image();
+                req.images.push(img);
+                img.onload = function () { img.onload = img.onerror = null; resolve(img); };
+                img.onerror = function () { img.onload = img.onerror = null; reject(new Error('image decode')); };
+                img.src = url;
+            });
+        }
+        async function decode(path) {
+            // Read only the explicit local resource. Data images are already
+            // allowed by the internal CSP; no blob URL or CSP change needed.
+            // Unlike keeping HTMLImageElements with their original URLs, the
+            // temporary bitmap has an explicit close() after the static bake.
+            var img;
+            try {
+                var response = await fetch(path, {cache:'no-store', signal:req.controller ? req.controller.signal : undefined});
+                if (!response.ok) throw new Error('local art read');
+                var blob = await response.blob();
+                var data = await new Promise(function(resolve,reject) {
+                    var reader = new FileReader();
+                    reader.onload = function() { resolve(reader.result); };
+                    reader.onerror = reject;
+                    reader.readAsDataURL(blob);
+                });
+                if (req.cancelled) throw new Error('cancelled');
+                img = await loadImage(data);
+                if (typeof createImageBitmap === 'function') {
+                    try {
+                        var bitmap = await createImageBitmap(img, {resizeWidth: Math.max(1,Math.round(w*dpr)), resizeHeight: Math.max(1,Math.round(h*dpr)), resizeQuality:'high'});
+                        img.removeAttribute('src');
+                        if (req.cancelled) { bitmap.close(); throw new Error('cancelled'); }
+                        req.bitmaps.push(bitmap);
+                        return bitmap;
+                    } catch (e) {
+                        if (req.cancelled) throw e;
+                        // Older engines may not support SVG ImageBitmap conversion;
+                        // use the ordinary local image decode without losing artwork.
+                        if (img.naturalWidth) return img;
+                    }
+                } else return img;
+            } catch (e) {
+                if (req.cancelled) throw e;
+            }
+            return loadImage(path);
+        }
+        keys.forEach(function (key) {
+            decode(paths[key]).then(function (img) {
+                if (req.cancelled) return;
+                images[key] = img;
+            }).catch(function () { if (!req.cancelled) failed = true; }).finally(function() {
+                if (req.cancelled) return;
+                if (--left === 0) ready(failed ? null : images);
+            });
+        });
+    }
+    function artworkLayer(owner, key, w, h, dpr, fallback) {
+        var img = owner._artworks && owner._artworks[key];
+        if (!img) return makeLayer(w, h, dpr, fallback);
+        return makeLayer(w, h, dpr, function (x) { x.drawImage(img, 0, 0, w, h); });
+    }
+    function optionalLayer(owner, w, h, dpr, fallback) {
+        return owner._newArt ? null : makeLayer(w, h, dpr, fallback);
+    }
+    // Clip sky-only animated effects to the new silhouette (normalized SVG coordinates).
+    function skyClip(ctx, w, h, name) {
+        var points = [[0,0],[1920,0],[1920,342],[1890,290],[1780,356],[1715,300],[1610,381],[1500,566],[1412,635],[1280,694],[1184,475],[1050,605],[870,650],[687,551],[680,705],[544,616],[464,448],[373,404],[285,293],[195,255],[95,415],[0,493]];
+        ctx.beginPath();
+        for (var i = 0; i < points.length; i++) {
+            var x = points[i][0] / 1920 * w, y = points[i][1] / 1080 * h;
+            if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y);
+        }
+        ctx.closePath(); ctx.clip();
+    }
+    function oceanClip(ctx, w, h) {
+        var points = [[0,0],[1920,0],[1920,545],[1810,562],[1760,600],[1660,620],[1570,674],[1465,687],[1390,761],[1275,779],[1205,850],[1115,880],[1020,965],[880,1030],[795,1080],[0,1080]];
+        ctx.beginPath();
+        for (var i = 0; i < points.length; i++) {
+            var x=points[i][0]/1920*w, y=points[i][1]/1080*h;
+            if (i) ctx.lineTo(x,y); else ctx.moveTo(x,y);
+        }
+        ctx.closePath(); ctx.clip();
+    }
+
+
+
 
     function drawLayer(ctx, layer, w, h, x, y, alpha) {
         if (!layer) return;
@@ -138,22 +262,48 @@
         }
     }
 
+    function skyDetail(ctx, w, h, limit, seed, tint, warm, mode) {
+        ctx.save();
+        ctx.beginPath(); ctx.rect(0, 0, w, limit); ctx.clip();
+        var r = mulberry32(seed), cx = w * (0.25 + 0.53 * r()), cy = limit * (0.53 + 0.2 * r());
+        var glow = ctx.createRadialGradient(cx, cy, 0, cx, cy, w * 0.49);
+        glow.addColorStop(0, rgba(warm[0], warm[1], warm[2], 0.12));
+        glow.addColorStop(0.42, rgba(warm[0], warm[1], warm[2], 0.055));
+        glow.addColorStop(1, rgba(warm[0], warm[1], warm[2], 0));
+        ctx.fillStyle = glow; ctx.fillRect(0, 0, w, limit);
+        // Long, very soft cirrus bands, or slender atmospheric curtains at night.
+        for (var i = 0; i < 7; i++) {
+            var x = rr(r, -0.22, 0.8) * w, y = rr(r, 0.14, 0.66) * limit;
+            var len = rr(r, 0.26, 0.57) * w, dh = rr(r, 0.015, 0.05) * h;
+            var g = ctx.createLinearGradient(0, y - dh, 0, y + dh * 1.6);
+            g.addColorStop(0, rgba(tint[0], tint[1], tint[2], 0));
+            g.addColorStop(0.52, rgba(tint[0], tint[1], tint[2], mode === 'night' ? 0.06 : 0.15));
+            g.addColorStop(1, rgba(tint[0], tint[1], tint[2], 0));
+            ctx.fillStyle = g; ctx.beginPath();
+            ctx.moveTo(x, y); ctx.bezierCurveTo(x + len * 0.23, y - dh, x + len * 0.62, y + dh, x + len, y - dh * 0.3);
+            ctx.bezierCurveTo(x + len * 0.65, y + dh * 1.7, x + len * 0.34, y + dh, x, y);
+            ctx.fill();
+        }
+        ctx.restore();
+    }
+
     /* ================================ 1. AURORA ================================ */
     function AuroraScene() {}
     AuroraScene.prototype.init = function (w, h, dpr) {
         this.w = w; this.h = h;
-        var horizon = h * 0.685;
+        var horizon = h * (this._newArt ? 740 / 1080 : 0.685);
         this.horizon = horizon;
         var r = mulberry32(0xA01A);
         var self = this;
 
-        this.base = makeLayer(w, h, dpr, function (ctx) {
+        this.base = artworkLayer(this, 'base', w, h, dpr, function (ctx) {
             var sky = ctx.createLinearGradient(0, 0, 0, horizon);
-            sky.addColorStop(0, '#02060F');
-            sky.addColorStop(0.42, '#06142A');
-            sky.addColorStop(0.78, '#0B2841');
-            sky.addColorStop(1, '#123F4E');
+            sky.addColorStop(0, '#06111C');
+            sky.addColorStop(0.42, '#102636');
+            sky.addColorStop(0.78, '#1C4850');
+            sky.addColorStop(1, '#355A5C');
             ctx.fillStyle = sky; ctx.fillRect(0, 0, w, horizon);
+            skyDetail(ctx, w, h, horizon, 1001, [106, 173, 170], [126, 188, 171], 'night');
 
             // звёзды
             var sr = mulberry32(0x51A2);
@@ -201,7 +351,7 @@
         });
 
         // тёмный передний план — скалы и ели по краям
-        this.fg = makeLayer(w, h, dpr, function (ctx) {
+        this.fg = optionalLayer(this, w, h, dpr, function (ctx) {
             function pine(x, baseY, height, col) {
                 ctx.fillStyle = col;
                 ctx.fillRect(x - 1.6, baseY - height * 0.95, 3.2, height);
@@ -309,6 +459,7 @@
     AuroraScene.prototype.draw = function (ctx, w, h, t) {
         var horizon = this.horizon;
         ctx.drawImage(this.base, 0, 0, w, h);
+        ctx.save(); if (this._newArt) skyClip(ctx, w, h, 'aurora');
 
         // мерцание звёзд
         for (var s = 0; s < this.stars.length; s++) {
@@ -374,6 +525,8 @@
             }
             ctx.globalAlpha = 1;
         }
+        ctx.restore();
+
         ctx.restore();
 
         // пятна отражённого света
@@ -451,7 +604,7 @@
         }
         ctx.restore();
 
-        ctx.drawImage(this.fg, 0, 0, w, h);
+        if (this.fg) ctx.drawImage(this.fg, 0, 0, w, h);
     };
 
     /* =============================== 2. MOUNTAINS ============================== */
@@ -1063,18 +1216,19 @@
         this.w = w; this.h = h;
         var horizon = h * 0.535;
         this.horizon = horizon;
-        var sunX = w * 0.615, sunY = horizon - h * 0.058, sunR = h * 0.052;
+        var sunX = w * (this._newArt ? 1200 / 1920 : 0.615), sunY = this._newArt ? h * 485 / 1080 : horizon - h * 0.058, sunR = h * 0.052;
         this.sunX = sunX; this.sunY = sunY; this.sunR = sunR;
 
-        this.sky = makeLayer(w, h, dpr, function (ctx) {
+        this.sky = artworkLayer(this, 'base', w, h, dpr, function (ctx) {
             var g = ctx.createLinearGradient(0, 0, 0, horizon);
-            g.addColorStop(0, '#121B3A');
-            g.addColorStop(0.32, '#2B3158');
-            g.addColorStop(0.58, '#6A4B6C');
-            g.addColorStop(0.78, '#B8696C');
-            g.addColorStop(0.92, '#E79A6F');
-            g.addColorStop(1, '#F5BD83');
+            g.addColorStop(0, '#202B45');
+            g.addColorStop(0.32, '#414C68');
+            g.addColorStop(0.58, '#796A83');
+            g.addColorStop(0.78, '#AE8589');
+            g.addColorStop(0.92, '#CB9C89');
+            g.addColorStop(1, '#E0BC9B');
             ctx.fillStyle = g; ctx.fillRect(0, 0, w, horizon);
+            skyDetail(ctx, w, h, horizon, 1004, [220, 181, 173], [238, 186, 148], 'day');
 
             // звёзды в верхней части неба
             var sr = mulberry32(0x0CEA);
@@ -1263,6 +1417,7 @@
         }
         ctx.restore();
 
+        ctx.save(); if (this._newArt) oceanClip(ctx, w, h);
         // парусник медленно идёт вдоль горизонта
         (function (self) {
             var span = w + 260;
@@ -1375,6 +1530,7 @@
             ctx.fill();
         }
         ctx.restore();
+        ctx.restore();
     };
 
     /* ================================ 5. SAKURA ================================= */
@@ -1384,15 +1540,16 @@
         var r = mulberry32(0x5A4B);
         var self = this;
 
-        this.base = makeLayer(w, h, dpr, function (ctx) {
+        this.base = artworkLayer(this, 'base', w, h, dpr, function (ctx) {
             var sky = ctx.createLinearGradient(0, 0, 0, h);
-            sky.addColorStop(0, '#1E2747');
-            sky.addColorStop(0.28, '#4A4E78');
-            sky.addColorStop(0.55, '#A57A99');
-            sky.addColorStop(0.76, '#E7AFA9');
-            sky.addColorStop(0.9, '#F6D0B4');
-            sky.addColorStop(1, '#E8B8A8');
+            sky.addColorStop(0, '#322D48');
+            sky.addColorStop(0.28, '#5B536E');
+            sky.addColorStop(0.55, '#A68A9D');
+            sky.addColorStop(0.76, '#D4A8A3');
+            sky.addColorStop(0.9, '#EBC6AD');
+            sky.addColorStop(1, '#D5ABA5');
             ctx.fillStyle = sky; ctx.fillRect(0, 0, w, h);
+            skyDetail(ctx, w, h, h*0.76, 1005, [218, 182, 193], [237, 200, 182], 'day');
             // мягкое закатное свечение
             var glow = ctx.createRadialGradient(w * 0.30, h * 0.62, 0, w * 0.30, h * 0.62, w * 0.55);
             glow.addColorStop(0, 'rgba(255,225,195,0.34)');
@@ -1489,7 +1646,7 @@
         var bSprites = [b1, b2, b3];
 
         // ветви с цветами
-        this.branch = makeLayer(w, h, dpr, function (ctx) {
+        this.branch = artworkLayer(this, 'branch', w, h, dpr, function (ctx) {
             var br = mulberry32(0x8A71);
             ctx.lineCap = 'round';
             function blossomCarpet(x, y, radius, count, seed) {
@@ -1695,14 +1852,15 @@
         this.sunX = sunX; this.sunY = sunY; this.sunR = sunR;
         var self = this;
 
-        this.base = makeLayer(w, h, dpr, function (ctx) {
+        this.base = artworkLayer(this, 'base', w, h, dpr, function (ctx) {
             var sky = ctx.createLinearGradient(0, 0, 0, horizon);
-            sky.addColorStop(0, '#26304F');
-            sky.addColorStop(0.30, '#4B4E73');
-            sky.addColorStop(0.58, '#9C6D7C');
-            sky.addColorStop(0.80, '#D89170');
-            sky.addColorStop(1, '#F2B57D');
+            sky.addColorStop(0, '#392F46');
+            sky.addColorStop(0.30, '#67546A');
+            sky.addColorStop(0.58, '#A58182');
+            sky.addColorStop(0.80, '#CF9D82');
+            sky.addColorStop(1, '#E4B792');
             ctx.fillStyle = sky; ctx.fillRect(0, 0, w, horizon + 2);
+            skyDetail(ctx, w, h, horizon, 1006, [223, 187, 172], [234, 190, 144], 'day');
             // сияние солнца
             var glow = ctx.createRadialGradient(sunX, sunY, 0, sunX, sunY, h * 0.42);
             glow.addColorStop(0, 'rgba(255,224,170,0.58)');
@@ -1966,14 +2124,15 @@
         this.horizon = horizon;
         var self = this;
 
-        this.base = makeLayer(w, h, dpr, function (ctx) {
+        this.base = artworkLayer(this, 'base', w, h, dpr, function (ctx) {
             var sky = ctx.createLinearGradient(0, 0, 0, horizon);
-            sky.addColorStop(0, '#3D6A9C');
-            sky.addColorStop(0.38, '#6F9BC0');
-            sky.addColorStop(0.72, '#B5C8CF');
-            sky.addColorStop(0.92, '#E8D9B6');
-            sky.addColorStop(1, '#F3DDAF');
-            ctx.fillStyle = sky; ctx.fillRect(0, 0, w, horizon + 2);
+            sky.addColorStop(0, '#3E687D');
+            sky.addColorStop(0.38, '#7D9DA9');
+            sky.addColorStop(0.72, '#BAC8BE');
+            sky.addColorStop(0.92, '#D5D6B6');
+            sky.addColorStop(1, '#E3D8AE');
+            ctx.fillStyle = sky; ctx.fillRect(0, 0, w, horizon + h * 0.15);
+            skyDetail(ctx, w, h, horizon, 1007, [206, 221, 210], [230, 223, 174], 'day');
             // мягкое солнце справа сверху
             var sx = w * 0.78, sy = h * 0.16;
             var glow = ctx.createRadialGradient(sx, sy, 0, sx, sy, w * 0.42);
@@ -2202,6 +2361,20 @@
         }
         ctx.restore();
 
+        ctx.save();
+        if (this._newArt) {
+            ctx.beginPath(); ctx.rect(0,0,w,h);
+            var sx=w/1920, sy=h/1080;
+            ctx.moveTo(1090*sx,675*sy);
+            ctx.quadraticCurveTo(1300*sx,730*sy,1110*sx,806*sy);
+            ctx.quadraticCurveTo(950*sx,879*sy,1100*sx,939*sy);
+            ctx.quadraticCurveTo(1260*sx,994*sy,870*sx,1080*sy);
+            ctx.lineTo(1420*sx,1080*sy);
+            ctx.quadraticCurveTo(1520*sx,970*sy,1240*sx,928*sy);
+            ctx.quadraticCurveTo(1080*sx,865*sy,1250*sx,802*sy);
+            ctx.quadraticCurveTo(1430*sx,728*sy,1112*sx,675*sy);
+            ctx.closePath(); ctx.clip('evenodd');
+        }
         // трава: волна ветра идёт слева направо
         var windBase = Math.sin(t * 1.05);
         for (var b = 0; b < this.blades.length; b++) {
@@ -2247,6 +2420,7 @@
             ctx.restore();
         }
 
+        ctx.restore();
         // пыльца
         ctx.save();
         ctx.globalCompositeOperation = 'screen';
@@ -2938,21 +3112,65 @@
         // Ограничиваем число пикселей для стабильных 60 fps на больших экранах
         var maxPixels = 2560 * 1600;
         if (cw * ch * d * d > maxPixels) d = Math.max(1, Math.sqrt(maxPixels / (cw * ch)));
+        var selected = ['aurora','ocean','sakura','desert','meadow'].indexOf(activeName) >= 0;
+        if (!selected) {
+            // Original scene and original synchronous initialization unchanged.
+            delete c.dataset.artwork;
+            var oldWall = document.getElementById('wall');
+            if (oldWall) oldWall.classList.remove('wall-loading');
+            releaseScene();
+            w = cw; h = ch; dpr = d;
+            c.width = Math.max(1, Math.round(w * dpr));
+            c.height = Math.max(1, Math.round(h * dpr));
+            ctx = c.getContext('2d', { alpha: false });
+            buildVignette();
+            var factory = sceneFactories[activeName];
+            scene = factory ? factory() : null;
+            if (scene) {
+                try { scene.init(w, h, dpr); } catch (e) { console.error('LiveWall init failed:', activeName, e); scene = null; }
+            }
+            drawFrame(0, 0);
+            return;
+        }
+        stopLoop();
+        releaseScene();
         w = cw; h = ch; dpr = d;
         c.width = Math.max(1, Math.round(w * dpr));
         c.height = Math.max(1, Math.round(h * dpr));
         ctx = c.getContext('2d', { alpha: false });
-        buildVignette();
-        var factory = sceneFactories[activeName];
-        scene = factory ? factory() : null;
-        if (scene) {
-            try { scene.init(w, h, dpr); } catch (e) { console.error('LiveWall init failed:', activeName, e); scene = null; }
-        }
-        drawFrame(0, 0);
+        var factory = sceneFactories[activeName], name = activeName;
+        var target = scene = factory ? factory() : null;
+        if (!target) return;
+        target._loading = true;
+        var wallEl = document.getElementById('wall');
+        if (wallEl) wallEl.classList.add('wall-loading');
+        c.dataset.artwork = 'loading:' + name;
+        loadArtwork(name, function (images) {
+            if (scene !== target || activeName !== name) return;
+            try {
+                target._artworks = images;
+                target._newArt = !!images;
+                buildVignette();
+                target.init(w, h, dpr);
+                target._loading = false;
+                c.dataset.artwork = (target._newArt ? 'v2:' : 'fallback:') + name;
+            } catch (e) {
+                console.error('LiveWall init failed:', name, e);
+                releaseScene();
+            } finally {
+                target._artworks = null;
+                releasePendingArt();
+            }
+            if (wallEl) wallEl.classList.remove('wall-loading');
+            var placeholder = document.getElementById('wallImg');
+            if (placeholder) placeholder.style.backgroundImage = 'none';
+            drawFrame(elapsed, 0);
+            if (motionOn) startLoop();
+        });
     }
 
     function drawFrame(t, dt) {
-        if (!ctx || !scene) return;
+        if (!ctx || !scene || scene._loading) return;
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         ctx.globalAlpha = 1;
         ctx.globalCompositeOperation = 'source-over';
@@ -2982,7 +3200,7 @@
     }
 
     function startLoop() {
-        if (raf || !activeName || !motionOn || document.hidden) return;
+        if (raf || !activeName || (scene && scene._loading) || !motionOn || document.hidden) return;
         lastNow = 0;
         lastDraw = 0;
         raf = requestAnimationFrame(loop);
@@ -3012,7 +3230,6 @@
         activeName = name;
         motionOn = motionNext;
         elapsed = 0;
-        scene = null;
         resizeScene();
         if (!scene) return false;
         if (motionOn) startLoop(); else drawFrame(0, 0);
@@ -3022,11 +3239,10 @@
     function stop() {
         stopLoop();
         activeName = '';
-        scene = null;
-        if (ctx && canvas) {
-            ctx.setTransform(1, 0, 0, 1, 0, 0);
-            ctx.clearRect(0, 0, canvas.width, canvas.height);
-        }
+        releaseScene();
+        if (resizeTimer) { clearTimeout(resizeTimer); resizeTimer = 0; }
+        if (canvas) { releaseSurface(canvas); delete canvas.dataset.artwork; }
+        var wallEl = document.getElementById('wall'); if (wallEl) wallEl.classList.remove('wall-loading');
     }
 
     function setMotion(m) {
@@ -3067,6 +3283,6 @@
         setMotion: setMotion,
         names: Object.keys(sceneFactories),
         active: function () { return activeName; },
-        debugInfo: function () { return { name: activeName, w: w, h: h, dpr: dpr, hasScene: !!scene, motion: motionOn, looping: !!raf }; }
+        debugInfo: function () { return { name: activeName, w: w, h: h, dpr: dpr, hasScene: !!scene, artwork: canvas ? (canvas.dataset.artwork || null) : null, motion: motionOn, looping: !!raf }; }
     };
 })();

@@ -1,3 +1,4 @@
+#include <QUrl>
 #pragma once
 
 #include <QHash>
@@ -26,7 +27,7 @@ public:
 
     void initialize();
     bool handleConsoleBridge(QWebEnginePage* page, const QString& message);
-    void registerPage(const QString& extId, QWebEnginePage* page, bool background = false);
+    void registerPage(const QString& extId, QWebEnginePage* page, bool background = false,BrowserTab* gestureTab = nullptr);
     void unregisterPage(QWebEnginePage* page);
     bool isBackgroundPage(QWebEnginePage* page) const;
 
@@ -35,6 +36,8 @@ private:
         QPointer<QWebEnginePage> page;
         QString extId;
         bool background = false;
+        QPointer<BrowserTab> gestureTab;
+        QUrl gestureUrl;
     };
     struct Background {
         QPointer<QWebEngineProfile> profile;
@@ -95,10 +98,13 @@ private:
     BrowserWindow* findWindow(qint64 id) const;
     BrowserWindow* focusedWindow() const;
     BrowserTab* tabForPage(QWebEnginePage* page) const;
-    QJsonObject tabObject(BrowserTab* tab) const;
-    QJsonObject windowObject(BrowserWindow* window, bool withTabs = false) const;
+    QJsonObject tabObject(BrowserTab* tab, const QString& extId = {}) const;
+    QJsonObject windowObject(BrowserWindow* window, bool withTabs = false,const QString& extId = {}) const;
     QList<BrowserTab*> allTabs() const;
     void pollEvents();
+    bool canScriptTab(const QString& id, BrowserTab* tab, QWebEnginePage* source, bool modern) const;
+    bool canReadTab(const QString& id, const QUrl& url) const;
+    QJsonObject redactTab(const QJsonObject& tab, const QString& id) const;
     void broadcastEvent(const QString& event, const QJsonArray& args, QWebEnginePage* except = nullptr);
     QString resolveScriptFiles(const QString& extId, const QJsonArray& files, QString* error) const;
 
@@ -109,7 +115,7 @@ private:
     QHash<QString, QString> m_proxyPac;
     QHash<QString, Pending> m_pending;
     QHash<QString, ContentPending> m_contentPending;
-    QNetworkAccessManager* m_nam = nullptr;
+    QHash<QString, QNetworkAccessManager*> m_networks;
     bool m_initialized = false;
     QHash<QString, FetchEntry> m_fetchReplies;
 

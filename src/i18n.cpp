@@ -1,6 +1,7 @@
 #include "i18n.h"
 
 #include <QFile>
+#include <QLocale>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -10,6 +11,7 @@ namespace {
 
 struct Store {
     bool loaded = false;
+    bool dictionaryAttempted = false;
     QString defaultLang = QStringLiteral("en");
     QString lang = QStringLiteral("en");
     QString loadedLang;
@@ -28,6 +30,7 @@ Store& store()
 // чтобы не держать в памяти переводы всех 28 языков.
 void loadDictionary(Store& s, const QString& lang)
 {
+    s.dictionaryAttempted=true;
     s.current.clear();
     s.loadedLang.clear();
     if (lang == QLatin1String("ru")) {
@@ -67,12 +70,31 @@ void I18n::loadIfNeeded()
         if (!code.isEmpty()) s.codes.insert(code);
     }
     s.lang = s.defaultLang;
-    loadDictionary(s, s.lang);
 }
+
 
 void I18n::ensureLoaded()
 {
     loadIfNeeded();
+    Store& s=store();
+    if(!s.dictionaryAttempted)loadDictionary(s,s.lang);
+}
+
+QString I18n::firstRunLanguage(const QStringList& uiLanguages)
+{
+    // Use the primary display language; secondary fallback languages must not
+    // displace English when the primary language is not supported.
+    QString tag=uiLanguages.value(0).section(QLatin1Char('.'),0,0).section(QLatin1Char('@'),0,0).trimmed().toLower();
+    tag.replace(QLatin1Char('_'),QLatin1Char('-'));
+    while(!tag.isEmpty()){
+        if(isLanguage(tag)) return tag;
+        auto at=tag.lastIndexOf(QLatin1Char('-'));if(at<0)break;tag.truncate(at);
+    }
+    return QStringLiteral("en");
+}
+QString I18n::systemLanguage(){
+    static const QString lang=firstRunLanguage(QLocale::system().uiLanguages());
+    return lang;
 }
 
 QString I18n::defaultLanguage()
@@ -100,7 +122,7 @@ void I18n::setLanguage(const QString& code)
 
 QString I18n::t(const QString& source)
 {
-    loadIfNeeded();
+    ensureLoaded();
     Store& s = store();
     if (s.lang == QLatin1String("ru")) return source;
     auto it = s.current.constFind(source);

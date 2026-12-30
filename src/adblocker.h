@@ -6,10 +6,12 @@
 #include <QMutex>
 #include <QObject>
 #include <QRegularExpression>
-#include <QSet>
+#include "compactdomainset.h"
+#include "genericruleindex.h"
 #include <QSharedPointer>
 #include <QStringList>
 #include <QVector>
+#include <functional>
 
 #include <QtWebEngineCore/QWebEngineUrlRequestInfo>
 
@@ -34,11 +36,13 @@ struct FilterRule {
 };
 
 struct RuleSet {
-    QSet<QString> blockDomains;
-    QSet<QString> allowDomains;
+    dt::CompactDomainSet blockDomains;
+    dt::CompactDomainSet allowDomains;
     QHash<QString, QVector<FilterRule>> domainRules;
     QVector<FilterRule> genericBlocks;
     QVector<FilterRule> genericExceptions;
+    dt::GenericRuleIndex blockIndex;
+    dt::GenericRuleIndex exceptionIndex;
     int ruleCount = 0;
 };
 
@@ -49,6 +53,7 @@ public:
     explicit AdBlocker(QObject* parent = nullptr);
 
     static QSharedPointer<RuleSet> parseRules(const QStringList& lines);
+    static QSharedPointer<RuleSet> parseRuleFiles(const QStringList& paths, const QString& customFilters = {});
 
     bool shouldBlock(const QUrl& requestUrl, const QUrl& firstPartyUrl,
                      QWebEngineUrlRequestInfo::ResourceType resourceType) const;
@@ -72,7 +77,7 @@ signals:
 private:
     void applyRuleSet(const QSharedPointer<RuleSet>& rules);
     void startParse(const QString& customFilters, bool includeExternal);
-    static QStringList collectLines(const QString& customFilters, bool includeExternal);
+    static QSharedPointer<RuleSet> parseNext(const std::function<bool(QString&)>& next);
 
     mutable QMutex m_mutex;
     QSharedPointer<RuleSet> m_rules;

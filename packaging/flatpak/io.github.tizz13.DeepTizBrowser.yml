@@ -16,6 +16,7 @@ finish-args:
   - --talk-name=org.freedesktop.Notifications
   - --talk-name=org.kde.StatusNotifierWatcher
   - --talk-name=org.freedesktop.ScreenSaver
+  # libsecret uses the app-specific Secret portal in Flatpak; do not grant global keyring access.
   - --env=QTWEBENGINEPROCESS_PATH=/app/bin/QtWebEngineProcess
   - --env=QTWEBENGINE_RESOURCES_PATH=/app/resources
 build-options:

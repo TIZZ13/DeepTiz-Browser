@@ -9,7 +9,8 @@
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QNetworkRequest>
-#include <QSaveFile>
+#include "filterstream.h"
+#include <memory>
 #include "i18n.h"
 
 FilterUpdater::FilterUpdater(AdBlocker* blocker, Settings* settings, QObject* parent)
@@ -65,30 +66,26 @@ void FilterUpdater::updateNow()
         req.setTransferTimeout(30000);
         QNetworkReply* reply = m_nam->get(req);
         ++m_pending;
-        connect(reply, &QNetworkReply::finished, this, [this, reply, name, url]() {
-            finishJob(reply, name, url);
+        auto sink = std::make_shared<dt::FilterStream>(QDir(dt::filtersDir()).filePath(name));
+        reply->setReadBufferSize(dt::FilterStream::chunkSize);
+        connect(reply, &QIODevice::readyRead, this, [reply, sink] {
+            if (!sink->drain(*reply) && reply->isRunning()) reply->abort();
+        });
+        connect(reply, &QNetworkReply::finished, this, [this, reply, sink] {
+            const bool ok = reply->error() == QNetworkReply::NoError && sink->drain(*reply);
+            const bool saved = sink->finish(ok);
+            reply->deleteLater();
+            finishJob(saved);
         });
     }
 }
 
-void FilterUpdater::finishJob(QNetworkReply* reply, const QString& name, const QString& url)
+void FilterUpdater::finishJob(bool saved)
 {
-    Q_UNUSED(url);
-    const QNetworkReply::NetworkError err = reply->error();
-    const QByteArray data = reply->readAll();
-    reply->deleteLater();
-
-    if (err == QNetworkReply::NoError && data.size() > 512) {
-        QSaveFile f(QDir(dt::filtersDir()).filePath(name));
-        if (f.open(QIODevice::WriteOnly)) {
-            f.write(data);
-            if (f.commit()) {
-                ++m_succeeded;
-                m_lastSuccess = QDateTime::currentMSecsSinceEpoch();
-            }
-        }
+    if (saved) {
+        ++m_succeeded;
+        m_lastSuccess = QDateTime::currentMSecsSinceEpoch();
     }
-
     --m_pending;
     if (m_pending <= 0) {
         m_pending = 0;

@@ -22,6 +22,7 @@ struct DownloadItem {
     QString reason;
     // 0 — проверка выключена, 1 — идёт, 2 — чисто, 3 — подозрительно, 4 — опасно
     int scanState = 0;
+    quint64 scanGeneration = 0;
     QString scanSummary;
     QString scanDetails;
 };
@@ -40,6 +41,7 @@ public:
     void pauseDownload(quint32 id);
     void resumeDownload(quint32 id);
     void cancelDownload(quint32 id);
+    bool canOpen(const DownloadItem& item) const;
     void openDownload(quint32 id);
     void openDownloadsFolder();
     void clearFinished();

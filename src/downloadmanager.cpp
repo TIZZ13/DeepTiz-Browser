@@ -1,4 +1,5 @@
 #include "downloadmanager.h"
+#include "downloadpolicy.h"
 #include "filescanner.h"
 #include "settings.h"
 #include "util.h"
@@ -158,6 +159,7 @@ void DownloadManager::startScan(quint32 id)
         emit changed();
         return;
     }
+    const quint64 generation = ++it.scanGeneration;
     it.scanState = 1;
     it.scanSummary = I18n::t(QStringLiteral("Проверка файла…"));
     it.scanDetails.clear();
@@ -166,13 +168,13 @@ void DownloadManager::startScan(quint32 id)
     const QString mime = it.mime;
 
     auto* watcher = new QFutureWatcher<FileScan::Result>(this);
-    connect(watcher, &QFutureWatcher<FileScan::Result>::finished, this, [this, watcher, id]() {
+    connect(watcher, &QFutureWatcher<FileScan::Result>::finished, this, [this, watcher, id, generation]() {
         const FileScan::Result res = watcher->result();
         watcher->deleteLater();
         const int idx = indexOf(id);
         if (idx < 0) return;
         DownloadItem& item = m_items[idx];
-        if (item.state != QWebEngineDownloadRequest::DownloadCompleted) return;
+        if (item.state != QWebEngineDownloadRequest::DownloadCompleted || item.scanGeneration != generation) return;
         if (!m_settings || !m_settings->flag(QStringLiteral("safeBrowsing"))) {
             item.scanState = 0;
             item.scanSummary.clear();
@@ -196,6 +198,7 @@ void DownloadManager::rescanCompleted()
     const bool enabled = m_settings && m_settings->flag(QStringLiteral("safeBrowsing"));
     for (DownloadItem& it : m_items) {
         if (it.state != QWebEngineDownloadRequest::DownloadCompleted) continue;
+        ++it.scanGeneration;
         if (!enabled) {
             it.scanState = 0;
             it.scanSummary.clear();
@@ -243,12 +246,20 @@ void DownloadManager::cancelDownload(quint32 id)
     if (auto* r = m_items.at(i).request.data()) r->cancel();
 }
 
+bool DownloadManager::canOpen(const DownloadItem& item) const
+{
+    return item.state == QWebEngineDownloadRequest::DownloadCompleted
+        && dt::hasOpenableScanVerdict(m_settings && m_settings->flag(QStringLiteral("safeBrowsing")), item.scanState)
+        && QFileInfo(item.path).isFile();
+}
+
 void DownloadManager::openDownload(quint32 id)
 {
     const int i = indexOf(id);
     if (i < 0) return;
-    const DownloadItem& it = m_items.at(i);
+    const DownloadItem it = m_items.at(i); // A modal confirmation can re-enter and change the list.
     if (it.state == QWebEngineDownloadRequest::DownloadCompleted && QFileInfo::exists(it.path)) {
+        if (!canOpen(it)) return;
         if (m_settings && m_settings->flag(QStringLiteral("safeBrowsing"))
             && (it.scanState == 3 || it.scanState == 4)) {
             const bool danger = it.scanState == 4;
@@ -269,6 +280,8 @@ void DownloadManager::openDownload(quint32 id)
             box.exec();
             if (box.clickedButton() != openBtn) return;
         }
+        const int current = indexOf(id);
+        if (current < 0 || m_items.at(current).scanGeneration != it.scanGeneration || !canOpen(m_items.at(current))) return;
         QDesktopServices::openUrl(QUrl::fromLocalFile(it.path));
     } else {
         openDownloadsFolder();

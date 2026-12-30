@@ -1,6 +1,6 @@
 ; Inno Setup script for DeepTiz Browser (Windows 10/11 x64)
 #ifndef MyAppVersion
-  #define MyAppVersion "1.2.10"
+  #define MyAppVersion "1.2.11"
 #endif
 #ifndef SourceDir
   #define SourceDir "..\..\dist\DeepTiz-Browser-" + MyAppVersion + "-win64"
@@ -27,6 +27,7 @@ Compression=lzma2/fast
 SolidCompression=yes
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
+ChangesAssociations=yes
 PrivilegesRequired=lowest
 WizardStyle=modern
 UninstallDisplayIcon={app}\deeptiz-browser.exe
@@ -40,6 +41,18 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 
 [Files]
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+
+[Registry]
+; Advertise candidates only. Windows exclusively owns the user's default choice.
+Root: HKCU; Subkey: "Software\Classes\DeepTizBrowser.Url"; ValueType: string; ValueData: "DeepTiz Browser"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\DeepTizBrowser.Url"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""
+Root: HKCU; Subkey: "Software\Classes\DeepTizBrowser.Url\shell\open\command"; ValueType: string; ValueData: """{app}\deeptiz-browser.exe"" ""%1"""
+Root: HKCU; Subkey: "Software\Clients\StartMenuInternet\DeepTiz Browser\Capabilities"; ValueType: string; ValueName: "ApplicationName"; ValueData: "DeepTiz Browser"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Clients\StartMenuInternet\DeepTiz Browser\Capabilities"; ValueType: string; ValueName: "ApplicationDescription"; ValueData: "DeepTiz Browser"
+Root: HKCU; Subkey: "Software\Clients\StartMenuInternet\DeepTiz Browser\Capabilities"; ValueType: string; ValueName: "ApplicationIcon"; ValueData: """{app}\deeptiz-browser.exe"",0"
+Root: HKCU; Subkey: "Software\Clients\StartMenuInternet\DeepTiz Browser\Capabilities\URLAssociations"; ValueType: string; ValueName: "http"; ValueData: "DeepTizBrowser.Url"
+Root: HKCU; Subkey: "Software\Clients\StartMenuInternet\DeepTiz Browser\Capabilities\URLAssociations"; ValueType: string; ValueName: "https"; ValueData: "DeepTizBrowser.Url"
+Root: HKCU; Subkey: "Software\RegisteredApplications"; ValueType: string; ValueName: "DeepTiz Browser"; ValueData: "Software\Clients\StartMenuInternet\DeepTiz Browser\Capabilities"; Flags: uninsdeletevalue
 
 [Icons]
 Name: "{group}\DeepTiz Browser"; Filename: "{app}\deeptiz-browser.exe"

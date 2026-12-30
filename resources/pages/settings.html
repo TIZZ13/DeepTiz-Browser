@@ -575,14 +575,22 @@
             }
             .side-brand, .nav-group, .side-foot { display: none; }
             .nav {
+                flex: 1 1 auto;
+                min-width: 0;
                 flex-direction: row;
                 gap: 2px;
                 overflow-x: auto;
+                overflow-y: hidden;
+                overscroll-behavior-x: contain;
                 scrollbar-width: none;
                 padding-bottom: 1px;
             }
+            .nav.is-dragging { cursor: grabbing; user-select: none; }
+            .nav.is-dragging a { cursor: grabbing; user-select: none; }
+
             .nav::-webkit-scrollbar { display: none; }
             .nav a {
+                flex: 0 0 auto;
                 white-space: nowrap;
                 padding: 7px 10px;
                 gap: 7px;
@@ -670,7 +678,7 @@
                 <span class="brand-sub">Настройки</span>
             </div>
         </div>
-        <nav class="nav" id="nav">
+        <nav class="nav" id="nav" aria-label="Разделы настроек">
             <div class="nav-group">Основное</div>
             <a href="#appearance" data-panel="appearance" class="active">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="13.5" cy="6.5" r=".5"/><circle cx="17.5" cy="10.5" r=".5"/><circle cx="8.5" cy="7.5" r=".5"/><circle cx="6.5" cy="12.5" r=".5"/><path d="M12 2a10 10 0 0 0 0 20c1.1 0 2-.9 2-2 0-.5-.2-1-.5-1.3-.3-.4-.5-.8-.5-1.2 0-1 .8-1.5 2-1.5h2.5A4.5 4.5 0 0 0 22 11.5C22 6.3 17.5 2 12 2Z"/></svg>
@@ -679,6 +687,10 @@
             <a href="#privacy" data-panel="privacy">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4 6v6c0 5 3.4 8.2 8 9 4.6-.8 8-4 8-9V6z"/><path d="m9 12 2 2 4-4"/></svg>
                 Приватность
+            </a>
+            <a href="#passwords" data-panel="passwords" id="passwordsNav">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
+                Пароли и логины
             </a>
             <a href="#network" data-panel="network">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18a14 14 0 0 1 0-18"/></svg>
@@ -745,7 +757,7 @@
 
             <div class="card card-pad">
                 <div class="card-title">Шрифт интерфейса и сайтов</div>
-                <p class="card-desc">Один шрифт для всего браузера: панели и меню, новая вкладка и виджеты, настройки, заставка, поля на сайтах. <b>Terraria</b> и <b>Minecraft</b> — те же, что в моде Яндекс Музыки; остальные — открытые шрифты с кириллицей. Применяется сразу, без перезапуска.</p>
+                <p class="card-desc">Один шрифт для всего браузера: панели и меню, новая вкладка и виджеты, настройки, заставка, поля на сайтах.</p>
                 <div class="font-grid" id="fontGrid"></div>
             </div>
 
@@ -797,7 +809,7 @@
                         <span class="wall-meta"><span>Лавандовая дымка</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4.5 4.5L19 7"/></svg></span>
                     </button>
                     <button type="button" class="wall-card" data-wall="aurora">
-                        <span class="wall-thumb" style="background-image:url('/assets/wallpapers/aurora.svg')"></span>
+                        <span class="wall-thumb" style="background-image:url('/assets/wallpapers/aurora.svg?wall=selected2')"></span>
                         <span class="wall-meta"><span>Северное сияние</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4.5 4.5L19 7"/></svg></span>
                     </button>
                     <button type="button" class="wall-card" data-wall="mountains">
@@ -809,7 +821,7 @@
                         <span class="wall-meta"><span>Туманный лес</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4.5 4.5L19 7"/></svg></span>
                     </button>
                     <button type="button" class="wall-card" data-wall="ocean">
-                        <span class="wall-thumb" style="background-image:url('/assets/wallpapers/ocean.svg')"></span>
+                        <span class="wall-thumb" style="background-image:url('/assets/wallpapers/ocean.svg?wall=selected2')"></span>
                         <span class="wall-meta"><span>Закатный океан</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4.5 4.5L19 7"/></svg></span>
                     </button>
                     <button type="button" class="wall-card" data-wall="city">
@@ -817,15 +829,15 @@
                         <span class="wall-meta"><span>Вечерний город</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4.5 4.5L19 7"/></svg></span>
                     </button>
                     <button type="button" class="wall-card" data-wall="sakura">
-                        <span class="wall-thumb" style="background-image:url('/assets/wallpapers/sakura.svg')"></span>
+                        <span class="wall-thumb" style="background-image:url('/assets/wallpapers/sakura.svg?wall=selected2')"></span>
                         <span class="wall-meta"><span>Сакура</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4.5 4.5L19 7"/></svg></span>
                     </button>
                     <button type="button" class="wall-card" data-wall="desert">
-                        <span class="wall-thumb" style="background-image:url('/assets/wallpapers/desert.svg')"></span>
+                        <span class="wall-thumb" style="background-image:url('/assets/wallpapers/desert.svg?wall=selected2')"></span>
                         <span class="wall-meta"><span>Тёплые дюны</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4.5 4.5L19 7"/></svg></span>
                     </button>
                     <button type="button" class="wall-card" data-wall="meadow">
-                        <span class="wall-thumb" style="background-image:url('/assets/wallpapers/meadow.svg')"></span>
+                        <span class="wall-thumb" style="background-image:url('/assets/wallpapers/meadow.svg?wall=selected2')"></span>
                         <span class="wall-meta"><span>Весенний луг</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4.5 4.5L19 7"/></svg></span>
                     </button>
                     <button type="button" class="wall-card" data-wall="newyear-night">
@@ -861,7 +873,7 @@
                 <div class="wall-pane" id="wallPaneLive" hidden>
                     <div class="wall-grid" id="wallGridLive">
                         <button type="button" class="wall-card" data-wall="live-aurora">
-                            <span class="wall-thumb" style="background-image:url('/assets/wallpapers/aurora.svg')"><span class="wall-live-tag">LIVE</span></span>
+                            <span class="wall-thumb" style="background-image:url('/assets/wallpapers/preview-live-aurora.webp?wall=selected2')"><span class="wall-live-tag">LIVE</span></span>
                             <span class="wall-meta"><span>Сияние над озером</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4.5 4.5L19 7"/></svg></span>
                         </button>
                         <button type="button" class="wall-card" data-wall="live-mountains">
@@ -873,19 +885,19 @@
                             <span class="wall-meta"><span>Туманный лес</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4.5 4.5L19 7"/></svg></span>
                         </button>
                         <button type="button" class="wall-card" data-wall="live-ocean">
-                            <span class="wall-thumb" style="background-image:url('/assets/wallpapers/ocean.svg')"><span class="wall-live-tag">LIVE</span></span>
+                            <span class="wall-thumb" style="background-image:url('/assets/wallpapers/preview-live-ocean.webp?wall=selected2')"><span class="wall-live-tag">LIVE</span></span>
                             <span class="wall-meta"><span>Закатный прибой</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4.5 4.5L19 7"/></svg></span>
                         </button>
                         <button type="button" class="wall-card" data-wall="live-sakura">
-                            <span class="wall-thumb" style="background-image:url('/assets/wallpapers/sakura.svg')"><span class="wall-live-tag">LIVE</span></span>
+                            <span class="wall-thumb" style="background-image:url('/assets/wallpapers/preview-live-sakura.webp?wall=selected2')"><span class="wall-live-tag">LIVE</span></span>
                             <span class="wall-meta"><span>Цветущая сакура</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4.5 4.5L19 7"/></svg></span>
                         </button>
                         <button type="button" class="wall-card" data-wall="live-desert">
-                            <span class="wall-thumb" style="background-image:url('/assets/wallpapers/desert.svg')"><span class="wall-live-tag">LIVE</span></span>
+                            <span class="wall-thumb" style="background-image:url('/assets/wallpapers/preview-live-desert.webp?wall=selected2')"><span class="wall-live-tag">LIVE</span></span>
                             <span class="wall-meta"><span>Тёплые дюны</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4.5 4.5L19 7"/></svg></span>
                         </button>
                         <button type="button" class="wall-card" data-wall="live-meadow">
-                            <span class="wall-thumb" style="background-image:url('/assets/wallpapers/meadow.svg')"><span class="wall-live-tag">LIVE</span></span>
+                            <span class="wall-thumb" style="background-image:url('/assets/wallpapers/preview-live-meadow.webp?wall=selected2')"><span class="wall-live-tag">LIVE</span></span>
                             <span class="wall-meta"><span>Летний луг</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4.5 4.5L19 7"/></svg></span>
                         </button>
                         <button type="button" class="wall-card" data-wall="live-newyear">
@@ -1087,6 +1099,12 @@
                 </div>
                 <div class="setting-row">
                     <div class="label">
+                        <div class="name">Обновления вкладок и закладок</div>
+                        <div class="desc">В новой вкладке появляются только важные изменения: например, новый заголовок или цена. Открытые страницы проверяются локально, без перезагрузки. Релизы GitHub и новости Steam для публичных закладок могут обновляться в фоне. Спящие вкладки для проверки не пробуждаются.</div>
+                    </div>
+                    <div class="control"><label class="switch"><input type="checkbox" data-key="bookmarkUpdates"><span class="slider"></span></label></div>
+                </div>
+                <div class="setting-row"><div class="label">
                         <div class="name">Кнопка «Домой»</div>
                         <div class="desc">Показывать кнопку перехода на домашнюю страницу на панели навигации.</div>
                     </div>
@@ -1148,7 +1166,7 @@
                 <div class="setting-row">
                     <div class="label">
                         <div class="name">Виджеты на новой вкладке</div>
-                        <div class="desc">Часы, календарь, прогресс дня, таймер фокуса, секундомер, заметка, цитата и обратный отсчёт. Виджеты можно перетаскивать мышью по экрану — расположение сохраняется.</div>
+                        <div class="desc">Часы, календарь, прогресс дня, таймер фокуса, секундомер, заметка, цитата, обратный отсчёт и DeepTiz AI. Виджеты можно перетаскивать мышью по экрану — расположение сохраняется.</div>
                     </div>
                     <div class="control"><label class="switch"><input type="checkbox" data-key="newTabWidgetsEnabled"><span class="slider"></span></label></div>
                 </div>
@@ -1261,6 +1279,22 @@
                     </button>
                 </div>
                 <div class="preset-note" id="presetNote" hidden>Текущие параметры изменены вручную и не совпадают ни с одним пресетом.</div>
+            </div>
+
+            <div class="card card-pad" id="passwordManagerCard">
+                <div class="card-title">Пароли и логины</div>
+                <p class="card-desc">Сохранённые аккаунты защищены хранилищем системы. Автозаполнение работает только на исходном HTTPS-сайте, не в приватных окнах.</p>
+                <div class="setting-row">
+                    <div class="label"><div class="name">Предлагать сохранение паролей</div><div class="desc">Спрашивать после отправки формы входа или регистрации.</div></div>
+                    <div class="control"><label class="switch"><input type="checkbox" data-key="passwordManagerEnabled"><span class="slider"></span></label></div>
+                </div>
+                <div class="setting-row">
+                    <div class="label"><div class="name">Автоматически заполнять поля входа</div><div class="desc">Подставлять сохранённые данные для этого сайта без отправки формы.</div></div>
+                    <div class="control"><label class="switch"><input type="checkbox" data-key="passwordAutofill"><span class="slider"></span></label></div>
+                </div>
+                <div class="setting-row"><div class="label"><div class="name">Сохранённые аккаунты</div></div>
+                    <div class="control"><button type="button" class="btn small" id="managePasswordsBtn">Управлять…</button></div>
+                </div>
             </div>
 
             <div class="card card-pad">
@@ -1747,7 +1781,17 @@
         { hex: '#6C7480', name: 'Туман' },
         { hex: '#7D6A4E', name: 'Янтарь' },
         { hex: '#5F7157', name: 'Мох' },
-        { hex: '#7F5A56', name: 'Терракота' }
+        { hex: '#7F5A56', name: 'Терракота' },
+        { hex: '#476982', name: 'Океан' },
+        { hex: '#47706A', name: 'Изумрудный туман' },
+        { hex: '#506D64', name: 'Мятный бриз' },
+        { hex: '#6A617E', name: 'Лавандовая дымка' },
+        { hex: '#765D69', name: 'Сахарная вата' },
+        { hex: '#825F51', name: 'Персиковый рассвет' },
+        { hex: '#78604F', name: 'Закатное сияние' },
+        { hex: '#555B68', name: 'Графит' },
+        { hex: '#394D69', name: 'Бездна' },
+        { hex: '#625D70', name: 'Полночь' }
     ];
     var RESTART_KEYS = ['proxyMode', 'proxyHost', 'proxyPort', 'dohEnabled', 'dohProvider', 'dohUrl'];
     var PRESET_KEYS = ['stripTrackingParams', 'httpsOnly', 'antiFingerprint', 'disableWebRTC', 'trimReferrer', 'sendDNT',
@@ -1785,8 +1829,6 @@
 
     var FONTS = [
         { id: 'inter', title: 'DeepTiz', desc: 'Фирменный Inter — спокойный и нейтральный', group: 'Базовый' },
-        { id: 'terraria', title: 'Terraria', desc: 'Andy Bold — как в Terraria и моде Яндекс Музыки', group: 'Игровой' },
-        { id: 'minecraft', title: 'Minecraft', desc: 'Minecraft Rus — пиксельный, как в игре', group: 'Игровой' },
         { id: 'jetbrains', title: 'JetBrains Mono', desc: 'Моноширинный для кода и терминалов', group: 'Техно' },
         { id: 'unbounded', title: 'Unbounded', desc: 'Футуристичный широкий дисплей', group: 'Дисплейный' },
         { id: 'russo', title: 'Russo One', desc: 'Техно-плакат, мощные заголовки', group: 'Дисплейный' },
@@ -1868,7 +1910,7 @@
         });
     }
 
-    var WIDGET_IDS = ['clock', 'calendar', 'quote', 'day', 'focus', 'stopwatch', 'note', 'countdown'];
+    var WIDGET_IDS = ['clock', 'calendar', 'quote', 'day', 'focus', 'stopwatch', 'note', 'countdown', 'ai'];
     var WIDGET_META = [
         { id: 'clock', title: 'Часы', preview: '<span class="wc-pv"><span class="wc-clock-dial"></span><span class="wc-clock-time">14:30</span></span>' },
         { id: 'calendar', title: 'Календарь', preview: '<span class="wc-pv"><span class="wc-cal-mini"><span class="wc-cap">Декабрь</span><span class="wc-cal-dots"><i></i><i></i><i class="today"></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span></span></span>' },
@@ -1877,7 +1919,8 @@
         { id: 'focus', title: 'Таймер фокуса', preview: '<span class="wc-pv"><span class="wc-ring focus"><b>25:00</b></span><span class="wc-col"><span class="wc-cap">Фокус</span><span class="wc-pill accent">Старт</span></span></span>' },
         { id: 'stopwatch', title: 'Секундомер', preview: '<span class="wc-pv"><span class="wc-col"><span class="wc-cap">Секундомер</span><b>00:42<span style="font-size:9px;color:var(--muted)">.18</span></b></span><span class="wc-pill accent">Старт</span></span>' },
         { id: 'note', title: 'Заметка', preview: '<span class="wc-note-mini"><span class="wc-cap">Заметка</span><span></span><span></span><span></span></span>' },
-        { id: 'countdown', title: 'До Нового года', preview: '<span class="wc-pv"><span class="wc-count"><b>12</b><span>дней до Нового года</span></span></span>' }
+        { id: 'countdown', title: 'До Нового года', preview: '<span class="wc-pv"><span class="wc-count"><b>12</b><span>дней до Нового года</span></span></span>' },
+        { id: 'ai', title: 'DeepTiz AI', preview: '<span class="wc-note-mini"><span class="wc-cap">DeepTiz AI</span><span></span><span></span><span></span></span>' }
     ];
 
     function widgetHiddenList(s) {
@@ -2137,6 +2180,10 @@
 
     var appliedLanguage = null;
     function applyState(st) {
+        var pwdCard = document.getElementById('passwordManagerCard');
+        if (pwdCard && st) pwdCard.hidden = !!(st.ui && st.ui.private);
+        var pwdNav=document.getElementById('passwordsNav');
+        if(pwdNav && st) pwdNav.hidden=!!(st.ui && st.ui.private);
         if (!st || !st.settings) return;
         var prevLang = appliedLanguage;
         state = st;
@@ -2256,6 +2303,10 @@
     }
 
     function bindControls() {
+        var managePasswords = document.getElementById('managePasswordsBtn');
+        if (managePasswords) managePasswords.addEventListener('click', function () {
+            if (window.deep && !(state && state.ui && state.ui.private)) deep.openPasswordManager();
+        });
         document.querySelectorAll('input[type="checkbox"][data-key]').forEach(function (el) {
             el.addEventListener('change', function () { save(el.dataset.key, el.checked, el.dataset.key === 'theme'); });
         });
@@ -2657,15 +2708,92 @@
         document.querySelectorAll('.nav a').forEach(function (a) {
             a.classList.toggle('active', a.dataset.panel === name);
         });
+        keepNavLinkVisible(document.querySelector('.nav a.active'));
         var active = $('panel-' + name);
         if (active) window.scrollTo({ top: 0, behavior: 'auto' });
     }
 
+    function narrowNavigation() {
+        return window.matchMedia('(max-width: 760px)').matches;
+    }
+
+    function keepNavLinkVisible(link) {
+        var nav = $('nav');
+        if (!link || link.hidden || !nav || !narrowNavigation()) return;
+        var viewport = nav.getBoundingClientRect(), item = link.getBoundingClientRect();
+        // Only this horizontal strip moves; do not jump the settings page.
+        if (item.left < viewport.left) nav.scrollLeft += item.left - viewport.left;
+        else if (item.right > viewport.right) nav.scrollLeft += item.right - viewport.right;
+    }
+
+    function bindHorizontalNav() {
+        var nav = $('nav');
+        if (!nav) return;
+        var drag = null, suppressClick = false;
+        nav.addEventListener('wheel', function(e) {
+            if (!narrowNavigation() || e.ctrlKey || nav.scrollWidth <= nav.clientWidth + 1) return;
+            var delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+            if (e.deltaMode === 1) delta *= 24;
+            else if (e.deltaMode === 2) delta *= nav.clientWidth;
+            if (!delta) return;
+            var max = nav.scrollWidth - nav.clientWidth;
+            var target = Math.max(0, Math.min(max, nav.scrollLeft + delta));
+            if (Math.abs(target - nav.scrollLeft) < .5) return;
+            e.preventDefault();
+            nav.scrollLeft = target;
+        }, {passive:false});
+
+        // Touch/trackpad remain native. Mouse users can also drag the strip
+        // without accidentally activating a settings link at the end.
+        nav.addEventListener('pointerdown', function(e) {
+            if (e.pointerType !== 'mouse' || e.button !== 0 || !narrowNavigation() ||
+                nav.scrollWidth <= nav.clientWidth + 1) return;
+            suppressClick = false;
+            drag = {id:e.pointerId,x:e.clientX,y:e.clientY,start:nav.scrollLeft,moved:false};
+        });
+        nav.addEventListener('pointermove', function(e) {
+            if (!drag || drag.id !== e.pointerId || !(e.buttons & 1)) return;
+            var dx = e.clientX-drag.x, dy = e.clientY-drag.y;
+            if (!drag.moved) {
+                if (Math.abs(dy)>8 && Math.abs(dy)>Math.abs(dx)) {drag=null;return;}
+                if (Math.abs(dx)<6) return;
+                drag.moved=true;
+                nav.classList.add('is-dragging');
+                try { nav.setPointerCapture(e.pointerId); } catch (_) {}
+            }
+            e.preventDefault();
+            nav.scrollLeft = drag.start - dx;
+        });
+        function finishDrag(e) {
+            if (!drag || drag.id !== e.pointerId) return;
+            if (drag.moved) {
+                suppressClick=true;
+                setTimeout(function(){suppressClick=false;},0);
+            }
+            drag=null;
+            nav.classList.remove('is-dragging');
+            if (nav.hasPointerCapture(e.pointerId)) nav.releasePointerCapture(e.pointerId);
+        }
+        nav.addEventListener('pointerup',finishDrag);
+        nav.addEventListener('pointercancel',finishDrag);
+        nav.addEventListener('lostpointercapture',finishDrag);
+        nav.addEventListener('click',function(e){
+            if (suppressClick) {e.preventDefault();e.stopImmediatePropagation();suppressClick=false;}
+        },true);
+        nav.addEventListener('focusin',function(e){if(e.target.closest('.nav a'))keepNavLinkVisible(e.target.closest('.nav a'));});
+
+    }
+
     function bindNav() {
+        bindHorizontalNav();
         document.querySelectorAll('.nav a').forEach(function (a) {
             a.addEventListener('click', function (e) {
                 e.preventDefault();
                 var name = a.dataset.panel;
+                if(name==='passwords') {
+                    if(window.deep && !(state && state.ui && state.ui.private))deep.openPasswordManager();
+                    return;
+                }
                 showPanel(name);
                 try { history.replaceState(null, '', '#' + name); } catch (err) { location.hash = name; }
             });

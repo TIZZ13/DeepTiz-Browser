@@ -4,7 +4,7 @@ DeepTiz Browser uses **Qt 6 Widgets + Qt WebEngine**, which embeds Chromium. Chr
 
 ## Single source of truth
 
-- `.github/qt-version` contains the Qt version used by CI and release builds (Linux, Windows, and AppImage). It is currently `6.12.1`.
+- `.github/qt-version` contains the Qt version used by CI and release builds (Linux, Windows, and AppImage). Read the current pin in that file; a package’s actual embedded engine and host runtime may differ.
 - `.github/workflows/ci.yml` and `.github/workflows/release.yml` read that file before `install-qt-action`; there is no duplicated hard-coded version.
 - `.github/workflows/upstream-security.yml` runs weekly (Monday, 05:23 UTC) and on demand (`workflow_dispatch`).
 
@@ -13,7 +13,7 @@ DeepTiz Browser uses **Qt 6 Widgets + Qt WebEngine**, which embeds Chromium. Chr
 1. The workflow installs `aqtinstall` and runs `python3 tools/check_qt_update.py --file .github/qt-version`.
 2. The script queries `aqt list-qt linux desktop` and picks the newest patch in the current `major.minor` line (for example `6.12.2` over `6.12.1`).
 3. If a newer patch exists, the workflow opens or updates a pull request on branch `security/qt-<version>` with the version bump and a note about Qt/Chromium security fixes.
-4. CI builds and tests both Linux and Windows against the proposed Qt version. The PR is merged only after both jobs are green.
+4. CI builds and tests both Linux and Windows against the proposed Qt version. Review the PR and require successful CI before merging; a version check alone is not evidence that every vulnerability or package issue is fixed.
 
 You can run the check locally:
 

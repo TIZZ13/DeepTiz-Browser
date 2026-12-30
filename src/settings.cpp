@@ -1,4 +1,6 @@
 #include "settings.h"
+
+#include <cstdio>
 #include "theme.h"
 #include "i18n.h"
 #include "fonts.h"
@@ -101,6 +103,12 @@ Settings::Settings(QObject* parent)
     for (auto it = disk.constBegin(); it != disk.constEnd(); ++it) {
         if (m_values.contains(it.key())) m_values[it.key()] = coerce(it.key(), it.value());
     }
+    // Persist only the two retired font selections after reading an older profile;
+    // all other font choices and settings keep the existing coercion path.
+    const QString previousFont = disk.value(QStringLiteral("uiFont")).toString();
+    if (previousFont == QLatin1String("terraria") || previousFont == QLatin1String("minecraft")) {
+        m_saveTimer->start();
+    }
     // Presets used to exist only as a derived combination of 15 booleans.
     // Persist the selected preset explicitly (migrating old settings) so the
     // protection level is restored reliably after the browser is reopened.
@@ -178,11 +186,12 @@ Settings::Settings(QObject* parent)
 
 QVariantMap Settings::defaults()
 {
+    static const QVariantMap value=[] {
     QVariantMap m;
     // Appearance
     m[QStringLiteral("theme")] = QStringLiteral("abyss");
     m[QStringLiteral("uiFont")] = QStringLiteral("inter");
-    m[QStringLiteral("language")] = QStringLiteral("en");
+    m[QStringLiteral("language")] = I18n::systemLanguage();
     m[QStringLiteral("accent")] = QStringLiteral("#4A658E");
     m[QStringLiteral("panelOpacity")] = 68;
     m[QStringLiteral("blurEnabled")] = true;
@@ -191,6 +200,7 @@ QVariantMap Settings::defaults()
     m[QStringLiteral("verticalTabs")] = false;
     m[QStringLiteral("verticalTabsWidth")] = 244;
     m[QStringLiteral("verticalTabsOpacity")] = 100;
+    m[QStringLiteral("bookmarkUpdates")] = true;
     m[QStringLiteral("showBookmarksBar")] = true;
     m[QStringLiteral("showHomeButton")] = true;
     m[QStringLiteral("showFullUrl")] = false;
@@ -219,6 +229,8 @@ QVariantMap Settings::defaults()
     m[QStringLiteral("pinnedUrls")] = QVariantList();
     // Privacy
     m[QStringLiteral("privacyPreset")] = QStringLiteral("standard");
+    m[QStringLiteral("passwordManagerEnabled")] = true;
+    m[QStringLiteral("passwordAutofill")] = true;
     m[QStringLiteral("adblock")] = true;
     m[QStringLiteral("filterLists")] = true;
     m[QStringLiteral("blockThirdPartyCookies")] = true;
@@ -258,6 +270,8 @@ QVariantMap Settings::defaults()
     m[QStringLiteral("googleEnidCleanupDone")] = false;
     m[QStringLiteral("autoUpdate")] = true;
     return m;
+    }();
+    return value;
 }
 
 QVariantMap Settings::peek()
@@ -280,6 +294,35 @@ QStringList Settings::restartKeys()
 {
     return restartKeySet().values();
 }
+
+namespace {
+QString lowNvidiaVramMb()
+{
+    const QString sw = qEnvironmentVariable("DEEPTIZ_SOFTWARE_GPU").trimmed().toLower();
+    if (sw == QLatin1String("1") || sw == QLatin1String("true") || sw == QLatin1String("yes") || sw == QLatin1String("on"))
+        return QStringLiteral("forced");
+    if (sw == QLatin1String("0") || sw == QLatin1String("false") || sw == QLatin1String("no") || sw == QLatin1String("off"))
+        return {};
+    const QString forceGpu = qEnvironmentVariable("DEEPTIZ_FORCE_GPU").trimmed().toLower();
+    if (forceGpu == QLatin1String("1") || forceGpu == QLatin1String("true") || forceGpu == QLatin1String("yes") || forceGpu == QLatin1String("on"))
+        return {};
+#ifdef Q_OS_LINUX
+    FILE* pipe = popen("timeout 0.6s nvidia-smi --query-gpu=memory.free --format=csv,noheader,nounits 2>/dev/null", "r");
+    if (!pipe) return {};
+    char buf[128];
+    bool got = false;
+    int minFree = -1;
+    while (fgets(buf, sizeof(buf), pipe)) {
+        bool ok = false;
+        const int value = QString::fromLocal8Bit(buf).trimmed().toInt(&ok);
+        if (ok && value >= 0 && (!got || value < minFree)) { got = true; minFree = value; }
+    }
+    pclose(pipe);
+    if (got && minFree < 512) return QString::number(minFree);
+#endif
+    return {};
+}
+} // namespace
 
 QStringList Settings::buildChromiumFlags(const QVariantMap& v)
 {
@@ -384,6 +427,15 @@ QStringList Settings::buildChromiumFlags(const QVariantMap& v)
         flags << QStringLiteral("--renderer-process-limit=4");
     } else if (tier == 1) {
         flags << QStringLiteral("--renderer-process-limit=8");
+    }
+    const QString lowVram = lowNvidiaVramMb();
+    if (!lowVram.isEmpty()) {
+        flags << QStringLiteral("--disable-gpu");
+        static bool warned = false;
+        if (!warned) {
+            warned = true;
+            std::fprintf(stderr, "[DeepTiz] low GPU memory (%s MiB free) -> software rendering (--disable-gpu)\n", qPrintable(lowVram));
+        }
     }
     return flags;
 }

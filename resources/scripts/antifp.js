@@ -7,13 +7,12 @@
 
     var host = (location.hostname || '').toLowerCase();
     var path = location.pathname || '';
-    // Captcha and challenge frames must never be farbled: a broken captcha locks users out.
-    if (/(captcha|recaptcha|hcaptcha|turnstile|arkose|funcaptcha|geetest|challenge-platform|challenges\.cloudflare\.com|yandexcloud\.net)/i.test(host) ||
-        /(captcha|recaptcha|hcaptcha|turnstile|arkose|funcaptcha|geetest|challenge-platform|\/cdn-cgi\/challenge-platform|\/sorry(\/|$))/i.test(path)) return;
-    // Google sign-in and account pages perform strict browser-integrity checks.
-    // Fingerprint farbling (timezone/Canvas/WebGL overrides) there triggers
-    // "This browser or app may not be secure" even with a valid Chrome UA.
-    if (/(^|\.)(accounts\.google|accounts\.youtube|consent\.google|consent\.youtube|myaccount\.google|gds\.google|ogs\.google)\./i.test(host)) return;
+    // Captcha/challenge and strict login hosts skip fingerprint farbling, but
+    // WebRTC blocking below must still run everywhere (e.g. Twitch).
+    var skipFp = /(captcha|recaptcha|hcaptcha|turnstile|arkose|funcaptcha|geetest|challenge-platform|challenges\.cloudflare\.com|yandexcloud\.net)/i.test(host) ||
+        /(captcha|recaptcha|hcaptcha|turnstile|arkose|funcaptcha|geetest|challenge-platform|\/cdn-cgi\/challenge-platform|\/sorry(\/|$))/i.test(path) ||
+        /(^|\.)(accounts\.google|accounts\.youtube|consent\.google|consent\.youtube|myaccount\.google|gds\.google|ogs\.google)\./i.test(host) ||
+        /(^|\.)(twitch\.tv|twitchcdn\.net|ttvnw\.net|twitchsvc\.net|twitch\.com)$/i.test(host);
 
     var SEED = (CFG.seed >>> 0) || 1337;
 
@@ -108,12 +107,55 @@
     // ---- WebRTC (optional) -------------------------------------------------
     if (CFG.noWebRtc) {
         try {
-            ['RTCPeerConnection', 'webkitRTCPeerConnection', 'mozRTCPeerConnection', 'RTCDataChannel'].forEach(function (k) {
-                try { Object.defineProperty(window, k, { value: undefined, configurable: true }); } catch (e) {}
+            function FakeRTCDataChannel() {
+                this.readyState = 'closed'; this.label = ''; this.ordered = true; this.binaryType = 'arraybuffer';
+                this.onopen = null; this.onclose = null; this.onmessage = null; this.onerror = null;
+            }
+            FakeRTCDataChannel.prototype.close = function () {};
+            FakeRTCDataChannel.prototype.send = function () {};
+            function FakeRTCPeerConnection() {
+                if (!(this instanceof FakeRTCPeerConnection)) return new FakeRTCPeerConnection();
+                this.localDescription = null; this.remoteDescription = null;
+                this.currentLocalDescription = null; this.currentRemoteDescription = null;
+                this.pendingLocalDescription = null; this.pendingRemoteDescription = null;
+                this.iceConnectionState = 'new'; this.iceGatheringState = 'complete';
+                this.connectionState = 'new'; this.signalingState = 'stable';
+                this.onicecandidate = null; this.onicecandidateerror = null;
+                this.oniceconnectionstatechange = null; this.onconnectionstatechange = null;
+                this.onicegatheringstatechange = null; this.onnegotiationneeded = null;
+                this.onsignalingstatechange = null; this.ondatachannel = null; this.ontrack = null;
+            }
+            var rtcP = FakeRTCPeerConnection.prototype;
+            rtcP.createOffer = function () { return Promise.resolve({ type: 'offer', sdp: 'v=0\r\n' }); };
+            rtcP.createAnswer = function () { return Promise.resolve({ type: 'answer', sdp: 'v=0\r\n' }); };
+            rtcP.setLocalDescription = function (d) { this.localDescription = d || null; return Promise.resolve(); };
+            rtcP.setRemoteDescription = function (d) { this.remoteDescription = d || null; return Promise.resolve(); };
+            rtcP.addIceCandidate = function () { return Promise.resolve(); };
+            rtcP.addTrack = function () { return { kind: '', id: '', enabled: false, muted: true, getSettings: function () { return {}; } }; };
+            rtcP.addTransceiver = function () { return { direction: 'inactive', stop: function () {}, setCodecPreferences: function () {} }; };
+            rtcP.removeTrack = function () {};
+            rtcP.createDataChannel = function () { return new FakeRTCDataChannel(); };
+            rtcP.close = function () { this.connectionState = 'closed'; this.iceConnectionState = 'closed'; this.signalingState = 'closed'; };
+            rtcP.getStats = function () { return Promise.resolve(new Map()); };
+            rtcP.getSenders = function () { return []; };
+            rtcP.getReceivers = function () { return []; };
+            rtcP.getTransceivers = function () { return []; };
+            rtcP.restartIce = function () {};
+            rtcP.setConfiguration = function () {};
+            rtcP.addEventListener = function () {};
+            rtcP.removeEventListener = function () {};
+            rtcP.dispatchEvent = function () { return false; };
+            var nativeRtc = window.RTCPeerConnection;
+            if (nativeRtc && nativeRtc.generateCertificate) {
+                FakeRTCPeerConnection.generateCertificate = nativeRtc.generateCertificate.bind(nativeRtc);
+            }
+            ['RTCPeerConnection', 'webkitRTCPeerConnection', 'mozRTCPeerConnection'].forEach(function (k) {
+                try { Object.defineProperty(window, k, { value: FakeRTCPeerConnection, writable: true, configurable: true }); } catch (e) {}
             });
+            try { Object.defineProperty(window, 'RTCDataChannel', { value: FakeRTCDataChannel, writable: true, configurable: true }); } catch (e) {}
         } catch (e) {}
     }
-    if (!CFG.antiFp) return;
+    if (!CFG.antiFp || skipFp) return;
 
     // ---- Navigator basics (stable within a session, random between sessions) --
     var hwChoices = [4, 6, 8, 12, 16];

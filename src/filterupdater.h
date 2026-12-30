@@ -29,7 +29,7 @@ signals:
     void statusChanged();
 
 private:
-    void finishJob(QNetworkReply* reply, const QString& name, const QString& url);
+    void finishJob(bool saved);
 
     AdBlocker* m_blocker = nullptr;
     Settings* m_settings = nullptr;

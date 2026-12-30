@@ -154,10 +154,26 @@ void RequestInterceptor::interceptRequest(QWebEngineUrlRequestInfo& info)
     }
     if (m_trimReferrer && firstUrl.isValid() && !firstUrl.host().isEmpty()
         && !reqHost.isEmpty() && !dt::sameSite(firstUrl, reqUrl)) {
-        QString origin = firstUrl.scheme() + QStringLiteral("://") + firstUrl.host();
-        if (firstUrl.port() > 0 && firstUrl.port() != 80 && firstUrl.port() != 443)
-            origin += QLatin1Char(':') + QString::number(firstUrl.port());
-        origin += QLatin1Char('/');
-        info.setHttpHeader(QByteArrayLiteral("Referer"), origin.toUtf8());
+        // Do not invent a referrer when Chromium or the page has already
+        // suppressed it. Rewriting an absent referrer violates no-referrer
+        // policies and Chromium cancels the resource.
+        QByteArray received;
+        const auto headers = info.httpHeaders();
+        for (auto it = headers.cbegin(); it != headers.cend(); ++it) {
+            if (it.key().compare(QByteArrayLiteral("Referer"), Qt::CaseInsensitive) == 0) {
+                received = it.value(); break;
+            }
+        }
+        const QUrl source = QUrl::fromEncoded(received);
+        const QString sourceScheme = source.scheme().toLower();
+        if (!received.isEmpty() && source.isValid() && !source.host().isEmpty()
+            && (sourceScheme == QLatin1String("http") || sourceScheme == QLatin1String("https"))) {
+            QUrl origin;
+            origin.setScheme(sourceScheme);
+            origin.setHost(source.host());
+            if (source.port() > 0) origin.setPort(source.port());
+            origin.setPath(QStringLiteral("/"));
+            info.setHttpHeader(QByteArrayLiteral("Referer"), origin.toEncoded());
+        }
     }
 }

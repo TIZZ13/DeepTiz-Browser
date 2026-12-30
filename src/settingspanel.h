@@ -10,6 +10,8 @@ class QWebEngineView;
 class QWebEnginePage;
 class QFrame;
 class QPropertyAnimation;
+class QVBoxLayout;
+class PasswordSettingsPage;
 
 /*
  * Боковая выезжающая справа панель настроек (в духе боковых панелей Zen).
@@ -49,6 +51,8 @@ private:
 
     AppCore* m_core = nullptr;
     BrowserWindow* m_owner = nullptr;
+    QVBoxLayout* m_root = nullptr;
+    PasswordSettingsPage* m_passwords = nullptr;
     QWebEngineView* m_view = nullptr;
     QWebEnginePage* m_page = nullptr;
     QFrame* m_header = nullptr;

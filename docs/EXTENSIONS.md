@@ -1,6 +1,6 @@
 # Extension compatibility matrix
 
-DeepTiz Browser implements a Chrome-like extension runtime on top of Qt WebEngine (Chromium 140). It is useful for many content-script, popup, background and automation extensions, but it is **not** a complete Chrome extension platform. Extensions are trusted local code: they run with local file access to their own package, can make network requests through a native fetch bridge, and can use the local PAC proxy.
+DeepTiz Browser implements a Chrome-like extension runtime on top of Qt WebEngine (actual Chromium version depends on runtime/build). It is useful for many content-script, popup, background and automation extensions, but it is **not** a complete Chrome extension platform. Extensions are trusted local code: they run with local file access to their own package, can make network requests through a native fetch bridge, and can use the local PAC proxy.
 
 The Extensions panel reports unsupported manifest features/APIs where they are detected. Support can still vary by extension version and coding style.
 

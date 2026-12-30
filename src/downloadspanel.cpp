@@ -431,7 +431,7 @@ QWidget* DownloadsPanel::createRow(const DownloadItem& item)
             if (m_manager) m_manager->cancelDownload(id);
         });
     } else if (completed) {
-        if (QFileInfo::exists(item.path)) {
+        if (m_manager && m_manager->canOpen(item)) {
             auto* open = makeBtn(QStringLiteral("external"), I18n::t(QStringLiteral("Открыть файл")));
             connect(open, &QAbstractButton::clicked, this, [this, id]() {
                 if (m_manager) m_manager->openDownload(id);

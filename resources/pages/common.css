@@ -21,9 +21,7 @@
     font-display: swap;
 }
 
-/* Встроенные шрифты DeepTiz (Terraria/Minecraft из мода Яндекс Музыки, остальные — OFL) */
-@font-face { font-family: 'DT-terraria'; src: url('/assets/fonts/terraria.ttf') format('truetype'); font-weight: 400; font-style: normal; font-display: swap; }
-@font-face { font-family: 'DT-minecraft'; src: url('/assets/fonts/minecraft.ttf') format('truetype'); font-weight: 400; font-style: normal; font-display: swap; }
+/* Встроенные шрифты DeepTiz — SIL OFL 1.1. */
 @font-face { font-family: 'DT-jetbrains'; src: url('/assets/fonts/jetbrains.ttf') format('truetype'); font-weight: 400; font-style: normal; font-display: swap; }
 @font-face { font-family: 'DT-unbounded'; src: url('/assets/fonts/unbounded.ttf') format('truetype'); font-weight: 400; font-style: normal; font-display: swap; }
 @font-face { font-family: 'DT-russo'; src: url('/assets/fonts/russo.ttf') format('truetype'); font-weight: 400; font-style: normal; font-display: swap; }

@@ -34,6 +34,8 @@
         }
         .wall.live .wall-img { display: none; }
         .wall.live .wall-live { display: block; }
+        .wall.live.wall-loading .wall-img { display: block; }
+        .wall.live.wall-loading .wall-live { visibility: hidden; }
         .wall-overlay {
             position: absolute;
             inset: 0;
@@ -124,8 +126,8 @@
             border-radius: 22px;
             background: rgba(255, 255, 255, .085);
             border: 1px solid rgba(255, 255, 255, .12);
-            backdrop-filter: blur(30px) saturate(160%);
-            -webkit-backdrop-filter: blur(30px) saturate(160%);
+            backdrop-filter: none;
+            -webkit-backdrop-filter: none;
             box-shadow: 0 16px 36px rgba(0, 0, 0, .22), inset 0 1px 0 rgba(255, 255, 255, .08);
             z-index: 55;
             max-height: 340px;
@@ -370,6 +372,27 @@
             gap: 16px 12px;
             max-width: 800px;
         }
+        /* Remove only pixels of shortcuts directly behind the open history.
+           The mask changes no positions, accessibility or hit testing. */
+        @property --dt-history-cut-alpha {
+            syntax: '<number>';
+            inherits: false;
+            initial-value: 0;
+        }
+        .nt-quick.history-cut {
+            --dt-history-cut-alpha: 0;
+            mask-image: linear-gradient(white, white),
+                linear-gradient(rgb(255 255 255 / var(--dt-history-cut-alpha)),
+                                rgb(255 255 255 / var(--dt-history-cut-alpha)));
+            mask-position: 0 0, var(--dt-history-cut-left) var(--dt-history-cut-top);
+            mask-size: 100% 100%, var(--dt-history-cut-width) var(--dt-history-cut-height);
+            mask-repeat: no-repeat;
+            -webkit-mask-composite: xor;
+            mask-composite: exclude;
+            transition: --dt-history-cut-alpha .18s var(--ease);
+        }
+        .nt-quick.history-cut.history-cut-visible { --dt-history-cut-alpha: 1; }
+        @media (prefers-reduced-motion: reduce) { .nt-quick.history-cut { transition: none; } }
         .quick {
             width: 96px;
             padding: 0;
@@ -429,6 +452,63 @@
             .search-mirror .tch.new { animation: none; }
         }
 
+        /* A quiet, opportunistic card; not a widget and never part of the saved layout. */
+        #startUpdates {
+            position: fixed;
+            z-index: 3;
+            width: 340px;
+            padding: 11px 12px 10px;
+            border: 1px solid var(--borderStrong);
+            border-radius: 15px;
+            background: color-mix(in srgb, var(--surfaceSolid) 92%, transparent);
+            backdrop-filter: blur(14px);
+            box-shadow: 0 8px 26px rgba(0, 0, 0, .23);
+            color: var(--text);
+        }
+        #startUpdates[hidden], #startUpdates .start-update-row[hidden] { display: none !important; }
+        #startUpdates.su-reveal { animation: suFadeIn .2s ease-out both; }
+        @keyframes suFadeIn { from { opacity: 0; } to { opacity: 1; } }
+        #startUpdates .start-update-heading {
+            margin: 0 0 6px; padding: 0 5px;
+            color: var(--text); font-size: 13px; font-weight: 600;
+            overflow-wrap: anywhere;
+        }
+        #startUpdates .start-update-row {
+            display: flex; align-items: center; gap: 5px; min-width: 0;
+            border-top: 1px solid var(--border);
+        }
+        #startUpdates .start-update-open {
+            flex: 1 1 0; min-width: 0; border: 0; padding: 7px 5px;
+            text-align: start; color: var(--text); background: transparent;
+            cursor: pointer; border-radius: 7px;
+        }
+        #startUpdates .start-update-open:hover,
+        #startUpdates .start-update-dismiss:hover { background: var(--surfaceAlt); }
+        #startUpdates button:focus-visible { outline: 2px solid var(--accentText); outline-offset: -2px; }
+        #startUpdates button:disabled { opacity: .48; cursor: default; }
+        #startUpdates .start-update-line {
+            display: flex; align-items: baseline; gap: 6px; min-width: 0;
+        }
+        #startUpdates .start-update-source {
+            flex: 1 1 0; min-width: 0; color: var(--text); font-size: 12px; font-weight: 600;
+            overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+        }
+        #startUpdates .start-update-kind {
+            flex: 0 1 auto; min-width: 0; max-width: 52%; color: var(--muted);
+            font-size: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+        }
+        #startUpdates .start-update-detail {
+            display: block; min-width: 0; margin-top: 3px; color: var(--text);
+            opacity: .87; font-size: 12px; line-height: 1.35;
+            white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+        }
+        #startUpdates .start-update-dismiss {
+            flex: 0 0 28px; height: 28px; padding: 0; border: 0;
+            border-radius: 7px; color: var(--muted); font-size: 18px; line-height: 1;
+            background: transparent; cursor: pointer;
+        }
+        @media (prefers-reduced-motion: reduce) { #startUpdates.su-reveal { animation: none; } }
+
         /* ---- Стиль виджетов «Минимал + Новый год»: гирлянды, ёлочки, снежинки ---- */
         .holiday-decor { position: fixed; inset: 0; z-index: 3; pointer-events: none; overflow: hidden; }
         .holiday-decor[hidden] { display: none !important; }
@@ -450,7 +530,7 @@
 </head>
 <body class="newtab-body">
     <div class="wall" id="wall">
-        <div class="wall-img" id="wallImg" style="background-image:url('/assets/wallpapers/aurora.svg')"></div>
+        <div class="wall-img" id="wallImg" style="background-image:url('/assets/wallpapers/aurora.svg?wall=selected2')"></div>
         <canvas class="wall-live" id="wallLive" aria-hidden="true"></canvas>
         <div class="wall-overlay" id="wallOverlay"></div>
     </div>
@@ -535,6 +615,10 @@
             </button>
         </div>
     <div class="widgets-layer" id="widgetsLayer" aria-label="Виджеты"></div>
+    <aside id="startUpdates" hidden translate="no" data-dt-noi18n aria-labelledby="startUpdatesHeading">
+        <h2 class="start-update-heading" id="startUpdatesHeading"></h2>
+        <div id="startUpdatesList"></div>
+    </aside>
 
     <script>
     (function () {
@@ -545,14 +629,14 @@
             yandex: { label: 'Яндекс', phrase: 'Поиск в Яндексе или адрес' }
         };
         var WALLS = {
-            aurora: '/assets/wallpapers/aurora.svg',
+            aurora: '/assets/wallpapers/aurora.svg?wall=selected2',
             mountains: '/assets/wallpapers/mountains.svg',
             forest: '/assets/wallpapers/forest.svg',
-            ocean: '/assets/wallpapers/ocean.svg',
+            ocean: '/assets/wallpapers/ocean.svg?wall=selected2',
             city: '/assets/wallpapers/city.svg',
-            sakura: '/assets/wallpapers/sakura.svg',
-            desert: '/assets/wallpapers/desert.svg',
-            meadow: '/assets/wallpapers/meadow.svg',
+            sakura: '/assets/wallpapers/sakura.svg?wall=selected2',
+            desert: '/assets/wallpapers/desert.svg?wall=selected2',
+            meadow: '/assets/wallpapers/meadow.svg?wall=selected2',
             'newyear-night': '/assets/wallpapers/newyear-night.svg',
             'winter-fairytale': '/assets/wallpapers/winter-fairytale.svg',
             'newyear-city': '/assets/wallpapers/newyear-city.svg',
@@ -605,6 +689,220 @@
         var historyOpen = false;
         var historySeq = 0;
         var historyTimer = null;
+        var historyQuick = $('quickLinks'), historyCutObserver = null, historyCutTimer = 0;
+
+        // Start-page updates use only bridge-provided data. No requests to websites
+        // and no new periodic timer. The reserved rectangle exists only on-screen.
+        var startCard = $('startUpdates'), startList = $('startUpdatesList');
+        var startRows = [], startActive = false, startBridge = null;
+        var startSeq = 0, startKey = '', startRaf = 0, startWatch = null, startResize = null;
+        var startPending = new Set();
+        var startKinds = {
+            title: 'Изменился заголовок', heading: 'Обновился раздел', price: 'Изменилась цена',
+            release: 'Новый релиз', news: 'Новость игры'
+        };
+        function startText(node, cls, text) {
+            var n = document.createElement(node);
+            n.className = cls; n.textContent = text; return n;
+        }
+        function startTranslated(k) { return window.DT && DT.t ? DT.t(k) : k; }
+        function startHide() {
+            startCard.hidden = true;
+            startCard.style.visibility = '';
+            startCard.classList.remove('su-reveal');
+        }
+        function startStopWatching() {
+            if (startWatch) { startWatch.disconnect(); startWatch = null; }
+            if (startResize) { startResize.disconnect(); startResize = null; }
+            window.removeEventListener('resize', startSchedule);
+            if (startRaf) { cancelAnimationFrame(startRaf); startRaf = 0; }
+        }
+        function startClear() {
+            ++startSeq; startRows = []; startKey = ''; startPending.clear();
+            startList.replaceChildren(); startHide(); startStopWatching();
+        }
+        function startSchedule() {
+            if (startRaf || !startActive || !startRows.length || document.hidden) return;
+            startRaf = requestAnimationFrame(function(){
+                startRaf = 0; startPosition();
+            });
+        }
+        function startVisibleRect(el) {
+            if (!el || el.hidden || el.classList.contains('dtw-hidden')) return null;
+            var st = getComputedStyle(el);
+            if (st.display === 'none' || st.visibility === 'hidden') return null;
+            var r = el.getBoundingClientRect();
+            if (r.width < 2 || r.height < 2 || r.right <= 0 || r.bottom <= 0 ||
+                    r.left >= innerWidth || r.top >= innerHeight) return null;
+            if (el.classList.contains('widget') && el.parentElement === $('widgetsLayer')) {
+                // Reserve its full layout bounds even while the existing entrance
+                // animation temporarily scales or translates the widget.
+                var base=el.parentElement.getBoundingClientRect();
+                var x=base.left+el.offsetLeft, y=base.top+el.offsetTop;
+                return {left:Math.min(r.left,x),right:Math.max(r.right,x+el.offsetWidth),
+                        top:Math.min(r.top,y),bottom:Math.max(r.bottom,y+el.offsetHeight)};
+            }
+            return {left:r.left, right:r.right, top:r.top, bottom:r.bottom};
+        }
+        function startObstacles() {
+            var list = [];
+            function take(n) { var r = startVisibleRect(n); if (r) list.push(r); }
+            ['.nt-brand','#searchForm','#quickLinks','#searchHistory','#engineMenu'].forEach(function(sel) {
+                var el = document.querySelector(sel);
+                if (sel === '#engineMenu' && el && el.getAttribute('aria-hidden') === 'true') return;
+                take(el);
+            });
+            var layer = $('widgetsLayer');
+            if (layer && !layer.classList.contains('dtw-off')) {
+                layer.querySelectorAll('.widget:not(.dtw-hidden)').forEach(take);
+            }
+            if (!$('holidayDecor').hidden) {
+                document.querySelectorAll('.holiday-garland,.holiday-tree').forEach(take);
+            }
+            return list;
+        }
+        function startFindSlot(w,h,obstacles) {
+            var W=innerWidth, H=innerHeight, edge=16, pad=13;
+            if(w>W-2*edge||h>H-2*edge)return null;
+            var xs=[W-edge-w,edge,Math.round((W-w)/2)], ys=[edge,H-edge-h,Math.round((H-h)/2)];
+            obstacles.forEach(function(r){
+                xs.push(Math.floor(r.left-w-pad),Math.ceil(r.right+pad));
+                ys.push(Math.floor(r.top-h-pad),Math.ceil(r.bottom+pad));
+            });
+            xs=Array.from(new Set(xs)).filter(function(x){return x>=edge && x+w<=W-edge;});
+            ys=Array.from(new Set(ys)).filter(function(y){return y>=edge && y+h<=H-edge;});
+            var best=null, smallest=Infinity;
+            xs.forEach(function(x){ys.forEach(function(y){
+                var hit=obstacles.some(function(r){
+                    return x<r.right+pad && x+w>r.left-pad && y<r.bottom+pad && y+h>r.top-pad;
+                });
+                if(hit)return;
+                // Prefer a nearly empty corner; the card never moves any obstacle.
+                var dist=Math.min(x-edge,W-edge-w-x,y-edge,H-edge-h-y);
+                var score=dist*1.1 + (W-edge-w-x)*.065 + (y-edge)*.10;
+                if(score<smallest){smallest=score;best={x:x,y:y};}
+            });});
+            return best;
+        }
+        function startPosition() {
+            if(!startActive || !startRows.length || document.hidden) {startHide();return;}
+            // Never chase a widget while the user is dragging/resizing it.
+            if(document.querySelector('#widgetsLayer .widget.dragging')){startHide();return;}
+            var wasHidden=startCard.hidden;
+            startCard.hidden=false;
+            startCard.style.visibility='hidden';
+            var obstacles=startObstacles(), wmax=innerWidth-32;
+            var widths=Array.from(new Set([Math.min(350,wmax),Math.min(310,wmax),Math.min(250,wmax)])).filter(function(w){return w>=235;});
+            var children=Array.from(startList.children), slot=null;
+            // Keep at most three rows; if there is less room, remaining events
+            // wait for room or a user dismissing one. Never overlap user widgets.
+            for(var n=children.length;n>=1&&!slot;--n){
+                children.forEach(function(node,i){ node.hidden=i>=n; });
+                for(var wi=0;wi<widths.length&&!slot;++wi){
+                    startCard.style.width=widths[wi]+'px';
+                    slot=startFindSlot(startCard.offsetWidth,startCard.offsetHeight,obstacles);
+                }
+            }
+            if(!slot){startHide();return;}
+            startCard.style.left=slot.x+'px'; startCard.style.top=slot.y+'px';
+            startCard.style.visibility='';
+            if(wasHidden){startCard.classList.remove('su-reveal');startCard.classList.add('su-reveal');}
+        }
+        function startObserve() {
+            if(startWatch)return;
+            var layer=$('widgetsLayer'), quick=$('quickLinks'), holiday=$('holidayDecor');
+            if(typeof MutationObserver!=='undefined'){
+                startWatch=new MutationObserver(function(records){
+                    var changed=records.some(function(m){
+                        return m.target===layer || m.target===quick || m.target===holiday ||
+                            m.target===searchHistoryBox || m.target===engineMenu ||
+                            (m.target.classList && m.target.classList.contains('widget'));
+                    });
+                    if(changed){
+                        if(startResize && records.some(function(m){return m.type==='childList' && m.target===layer;}))
+                            layer.querySelectorAll('.widget').forEach(function(w){startResize.observe(w);});
+                        startSchedule();
+                    }
+                });
+                startWatch.observe(layer,{childList:true,subtree:true,attributes:true,attributeFilter:['class','style']});
+                startWatch.observe(quick,{childList:true});
+                [holiday,searchHistoryBox,engineMenu].forEach(function(el){
+                    startWatch.observe(el,{attributes:true,attributeFilter:['hidden','class','style','aria-hidden']});
+                });
+            }
+            if(typeof ResizeObserver!=='undefined'){
+                startResize=new ResizeObserver(startSchedule);
+                [document.querySelector('.nt-brand'),form,quick,searchHistoryBox].forEach(function(el){if(el)startResize.observe(el);});
+                layer.querySelectorAll('.widget').forEach(function(w){startResize.observe(w);});
+            }
+            window.addEventListener('resize',startSchedule);
+        }
+        function startAction(eventId, opener, row) {
+            if(!startBridge || !startActive || startPending.has(eventId))return;
+            var method=opener?'openStartUpdate':'dismissStartUpdate';
+            if(typeof startBridge[method]!=='function')return;
+            startPending.add(eventId);
+            row.querySelectorAll('button').forEach(function(b){b.disabled=true;});
+            var result;
+            try {result=startBridge[method](eventId);} catch(_) {result=null;}
+            Promise.resolve(result).catch(function(){}).then(function(){
+                startPending.delete(eventId);
+                if(row.isConnected)row.querySelectorAll('button').forEach(function(b){b.disabled=false;});
+                startRefresh();
+            });
+        }
+        function startRender(force) {
+            var lang=DT.lang ? DT.lang() : (document.documentElement.lang || 'ru');
+            var key=JSON.stringify(startRows)+'|'+lang;
+            if(!force && key===startKey){startSchedule();return;}
+            startKey=key;
+            startList.replaceChildren();
+            $('startUpdatesHeading').textContent=startTranslated('Обновления страниц');
+            startRows.slice(0,3).forEach(function(e){
+                var row=document.createElement('div'); row.className='start-update-row';
+                row.dataset.updateId=e.id;
+                var open=document.createElement('button'); open.type='button'; open.className='start-update-open';
+                open.setAttribute('aria-label',startTranslated('Открыть обновление')+': '+e.source+' — '+e.detail);
+                var line=document.createElement('div'); line.className='start-update-line';
+                line.append(startText('span','start-update-source',e.source),startText('span','start-update-kind',startTranslated(startKinds[e.kind])));
+                open.append(line,startText('span','start-update-detail',e.detail));
+                var dismiss=startText('button','start-update-dismiss','×'); dismiss.type='button';
+                dismiss.setAttribute('aria-label',startTranslated('Скрыть обновление')+': '+e.source);
+                open.addEventListener('click',function(){startAction(e.id,true,row);});
+                dismiss.addEventListener('click',function(){startAction(e.id,false,row);});
+                open.disabled=dismiss.disabled=startPending.has(e.id);
+                row.append(open,dismiss); startList.append(row);
+            });
+            if(!startRows.length){startHide();startStopWatching();return;}
+            startObserve();startSchedule();
+        }
+        function startRefresh() {
+            if(!startBridge || !startActive || document.hidden || typeof startBridge.getStartUpdates!=='function')return;
+            var seq=++startSeq, p;
+            try {p=startBridge.getStartUpdates();}catch(_){return;}
+            Promise.resolve(p).then(function(items){
+                if(seq!==startSeq||!startActive)return;
+                var seen=new Set(), out=[];
+                if(Array.isArray(items)) for(var i=0;i<items.length&&out.length<3;++i){
+                    var e=items[i];
+                    if(!e||typeof e.id!=='string'||!e.id||seen.has(e.id)||
+                        !Object.prototype.hasOwnProperty.call(startKinds,e.kind)||
+                        typeof e.source!=='string'||!e.source.trim()||typeof e.detail!=='string'||!e.detail.trim())continue;
+                    seen.add(e.id);
+                    out.push({id:e.id,kind:e.kind,source:e.source.slice(0,160),detail:e.detail.slice(0,280)});
+                }
+                startRows=out;
+                startRender(false);
+            }).catch(function(){if(seq===startSeq)startClear();});
+        }
+        function startConfigure(st) {
+            var enabled=!!(st && st.settings && st.ui && !st.ui.private && st.settings.bookmarkUpdates!==false);
+            if(startActive===enabled){if(enabled)startSchedule();return;}
+            startActive=enabled;
+            if(!enabled)startClear();
+            else startRefresh();
+        }
+        window.addEventListener('dt-language',function(){if(startActive&&startRows.length)startRender(true);});
 
         function updateEngineUi(engineId) {
             var id = ENGINES[engineId] ? engineId : 'google';
@@ -641,14 +939,62 @@
             engineMenu.setAttribute('aria-hidden', open ? 'false' : 'true');
         }
 
+        function syncHistoryCut() {
+            // No polling or styling on the ordinary, closed starting page.
+            if (searchHistoryBox.hidden || historyPrivate) {
+                if (historyCutObserver) { historyCutObserver.disconnect(); historyCutObserver = null; }
+                window.removeEventListener('resize', syncHistoryCut);
+                clearHistoryCut();
+                return;
+            }
+            if (!historyCutObserver && typeof ResizeObserver !== 'undefined') {
+                historyCutObserver = new ResizeObserver(syncHistoryCut);
+                historyCutObserver.observe(searchHistoryBox);
+                historyCutObserver.observe(historyQuick);
+                historyCutObserver.observe(form);
+            }
+            window.addEventListener('resize', syncHistoryCut);
+            var r = searchHistoryBox.getBoundingClientRect(), q = historyQuick.getBoundingClientRect();
+            var left = Math.max(0, r.left - q.left), top = Math.max(0, r.top - q.top);
+            var width = Math.min(q.width, r.right - q.left) - left;
+            var height = Math.min(q.height, r.bottom - q.top) - top;
+            if (width <= 0 || height <= 0) { clearHistoryCut(); return; }
+            clearTimeout(historyCutTimer); historyCutTimer = 0;
+            historyQuick.style.setProperty('--dt-history-cut-left', left + 'px');
+            historyQuick.style.setProperty('--dt-history-cut-top', top + 'px');
+            historyQuick.style.setProperty('--dt-history-cut-width', width + 'px');
+            historyQuick.style.setProperty('--dt-history-cut-height', height + 'px');
+            if (!historyQuick.classList.contains('history-cut')) {
+                historyQuick.classList.add('history-cut');
+                // Resolve the initial transparent mask before fading it in.
+                getComputedStyle(historyQuick).getPropertyValue('--dt-history-cut-alpha');
+            }
+            historyQuick.classList.add('history-cut-visible');
+        }
+        function clearHistoryCut() {
+            if (!historyQuick.classList.contains('history-cut')) return;
+            if (!historyQuick.classList.contains('history-cut-visible') && historyCutTimer) return;
+            historyQuick.classList.remove('history-cut-visible');
+            clearTimeout(historyCutTimer);
+            historyCutTimer = setTimeout(function () {
+                historyCutTimer = 0;
+                if (historyQuick.classList.contains('history-cut-visible')) return;
+                historyQuick.classList.remove('history-cut');
+                ['left','top','width','height'].forEach(function (k) {
+                    historyQuick.style.removeProperty('--dt-history-cut-' + k);
+                });
+            }, 200);
+        }
         function hideSearchHistory() {
             historyOpen = false;
             searchHistoryBox.hidden = true;
+            syncHistoryCut();
         }
 
         function renderSearchHistory() {
             if (!historyOpen || historyPrivate || !searchHistoryItems.length) {
                 searchHistoryBox.hidden = true;
+                syncHistoryCut();
                 return;
             }
             var html = '';
@@ -662,6 +1008,7 @@
             });
             shList.innerHTML = html;
             searchHistoryBox.hidden = false;
+            syncHistoryCut();
         }
 
         function loadSearchHistory() {
@@ -781,7 +1128,7 @@
         function renderQuick(items, isDefault) {
             var box = $('quickLinks');
             var list = (items || []).slice(0, 8);
-            var key = JSON.stringify(list);
+            var key = (isDefault ? "default:" : "bookmarks:") + JSON.stringify(list);
             if (key === lastQuickKey) return;
             lastQuickKey = key;
             box.innerHTML = list.map(function (b, i) {
@@ -795,9 +1142,14 @@
                     '<span class="qicon">' + inner + '</span>' +
                     '<span class="qtitle">' + DT.esc(title) + '</span></button>';
             }).join('');
+            if (!searchHistoryBox.hidden) syncHistoryCut();
             box.querySelectorAll('.quick').forEach(function (el) {
-                el.addEventListener('click', function () {
-                    if (window.deep) deep.openUrlInNewTab(el.dataset.url, false);
+                el.addEventListener('click', function (e) {
+                    if (!window.deep) return;
+                    if (isDefault && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey)
+                        deep.openStartLink(el.dataset.url);
+                    else
+                        deep.openUrlInNewTab(el.dataset.url, false);
                 });
             });
         }
@@ -818,7 +1170,7 @@
             if (!liveWallLoading) {
                 liveWallLoading = new Promise(function (resolve) {
                     var sc = document.createElement('script');
-                    sc.src = '/assets/livewall.js';
+                    sc.src = '/assets/livewall.js?wall=selected2';
                     sc.onload = resolve;
                     sc.onerror = resolve;
                     (document.head || document.documentElement).appendChild(sc);
@@ -844,7 +1196,7 @@
             var img = $('wallImg');
             if (w === 'none') {
                 wallEl.classList.add('plain');
-                wallEl.classList.remove('live');
+                wallEl.classList.remove('live','wall-loading');
                 if (window.LiveWall) LiveWall.stop();
                 return;
             }
@@ -852,6 +1204,13 @@
             if (w.indexOf('live-') === 0) {
                 wallEl.classList.add('live');
                 var liveName = w.slice(5);
+                var selectedArtwork = ['aurora','ocean','sakura','desert','meadow'].indexOf(liveName) >= 0;
+                if (selectedArtwork && (!window.LiveWall || LiveWall.active() !== liveName)) {
+                    img.style.backgroundImage = 'url("/assets/wallpapers/preview-live-' + liveName + '.webp?wall=selected2")';
+                    wallEl.classList.add('wall-loading');
+                } else if (!selectedArtwork) {
+                    wallEl.classList.remove('wall-loading');
+                }
                 if (window.LiveWall && LiveWall.names && LiveWall.names.indexOf(liveName) >= 0) {
                     LiveWall.start(liveName, liveMotionAllowed);
                     return;
@@ -862,7 +1221,7 @@
                 });
                 return;
             }
-            wallEl.classList.remove('live');
+            wallEl.classList.remove('live','wall-loading');
             if (window.LiveWall) LiveWall.stop();
             if (w === 'custom') {
                 var path = s.customWallpaperPath || '';
@@ -959,6 +1318,9 @@
                 historyTimer = setTimeout(loadSearchHistory, 120);
             }
         });
+        form.addEventListener('animationend', function (e) {
+            if (e.target === form && !searchHistoryBox.hidden) syncHistoryCut();
+        });
         input.addEventListener('click', function () { showSearchHistory(); });
         input.addEventListener('scroll', function () { if (typingOn) syncMirrorScroll(); });
         input.addEventListener('focus', function () { if (typingOn) syncMirror(false); });
@@ -1013,6 +1375,7 @@
             applyWallpaper(s);
             if (window.LiveWall) LiveWall.setMotion(liveMotionAllowed);
             if (window.DTWidgets) DTWidgets.configure(s, ui);
+            startConfigure(st);
 
             updateEngineUi(s.searchEngine);
             setHolidayDecor(s);
@@ -1065,7 +1428,7 @@
         });
 
         document.addEventListener('visibilitychange', function () {
-            if (!document.hidden) refresh();
+            if (!document.hidden) { refresh(); startRefresh(); startSchedule(); if (!searchHistoryBox.hidden) syncHistoryCut(); }
         });
 
         var bootState = DT.bootState ? DT.bootState() : null;
@@ -1074,8 +1437,12 @@
 
         DT.connect(function (deep) {
             if (!deep) { renderQuick(DEFAULT_LINKS, true); return; }
+            startBridge=deep;
+            if(deep.startUpdatesChanged && deep.startUpdatesChanged.connect)
+                deep.startUpdatesChanged.connect(startRefresh);
             deep.getState().then(function (st) {
                 applyState(st);
+                startRefresh();
                 loadQuickLinks();
                 setTimeout(function () {
                     if (document.activeElement !== input && !document.hidden) input.focus();

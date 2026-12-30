@@ -18,7 +18,7 @@ jobs:
       - name: Install system dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y cmake ninja-build g++ pkg-config dpkg-dev binutils \
+          sudo apt-get install -y cmake ninja-build g++ pkg-config libsecret-1-dev xdg-utils dpkg-dev binutils \
             libgl1-mesa-dev libxkbcommon-dev libxkbcommon-x11-0 libnss3 libxcomposite1 \
             libxdamage1 libxrandr2 libxtst6 libasound2t64 libxcb-cursor0 libxcb-icccm4 \
             libxcb-image0 libxcb-keysyms1 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 \
@@ -39,22 +39,13 @@ jobs:
       - name: Install Qt WebEngine extension
         run: python3 tools/install_qt_webengine.py --version "${{ steps.qtver.outputs.version }}" --target "$QT_ROOT_DIR"
       - name: Configure
-        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DDEEPTIZ_BUILD_TESTS=ON -DCMAKE_PREFIX_PATH="$QT_ROOT_DIR"
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DDEEPTIZ_BUILD_TESTS=ON -DDEEPTIZ_NATIVE_OPTIMIZATIONS=OFF -DCMAKE_PREFIX_PATH="$QT_ROOT_DIR"
       - name: Build
         run: cmake --build build -j$(nproc)
       - name: Tests
         run: |
           export QT_QPA_PLATFORM=offscreen
           ctest --test-dir build --output-on-failure
-      - name: Package
-        run: |
-          chmod +x packaging/linux/package.sh
-          BUILD_DIR=build DIST_DIR=dist ./packaging/linux/package.sh
-      - uses: actions/upload-artifact@v4
-        with:
-          name: deeptiz-linux
-          path: dist/DeepTiz-Browser-*
-
   windows:
     name: Windows build & tests
     runs-on: windows-latest
@@ -89,7 +80,7 @@ jobs:
       - name: Configure
         run: |
           $ErrorActionPreference = 'Stop'
-          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DDEEPTIZ_BUILD_TESTS=ON -DCMAKE_PREFIX_PATH="$env:QT_ROOT_DIR"
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DDEEPTIZ_BUILD_TESTS=ON -DDEEPTIZ_NATIVE_OPTIMIZATIONS=OFF -DCMAKE_PREFIX_PATH="$env:QT_ROOT_DIR"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Build
         run: |
@@ -102,12 +93,3 @@ jobs:
           $env:QT_QPA_PLATFORM = 'offscreen'
           ctest --test-dir build --output-on-failure
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Package
-        run: |
-          $ErrorActionPreference = 'Stop'
-          pwsh -NoProfile -File packaging/windows/package.ps1 -BuildDir build -Configuration Release
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - uses: actions/upload-artifact@v4
-        with:
-          name: deeptiz-windows
-          path: dist/DeepTiz-Browser-*-win64.zip

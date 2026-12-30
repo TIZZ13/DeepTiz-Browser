@@ -1,4 +1,8 @@
+#include <memory>
 #include "browserwindow.h"
+#include "bookmarkupdates.h"
+#include "browserprompt.h"
+#include "passwordvault.h"
 #include "extensionpopup.h"
 #include "extensionspanel.h"
 #include "extensionmanager.h"
@@ -204,8 +208,8 @@ BrowserWindow::BrowserWindow(AppCore* core, bool privateMode, QWidget* parent, b
     connect(m_core->bookmarks(), &BookmarkStore::changed, this, &BrowserWindow::refreshBookmarkUi);
     connect(m_core->history(), &HistoryStore::changed, this, &BrowserWindow::updateAddressSuggestions);
     connect(m_core->searchHistory(), &SearchHistoryStore::changed, this, &BrowserWindow::updateAddressSuggestions);
-    connect(m_core, &AppCore::faviconChanged, this, [this](const QString&) {
-        if (m_bookmarksBar) m_bookmarksBar->refreshTheme();
+    connect(m_core,&AppCore::faviconChanged,this,[this](const QString& host){
+        if(m_bookmarksBar)m_bookmarksBar->refreshFavicon(host);
     });
     connect(m_core->downloads(), &DownloadManager::downloadStarted, this, [this](quint32) {
         m_downloadDismissed = false;
@@ -284,6 +288,7 @@ void BrowserWindow::createContextIfNeeded()
 
 BrowserWindow::~BrowserWindow()
 {
+    m_startReusePending=false;
     delete m_extensionsPanel;
     m_extensionsPanel = nullptr;
     delete m_settingsPanel;
@@ -501,8 +506,6 @@ void BrowserWindow::buildBody()
     m_toolbar = new Toolbar(th, m_mainArea);
     m_bookmarksBar = new BookmarksBar(th, m_mainArea);
     m_bookmarksBar->setFaviconProvider([this](const QString& url) { return m_core->faviconForUrl(url); });
-    m_findBar = new FindBar(th, m_mainArea);
-    m_findBar->hide();
     m_viewSplit = new QSplitter(Qt::Horizontal, m_mainArea);
     m_viewSplit->setChildrenCollapsible(false);
     m_viewSplit->setHandleWidth(5);
@@ -519,7 +522,6 @@ void BrowserWindow::buildBody()
 
     mainLay->addWidget(m_toolbar);
     mainLay->addWidget(m_bookmarksBar);
-    mainLay->addWidget(m_findBar);
     mainLay->addWidget(m_viewSplit, 1);
     mainLay->addWidget(m_downloadBar);
 
@@ -597,8 +599,6 @@ void BrowserWindow::buildBody()
         }
     });
 
-    connect(m_findBar, &FindBar::searchRequested, this, &BrowserWindow::onFindRequested);
-    connect(m_findBar, &FindBar::closed, this, &BrowserWindow::hideFindBar);
 
     connect(m_downloadBar, &DownloadBar::dismissed, this, [this]() {
         m_downloadDismissed = true;
@@ -647,6 +647,14 @@ void BrowserWindow::setupShortcuts()
     addShortcut(QStringLiteral("Ctrl+Shift+H"), [this]() { openInternalPage(QStringLiteral("deeptiz://history#search")); });
     addShortcut(QStringLiteral("Ctrl+J"), [this]() { openInternalPage(QStringLiteral("deeptiz://downloads")); });
     addShortcut(QStringLiteral("Ctrl+,"), [this]() { showSettingsPanel(); });
+    if (!m_private) {
+        auto* passwords = new QShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+L")), this);
+        passwords->setContext(Qt::WindowShortcut);
+        passwords->setAutoRepeat(false);
+        connect(passwords, &QShortcut::activated, this, [this]() {
+            if (!m_private) showPasswordSettings();
+        });
+    }
     addShortcut(QStringLiteral("Ctrl+Shift+O"), [this]() { openInternalPage(QStringLiteral("deeptiz://bookmarks")); });
     addShortcut(QStringLiteral("F5"), [this]() { reloadCurrent(); });
     addShortcut(QStringLiteral("Ctrl+R"), [this]() { reloadCurrent(); });
@@ -738,7 +746,7 @@ void BrowserWindow::applyAppearanceSettings()
 
     m_toolbar->setCompact(compact);
     m_bookmarksBar->setCompact(compact);
-    m_findBar->setCompact(compact);
+    if(m_findBar)m_findBar->setCompact(compact);
     m_downloadBar->setCompact(compact);
 
     m_toolbar->setHomeVisible(s->flag(QStringLiteral("showHomeButton")));
@@ -798,9 +806,10 @@ void BrowserWindow::applyThemeEverywhere()
     m_sidebar->update();
     m_toolbar->refreshTheme();
     m_bookmarksBar->refreshTheme();
-    m_findBar->refreshTheme();
+    if(m_findBar)m_findBar->refreshTheme();
     m_downloadBar->refreshTheme();
     if (m_settingsPanel) m_settingsPanel->refreshTheme();
+    if (m_embeddedPrompt) m_embeddedPrompt->refreshTheme();
     styleZoomIndicator();
     if (m_splash) m_splash->update();
 
@@ -942,9 +951,10 @@ void BrowserWindow::applyChromeVisibility()
     }
     m_toolbar->setVisible(showChrome);
     m_bookmarksBar->setVisible(showChrome && s->flag(QStringLiteral("showBookmarksBar")));
-    m_findBar->setVisible(showChrome && m_findOpen);
+    if(m_findBar)m_findBar->setVisible(showChrome && m_findOpen);
     m_downloadBar->setVisible(false);
     if (!showChrome && m_settingsPanel) m_settingsPanel->hide();
+    if (!showChrome && m_embeddedPrompt && m_embeddedPrompt->isVisible())m_embeddedPrompt->dismiss();
 
     const bool handles = showChrome && !isFullScreen() && !isMaximized();
     for (QWidget* h : std::as_const(m_resizeHandles)) {
@@ -1048,6 +1058,7 @@ void BrowserWindow::resizeEvent(QResizeEvent* event)
                          m_zoomPill->y());
     }
     if (m_settingsPanel) m_settingsPanel->syncGeometry(false);
+    positionEmbeddedPrompt();
     if (m_splash) {
         m_splash->setGeometry(rect());
         m_splash->raise();
@@ -1093,6 +1104,7 @@ BrowserTab* BrowserWindow::addTab(const QUrl& url, bool activate, bool lazy)
 {
     const QUrl target = BrowserTab::resolveTarget(m_core, url);
     auto* tab = new BrowserTab(m_core, m_context, this, target);
+    m_core->registerOpenUpdates(tab);
     TabItem* item = m_tabStrip->addItem(tab->title(), tab->icon(), tab->isLoading());
     m_itemToTab.insert(item, tab);
     m_tabToItem.insert(tab, item);
@@ -1128,6 +1140,15 @@ bool BrowserWindow::isTabVisibleInSplit(const BrowserTab* tab) const
     if (!tab) return false;
     if (tab == m_current) return true;
     return m_splitRight && (tab == m_splitLeft || tab == m_splitRight);
+}
+
+bool BrowserWindow::isPopupFlowTab(const BrowserTab* tab) const
+{
+    if (!tab) return false;
+    for (auto it = m_popupOpeners.cbegin(); it != m_popupOpeners.cend(); ++it) {
+        if (!it.value().isNull() && (it.key() == tab || it.value().data() == tab)) return true;
+    }
+    return false;
 }
 
 void BrowserWindow::activatePaneForTab(BrowserTab* tab)
@@ -1242,7 +1263,12 @@ void BrowserWindow::unsplitView(BrowserTab* keepCurrent)
 
 void BrowserWindow::setCurrentTab(BrowserTab* tab)
 {
+    if(tab&&m_tabs.contains(tab))tab->acknowledgeOpenUpdate();
     if (!tab || !m_tabs.contains(tab)) return;
+    if(m_embeddedPrompt&&m_embeddedPrompt->isVisible()){
+        auto* source=qobject_cast<BrowserTab*>(m_embeddedPrompt->scope());
+        if(source&&source!=tab)m_embeddedPrompt->dismiss();
+    }
     if (isSplitActive() && (tab == m_splitLeft || tab == m_splitRight)) {
         if (m_current == tab) {
             m_tabStrip->setCurrentIndex(m_tabs.indexOf(tab));
@@ -1293,6 +1319,7 @@ void BrowserWindow::setCurrentTab(BrowserTab* tab)
 void BrowserWindow::closeTab(BrowserTab* tab)
 {
     if (!tab || !m_tabs.contains(tab)) return;
+    if(m_embeddedPrompt&&m_embeddedPrompt->scope()==tab)m_embeddedPrompt->dismiss();
     {
         const QUrl u = tab->url();
         if (u.scheme() == QLatin1String("deeptiz") && u.host() == QLatin1String("welcome")) {
@@ -1321,6 +1348,15 @@ void BrowserWindow::closeTab(BrowserTab* tab)
         }
     }
 
+    const QPointer<BrowserTab> popupOpener = m_popupOpeners.take(tab);
+    QList<QPointer<BrowserTab>> released;
+    if (popupOpener) released.append(popupOpener);
+    for (auto it = m_popupOpeners.begin(); it != m_popupOpeners.end();) {
+        if (it.value().isNull() || it.value().data() == tab) {
+            released.append(QPointer<BrowserTab>(it.key()));
+            it = m_popupOpeners.erase(it);
+        } else ++it;
+    }
     const int idx = m_tabs.indexOf(tab);
     const bool wasCurrent = (tab == m_current);
     TabItem* item = m_tabToItem.take(tab);
@@ -1338,11 +1374,15 @@ void BrowserWindow::closeTab(BrowserTab* tab)
             close();
             return;
         }
-        BrowserTab* next = m_tabs.at(qMin(idx, m_tabs.size() - 1));
+        BrowserTab* next = popupOpener && m_tabs.contains(popupOpener.data())
+            ? popupOpener.data() : m_tabs.at(qMin(idx, m_tabs.size() - 1));
         setCurrentTab(next);
     } else if (m_current) {
         m_tabStrip->setCurrentIndex(m_tabs.indexOf(m_current));
         updateChromeForCurrentTab();
+    }
+    for (const auto& page : std::as_const(released)) {
+        if (page && m_tabs.contains(page.data()) && !isTabVisibleInSplit(page.data())) page->freeze();
     }
 }
 
@@ -1563,9 +1603,59 @@ void BrowserWindow::showDownloadsPanel()
     m_downloadsPanel->popupAt(m_toolbar->downloadsButton());
 }
 
+void BrowserWindow::positionEmbeddedPrompt()
+{
+    if(!m_embeddedPrompt || !m_embeddedPrompt->isVisible())return;
+    const int top=m_toolbar&&m_toolbar->isVisible()
+        ?m_toolbar->mapTo(this,QPoint(0,m_toolbar->height())).y()+9
+        :(m_body?m_body->mapTo(this,QPoint(0,0)).y()+9:12);
+    m_embeddedPrompt->reposition(top);
+}
+
+void BrowserWindow::showEmbeddedPrompt(const EmbeddedPrompt& request,QObject* scope,
+                                       std::function<void(bool,const QString&)> callback)
+{
+    if(!isVisible()||isMinimized()||m_mediaFullScreen||isFullScreen()){
+        if(callback)callback(false,QString());return;
+    }
+    if(!m_embeddedPrompt)m_embeddedPrompt=new BrowserPromptPanel(m_core,this);
+    m_embeddedPrompt->present(request,scope,std::move(callback));
+    positionEmbeddedPrompt();
+}
+
+void BrowserWindow::offerPasswordSave(const dt::SavedLogin& login,BrowserTab* source)
+{
+    auto* vault=m_core->passwords();
+    if(m_private||!vault->enabled()||!dt::validLogin(login)||vault->isSavedLogin(login))return;
+    if(source&&!isTabVisibleInSplit(source))return;
+    EmbeddedPrompt prompt;
+    prompt.title=vault->hasSavedAccount(login.origin,login.user)
+        ?I18n::t(QStringLiteral("Обновить сохранённый пароль?"))
+        :I18n::t(QStringLiteral("Сохранить логин и пароль?"));
+    prompt.origin=login.origin;prompt.account=login.user;prompt.passwordMask=true;
+    prompt.detail=I18n::t(QStringLiteral("Хранится только в защищённом хранилище вашего устройства."));
+    prompt.primary=I18n::t(QStringLiteral("Сохранить"));
+    prompt.secondary=I18n::t(QStringLiteral("Не сейчас"));
+    const QPointer<BrowserWindow> guard(this);
+    showEmbeddedPrompt(prompt,source,[guard,login](bool accepted,const QString&){
+        if(!guard||!accepted||guard->isPrivate())return;
+        guard->m_core->passwords()->saveLogin(login,[guard](bool saved){
+            if(!guard)return;
+            guard->showToast(saved?I18n::t(QStringLiteral("Пароль сохранён")):
+                I18n::t(QStringLiteral("Не удалось сохранить пароль. Проверьте системное хранилище.")));
+        });
+    });
+}
+
+void BrowserWindow::showPasswordSettings()
+{
+    if (!m_private) showSettingsPanel(QStringLiteral("passwords"));
+}
+
 void BrowserWindow::showSettingsPanel(const QString& section)
 {
     if (!m_body) return;
+    if(m_embeddedPrompt&&m_embeddedPrompt->isVisible())m_embeddedPrompt->dismiss();
     if (!m_settingsPanel) m_settingsPanel = new SettingsPanel(m_core, this, m_body);
     if (!section.isEmpty()) {
         m_settingsPanel->open(section);
@@ -1634,6 +1724,8 @@ void BrowserWindow::runExtensionAction(const QString& id)
 
 void BrowserWindow::openExtensionPage(const QString& id, const QString& page, const QString& title, bool options, QWidget* anchor)
 {
+    // Private mode never grants installed extensions access to this window.
+    if (m_private) { showToast(I18n::t(QStringLiteral("Расширения недоступны в приватном окне"))); return; }
     if (!m_core || !m_core->extensions() || id.isEmpty() || page.isEmpty()) return;
     if (m_extensionsPanel) m_extensionsPanel->hide();
     if (m_extensionPopup) {
@@ -1813,6 +1905,9 @@ void BrowserWindow::runCommandPalette()
               [this]() { viewPageSource(); });
     addAction(QStringLiteral("code"), I18n::t(QStringLiteral("Инструменты разработчика")), QStringLiteral("F12"), I18n::t(QStringLiteral("devtools консоль отладка разработчик")),
               [this]() { openDevTools(); });
+    if (!m_private) addAction(QStringLiteral("lock"), I18n::t(QStringLiteral("Пароли и логины")), QStringLiteral("Ctrl+Shift+L"),
+              QStringLiteral("password passwords login logins пароль пароли логин логины"),
+              [this]() { if (!m_private) showPasswordSettings(); });
     addAction(QStringLiteral("settings"), I18n::t(QStringLiteral("Настройки")), QStringLiteral("Ctrl+,"), I18n::t(QStringLiteral("settings настройки")),
               [this]() { showSettingsPanel(); });
     addAction(QStringLiteral("clock"), I18n::t(QStringLiteral("История")), QStringLiteral("Ctrl+H"), I18n::t(QStringLiteral("history история")),
@@ -2138,6 +2233,46 @@ void BrowserWindow::newPrivateWindow()
     m_core->openWindow({}, true);
 }
 
+void BrowserWindow::openStartLinks(const QList<QUrl>& urls, BrowserTab* source)
+{
+    if (urls.isEmpty()) return;
+    const QPointer<BrowserWindow> self(this);
+    const QPointer<BrowserTab> tab(source?source:m_current);
+    const auto eligible=[self,tab]() {
+        return self && tab && self->m_current==tab && !self->m_private && !self->isSplitActive()
+            && !self->isTabPinned(tab) && !self->folderOfTab(tab) && tab->canReuseStart()
+            && (!self->m_embeddedPrompt || !self->m_embeddedPrompt->isVisible())
+            && (!self->m_settingsPanel || !self->m_settingsPanel->isVisible())
+            && (!self->m_toolbar || !self->m_toolbar->addressBar()->hasNavigationDraft());
+    };
+    if (m_startReusePending || !eligible()) {
+        for (const auto& url:urls) addTab(url,true,false);
+        return;
+    }
+    m_startReusePending=true;
+    const auto serial=tab->startInteractionSerial();
+    auto done=std::make_shared<bool>(false);
+    auto finish=[self,tab,eligible,serial,urls,done](bool blank) {
+        if (*done) return; *done=true;
+        if (!self || !self->m_startReusePending) return;
+        self->m_startReusePending=false;
+        int first=0;
+        if (blank && eligible() && tab->startInteractionSerial()==serial) {
+            tab->loadUrl(urls.first());
+            first=1;
+        }
+        // Open subsequent targets in separate tabs and never replace a loaded site.
+        for (int i=first;i<urls.size();++i) self->addTab(urls.at(i),true,false);
+    };
+    // This constant script runs only in the trusted built-in start page.
+    // Unknown or not-ready UI state means preserve the old page.
+    tab->page()->runJavaScript(QStringLiteral(
+        "(function(){var s=document.getElementById('searchInput');"
+        "return !!(s && !s.value.trim() && window.DTWidgets && DTWidgets.canLeaveUnusedStart && DTWidgets.canLeaveUnusedStart());})()"),
+        [self,finish](const QVariant& v) { if(self) QTimer::singleShot(0,self,[finish,blank=v.toBool()] { finish(blank); }); });
+    QTimer::singleShot(800,this,[finish] { finish(false); });
+}
+
 void BrowserWindow::navigateCurrent(const QUrl& url)
 {
     if (m_current) m_current->loadUrl(url);
@@ -2297,6 +2432,18 @@ void BrowserWindow::toggleBookmarkForCurrent()
 void BrowserWindow::showFindBar()
 {
     if (!m_current || m_mediaFullScreen || isFullScreen()) return;
+    if(!m_findBar) {
+        // The search bar is only visible after Ctrl+F. Instantiate it in
+        // exactly the same layout position and theme when first requested.
+        auto* mainLay=qobject_cast<QVBoxLayout*>(m_mainArea->layout());
+        if(!mainLay)return;
+        m_findBar=new FindBar(m_core->theme(),m_mainArea);
+        m_findBar->hide();
+        m_findBar->setCompact(m_core->theme()->compact());
+        mainLay->insertWidget(mainLay->indexOf(m_viewSplit),m_findBar);
+        connect(m_findBar,&FindBar::searchRequested,this,&BrowserWindow::onFindRequested);
+        connect(m_findBar,&FindBar::closed,this,&BrowserWindow::hideFindBar);
+    }
     m_findOpen = true;
     applyChromeVisibility();
     m_findBar->setResult(0, -1);
@@ -2320,7 +2467,7 @@ void BrowserWindow::hideFindBar()
 void BrowserWindow::onFindRequested(const QString& text, bool backward)
 {
     if (m_current) m_current->findText(text, backward);
-    if (text.isEmpty()) m_findBar->setResult(0, -1);
+    if (text.isEmpty() && m_findBar) m_findBar->setResult(0, -1);
 }
 
 /* --------------------------------- escape ---------------------------------- */
@@ -2331,6 +2478,7 @@ void BrowserWindow::handleEscape()
         m_splash->skip();
         return;
     }
+    if (m_embeddedPrompt && m_embeddedPrompt->isVisible()) { m_embeddedPrompt->dismiss(); return; }
     if (m_extensionPopup && m_extensionPopup->isVisible()) { m_extensionPopup->close(); return; }
     if (m_extensionsPanel && m_extensionsPanel->isVisible()) { m_extensionsPanel->hide(); return; }
     if (m_downloadsPanel && m_downloadsPanel->isVisible()) {
@@ -2359,6 +2507,17 @@ void BrowserWindow::handleEscape()
     }
     if (m_current && m_current->isLoading()) {
         m_current->stop();
+        return;
+    }
+    // The global Qt shortcut otherwise consumes Escape before the internal
+    // start page can dismiss its search history. Do not send keys to websites.
+    if (m_current && m_current->page()) {
+        const QUrl u = m_current->page()->url();
+        if (u.scheme() == QLatin1String("deeptiz") && u.host() == QLatin1String("newtab")) {
+            m_current->page()->runJavaScript(QStringLiteral(
+                "if(location.protocol==='deeptiz:'&&location.hostname==='newtab')"
+                "document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));"));
+        }
     }
 }
 
@@ -2418,14 +2577,34 @@ void BrowserWindow::exitMediaFullScreen(bool notifyPage)
 
 void BrowserWindow::handleNewWindowRequest(BrowserTab* opener, QWebEngineNewWindowRequest& request)
 {
-    Q_UNUSED(opener);
-    const bool background = request.destination() == QWebEngineNewWindowRequest::InNewBackgroundTab;
+    const auto destination = request.destination();
+    const bool background = destination == QWebEngineNewWindowRequest::InNewBackgroundTab;
     const bool userInitiated = request.isUserInitiated();
     if (m_core->settings()->flag(QStringLiteral("blockPopups")) && !userInitiated) {
         return; // request is destroyed without openIn() -> popup blocked
     }
     BrowserTab* tab = addTab(QUrl(QStringLiteral("deeptiz://newtab")), false, true);
     tab->ensureView(false);
+    const QUrl requested = request.requestedUrl();
+    const bool popupFlow = !background && (destination == QWebEngineNewWindowRequest::InNewDialog
+        || destination == QWebEngineNewWindowRequest::InNewWindow || requested.isEmpty()
+        || requested == QUrl(QStringLiteral("about:blank"))
+        || (requested.scheme() == QLatin1String("https")
+            && requested.host().compare(QLatin1String("accounts.google.com"), Qt::CaseInsensitive) == 0));
+    // A login popup needs its opener to keep processing postMessage and callbacks.
+    // Keep only those linked pages alive; normal background tabs retain memory saving.
+    if (popupFlow && opener && m_tabs.contains(opener)) {
+        m_popupOpeners.insert(tab, QPointer<BrowserTab>(opener));
+        opener->activate();
+    }
+    const QPointer<BrowserTab> guard(tab);
+    connect(tab->page(), &QWebEnginePage::windowCloseRequested, this, [this, guard]() {
+        // Qt emits this only for a page allowed to close itself. Do not connect
+        // ordinary top-level tabs; avoid destroying the page in its callback.
+        QTimer::singleShot(0, this, [this, guard]() {
+            if (guard && m_tabs.contains(guard.data())) closeTab(guard.data());
+        });
+    });
     request.openIn(tab->page());
     if (!background) setCurrentTab(tab);
 }
@@ -2896,6 +3075,9 @@ void BrowserWindow::showMenu()
         openInternalPage(QStringLiteral("deeptiz://downloads"));
     });
     menu.addSeparator();
+    if (!m_private) add(QStringLiteral("lock"), I18n::t(QStringLiteral("Пароли и логины")), QStringLiteral("Ctrl+Shift+L"), [this]() {
+        if (!m_private) showPasswordSettings();
+    });
     add(QStringLiteral("settings"), I18n::t(QStringLiteral("Настройки")), QStringLiteral("Ctrl+,"), [this]() {
         showSettingsPanel();
     });

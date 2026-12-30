@@ -1,4 +1,9 @@
+#include "internaldocument.h"
+#include <QProcess>
+#include <QStandardPaths>
 #include "browsertab.h"
+#include "passwordpage.h"
+#include "passwordvault.h"
 #include "extensionmanager.h"
 #include "appcore.h"
 #include "extensionruntime.h"
@@ -6,6 +11,7 @@
 #include "browsercontext.h"
 #include "browserwindow.h"
 #include "settings.h"
+#include "bookmarkupdates.h"
 #include "stores.h"
 #include "theme.h"
 #include "util.h"
@@ -29,6 +35,11 @@
 #include <QTimer>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QJsonArray>
+#include <QFile>
+#include <QUuid>
+#include <QRegularExpression>
+#include <QWebEngineScript>
 #include <QWebChannel>
 #include <QWebEngineCertificateError>
 #include <QWebEngineFindTextResult>
@@ -79,6 +90,63 @@ QString permissionText(QWebEnginePermission::PermissionType type)
 
 /* ------------------------------- BrowserPage ------------------------------- */
 
+namespace {
+bool isDangerousExternalScheme(const QString& scheme)
+{
+    static const QStringList bad = {
+        QStringLiteral("javascript"), QStringLiteral("data"), QStringLiteral("vbscript"),
+        QStringLiteral("file"), QStringLiteral("view-source"), QStringLiteral("blob"),
+        QStringLiteral("about"), QStringLiteral("chrome-error"), QStringLiteral("deeptiz"),
+        QStringLiteral("ms-msdt"), QStringLiteral("search-ms"), QStringLiteral("ms-excel"),
+        QStringLiteral("shell"), QStringLiteral("cmd"), QStringLiteral("powershell"),
+        QStringLiteral("ws"), QStringLiteral("wss")
+    };
+    return bad.contains(scheme);
+}
+
+bool isAutoAuthScheme(const QString& scheme)
+{
+    // Только безопасные callback-схемы входа приложений, которые могут
+    // приходить JS-редиректом после OAuth (например codex://).
+    static const QStringList ok = {
+        QStringLiteral("codex"), QStringLiteral("chatgpt"), QStringLiteral("claude"),
+        QStringLiteral("gemini"), QStringLiteral("roblox-studio-auth"),
+        QStringLiteral("vscode"), QStringLiteral("cursor"), QStringLiteral("obsidian")
+    };
+    return ok.contains(scheme);
+}
+
+bool shouldOpenExternalUrl(const QUrl& url, bool userGesture)
+{
+    const QString scheme = url.scheme().toLower();
+    if (scheme.isEmpty() || isDangerousExternalScheme(scheme)) return false;
+    if (!userGesture && !isAutoAuthScheme(scheme)) return false;
+    static QString lastUrl;
+    static qint64 lastMs = 0;
+    const QString u = url.toString();
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    if (u == lastUrl && now - lastMs < 1500) return false;
+    lastUrl = u;
+    lastMs = now;
+    return true;
+}
+
+void openExternalWithFallback(const QUrl& url)
+{
+#ifdef Q_OS_LINUX
+    const QString xdg = QStandardPaths::findExecutable(QStringLiteral("xdg-open"));
+    if (!xdg.isEmpty()) {
+        if (qEnvironmentVariableIsSet("DEEPTIZ_DEBUG"))
+            std::fprintf(stderr, "[DeepTiz] external xdg-open: %s\n", qPrintable(url.toString()));
+        if (QProcess::startDetached(xdg, QStringList{url.toString()})) return;
+    }
+#endif
+    if (qEnvironmentVariableIsSet("DEEPTIZ_DEBUG"))
+        std::fprintf(stderr, "[DeepTiz] external QDesktopServices: %s\n", qPrintable(url.toString()));
+    QDesktopServices::openUrl(url);
+}
+} // namespace
+
 BrowserPage::BrowserPage(BrowserTab* tab, QWebEngineProfile* profile)
     : QWebEnginePage(profile, tab), m_tab(tab)
 {
@@ -87,6 +155,7 @@ BrowserPage::BrowserPage(BrowserTab* tab, QWebEngineProfile* profile)
 void BrowserPage::javaScriptConsoleMessage(QWebEnginePage::JavaScriptConsoleMessageLevel level,
                                           const QString& message, int lineNumber, const QString& sourceID)
 {
+    if (m_tab && m_tab->handleOpenUpdateConsole(message)) return;
     if (m_tab && m_tab->core() && m_tab->core()->extensionRuntime()
         && m_tab->core()->extensionRuntime()->handleConsoleBridge(this, message)) {
         return;
@@ -107,18 +176,14 @@ bool BrowserPage::acceptNavigationRequest(const QUrl& url, NavigationType type, 
     const bool typed = type == NavigationTypeTyped;
 
     if (scheme == QLatin1String("http") || scheme == QLatin1String("https")) {
-        if (isMainFrame && m_tab) m_tab->detachChannel();
+        if (isMainFrame && m_tab) m_tab->configurePasswordChannel(url);
         return true;
     }
 
     if (isMainFrame) {
+        if (m_tab) m_tab->configurePasswordChannel(url);
         if (scheme == QLatin1String("deeptiz")) {
-            static const QStringList pages = {
-                QStringLiteral("newtab"), QStringLiteral("settings"), QStringLiteral("history"),
-                QStringLiteral("bookmarks"), QStringLiteral("downloads"), QStringLiteral("error"),
-                QStringLiteral("welcome"), QStringLiteral("setup")
-            };
-            if (!pages.contains(url.host().toLower())) return false;
+            if (!dt::isPrivilegedDocument(url)) return false;
             // Внутренние страницы открываются только из наших страниц/адресной строки
             // или как страница ошибки, но не удалённым сайтом.
             if (!internalOrigin && !typed && currentScheme != QLatin1String("chrome-error")) return false;
@@ -141,15 +206,15 @@ bool BrowserPage::acceptNavigationRequest(const QUrl& url, NavigationType type, 
             return internalOrigin || currentScheme == QLatin1String("http") || currentScheme == QLatin1String("https");
         }
         // Неизвестные/внешние схемы (mailto:, tel:, magnet:, OAuth redirects
-        // like roblox-studio-auth:) открываем через системный обработчик.
-        // Разрешаем явные действия пользователя и серверные редиректы
-        // (вход через браузер в приложениях), но не произвольный скрипт.
-        if (!scheme.isEmpty()
-            && (typed || type == NavigationTypeLinkClicked
-                || type == NavigationTypeRedirect
-                || type == NavigationTypeFormSubmitted)) {
-            if (m_tab) m_tab->detachChannel();
-            QDesktopServices::openUrl(url);
+        // like roblox-studio-auth:, codex://, chatgpt://) открываем через
+        // системный обработчик. Это нужно и для JS-редиректов вида
+        // window.location.href = "app://..." на страницах входа приложений.
+        if (!scheme.isEmpty()) {
+            const bool userGesture = typed || type == NavigationTypeLinkClicked;
+            if (shouldOpenExternalUrl(url, userGesture)) {
+                if (m_tab) m_tab->detachChannel();
+                openExternalWithFallback(url);
+            }
         }
         return false;
     }
@@ -238,6 +303,15 @@ void BrowserView::dispatchSmoothStep(double dtSec)
 
 bool BrowserView::eventFilter(QObject* watched, QEvent* event)
 {
+    // Reject a queued reuse if the user interacted after the renderer snapshot.
+    switch (event->type()) {
+    case QEvent::KeyPress: case QEvent::InputMethod: case QEvent::MouseButtonPress:
+    case QEvent::TouchBegin: case QEvent::Drop:
+        for (auto* w=qobject_cast<QWidget*>(watched);w;w=w->parentWidget())
+            if (w==this) { ++m_interactionSerial; break; }
+        break;
+    default: break;
+    }
     if (event->type() == QEvent::Wheel && m_settings && !m_scalingWheel) {
         QWidget* w = qobject_cast<QWidget*>(watched);
         bool mine = false;
@@ -363,6 +437,233 @@ void BrowserTab::setCustomTitle(const QString& title)
     emit titleChanged(displayTitle());
 }
 
+namespace {
+constexpr char kOpenWatchSignal[] = "DeepTiz.open-tab-watch/";
+constexpr int kOpenSampleIntervalMs = 6000;
+QString openWatchScript(const char* resource)
+{
+    QFile file(QString::fromLatin1(resource));
+    return file.open(QIODevice::ReadOnly) ? QString::fromUtf8(file.readAll()) : QString{};
+}
+QString jsQuoted(const QString& value)
+{
+    // Serialize the entire value; never splice an unquoted origin/path/token.
+    const QByteArray json=QJsonDocument(QJsonArray{value}).toJson(QJsonDocument::Compact);
+    return QString::fromUtf8(json.mid(1,json.size()-2));
+}
+bool eligibleOpenUrl(const QUrl& u)
+{
+    return !dt::BookmarkUpdates::localKeyFor(u).isEmpty()
+        || !dt::BookmarkUpdates::keyFor(u).isEmpty();
+}
+QString safeOpenLabel(const QVariant& value)
+{
+    if(value.metaType().id()!=QMetaType::QString)return {};
+    QString text=value.toString().left(160);
+    static const QRegularExpression controls(QStringLiteral(R"([\p{Cc}\p{Cf}])"));
+    static const QRegularExpression letters(QStringLiteral(R"(\p{L})"));
+    static const QRegularExpression personal(QStringLiteral(R"((?:[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}|(?:\d[\s()-]*){10,}))"));
+    text=text.replace(controls,QStringLiteral(" ")).simplified();
+    if(text.size()<4||!letters.match(text).hasMatch()||personal.match(text).hasMatch())return {};
+    return text;
+}
+QVariantMap safeOpenSample(const QVariant& raw)
+{
+    if(raw.metaType().id()!=QMetaType::QVariantMap)return {};
+    const auto sample=raw.toMap();
+    QVariantMap out;
+    const auto title=safeOpenLabel(sample.value(QStringLiteral("title")));
+    if(title.isEmpty())return {};
+    out.insert(QStringLiteral("title"),title);
+    const auto heading=safeOpenLabel(sample.value(QStringLiteral("heading")));
+    if(!heading.isEmpty())out.insert(QStringLiteral("heading"),heading);
+    static const QRegularExpression amountPattern(QStringLiteral(R"(^\d{1,10}(?:\.\d{1,4})?$)"));
+    static const QRegularExpression currencyPattern(QStringLiteral("^[A-Z]{3}$"));
+    const auto amount=sample.value(QStringLiteral("amount")).toString();
+    const auto currency=sample.value(QStringLiteral("currency")).toString();
+    if(amount.size()<=16&&currency.size()==3&&amountPattern.match(amount).hasMatch()&&currencyPattern.match(currency).hasMatch()){
+        out.insert(QStringLiteral("amount"),amount);out.insert(QStringLiteral("currency"),currency);
+    }
+    return out;
+}
+} // namespace
+
+QVariantMap BrowserTab::openUpdate() const
+{
+    if(!m_openAllowed||isPrivate()||m_showingError||m_openBaselineUrl!=m_url)return {};
+    return m_openNotice;
+}
+
+void BrowserTab::acknowledgeOpenUpdate()
+{
+    m_openSeen=m_openLatest;
+    if(m_openNotice.isEmpty())return;
+    m_openNotice.clear();
+    emit openUpdateChanged();
+}
+
+void BrowserTab::stopOpenObservation(bool clearBaseline,bool stopRenderer)
+{
+    const bool mayHaveObserver=!m_openToken.isEmpty()||m_openRendererObserver;
+    ++m_openGeneration;
+    m_openToken.clear();
+    if(m_openSampleTimer)m_openSampleTimer->stop();
+    m_openInFlight=false;
+    m_openSampleClock.invalidate();
+    if(stopRenderer&&mayHaveObserver&&m_page&&m_page->lifecycleState()==QWebEnginePage::LifecycleState::Active){
+        m_page->runJavaScript(QStringLiteral("try { window.__deepTizOpenTabObserver?.stop(); delete window.__deepTizOpenTabObserver; } catch (_) {}"),QWebEngineScript::ApplicationWorld);
+    }
+    // A frozen renderer may retain its paused observer until ordinary activation.
+    // No calls are made to that renderer while frozen or discarded.
+    if(stopRenderer&&m_page&&m_page->lifecycleState()==QWebEnginePage::LifecycleState::Active)
+        m_openRendererObserver=false;
+    if(clearBaseline){
+        m_openResponseUrl=QUrl();m_openResponseShared=false;
+        m_openBaselineUrl=QUrl();m_openLastDocument=0;
+        m_openSeen.clear();m_openLatest.clear();
+    }
+    if(!clearBaseline||m_openNotice.isEmpty())return;
+    m_openNotice.clear();emit openUpdateChanged();
+}
+
+void BrowserTab::setOpenUpdatesAllowed(bool allowed)
+{
+    allowed=allowed&&!isPrivate();
+    if(m_openAllowed==allowed)return;
+    m_openAllowed=allowed;
+    if(!allowed){
+        stopOpenObservation(true,true);
+        return;
+    }
+    // Re-enabling is deliberately not a retroactive fetch/refresh. A regular
+    // successful page response can establish eligibility again.
+    queueOpenUpdateSample();
+}
+
+bool BrowserTab::handleOpenUpdateConsole(const QString& message)
+{
+    if(!message.startsWith(QLatin1String(kOpenWatchSignal)))return false;
+    // The text conveys no data. Only the exact random per-document token can
+    // request an independently sampled/comparable snapshot.
+    if(!m_openToken.isEmpty()&&message==m_openToken)queueOpenUpdateSample();
+    return true; // Don't log tokens or route our private signal into extensions.
+}
+
+bool BrowserTab::maySampleOpenUpdate() const
+{
+    return m_openAllowed&&!isPrivate()&&m_page&&!m_loading&&!m_showingError
+        &&m_page->lifecycleState()==QWebEnginePage::LifecycleState::Active
+        &&!m_openResponseUrl.isEmpty()&&m_page->url()==m_openResponseUrl
+        &&!m_core->isJsDisabled(m_openResponseUrl.host().toLower());
+}
+
+void BrowserTab::queueOpenUpdateSample()
+{
+    if(!maySampleOpenUpdate()||m_openInFlight)return;
+    if(m_openSampleTimer&&m_openSampleTimer->isActive())return;
+    if(!m_openSampleTimer){
+        m_openSampleTimer=new QTimer(this);
+        m_openSampleTimer->setSingleShot(true);
+        m_openSampleTimer->setTimerType(Qt::CoarseTimer);
+        connect(m_openSampleTimer,&QTimer::timeout,this,&BrowserTab::sampleOpenUpdate);
+    }
+    const int delay=m_openSampleClock.isValid()
+        ?int(qMax<qint64>(0,kOpenSampleIntervalMs-m_openSampleClock.elapsed())):0;
+    m_openSampleTimer->start(delay);
+}
+
+void BrowserTab::sampleOpenUpdate()
+{
+    if(!maySampleOpenUpdate()||m_openInFlight)return;
+    static const QString sample=openWatchScript(":/scripts/bookmark-snapshot.js");
+    static const QString watch=openWatchScript(":/scripts/open-tab-watch.js");
+    if(sample.isEmpty()||watch.isEmpty())return;
+    const auto u=m_openResponseUrl;
+    auto script=watch;
+    QString coarse=sample;
+    const QString shared=m_openResponseShared?QStringLiteral("true"):QStringLiteral("false");
+    coarse.replace(QStringLiteral("__DT_SHARED_PUBLIC__"),shared);
+    m_openToken=QString::fromLatin1(kOpenWatchSignal)+QUuid::createUuid().toString(QUuid::WithoutBraces);
+    script.replace(QStringLiteral("__DT_OPEN_COARSE__"),QStringLiteral("(")+coarse+QStringLiteral(")"));
+    script.replace(QStringLiteral("__DT_OPEN_TOKEN__"),jsQuoted(m_openToken));
+    script.replace(QStringLiteral("__DT_OPEN_SHARED__"),shared);
+    script.replace(QStringLiteral("__DT_OPEN_PROVIDER__"),jsQuoted(dt::BookmarkUpdates::keyFor(u)));
+    script.replace(QStringLiteral("__DT_OPEN_EXPECTED__"),jsQuoted(u.toString(QUrl::FullyEncoded)));
+    const quint64 generation=m_openGeneration;
+    const quint64 document=m_localDocumentId;
+    const bool frontAtStart=m_window&&m_window->isTabVisibleInSplit(this);
+    m_openSampleClock.start();
+    m_openRendererObserver=true;
+    m_openInFlight=true;
+    QPointer<BrowserTab> self(this);
+    m_page->runJavaScript(script,QWebEngineScript::ApplicationWorld,[self,u,generation,document,frontAtStart](const QVariant&raw){
+        if(!self||self->m_openGeneration!=generation)return;
+        self->m_openInFlight=false;
+        if(!self->maySampleOpenUpdate()||self->m_openResponseUrl!=u||self->m_localDocumentId!=document)return;
+        const auto data=safeOpenSample(raw);
+        if(data.isEmpty()){
+            // A form/auth widget or private markup may have appeared since the
+            // last sample. Invalidate the card and the confidential baseline.
+            self->stopOpenObservation(true,true);
+            return;
+        }
+        const bool front=frontAtStart||(self->m_window&&self->m_window->isTabVisibleInSplit(self));
+        self->consumeOpenSample(data,u,document,front);
+    });
+}
+
+void BrowserTab::consumeOpenSample(const QVariantMap& data,const QUrl& u,quint64 document,bool foreground)
+{
+    const bool sameUrl=m_openBaselineUrl==u&&!m_openSeen.isEmpty();
+    const bool newDocument=sameUrl&&m_openLastDocument!=document;
+    const bool changedSinceLatest=m_openLatest!=data;
+    m_openLatest=data;
+    m_openLastDocument=document;
+    if(!sameUrl){
+        // First comparable visit is always quiet, including a background load.
+        m_openBaselineUrl=u;m_openSeen=data;
+        if(!m_openNotice.isEmpty()){m_openNotice.clear();emit openUpdateChanged();}
+        return;
+    }
+    if(foreground&&!newDocument&&m_openNotice.isEmpty()){
+        // Live foreground changes are already in view. Do not add a card for
+        // them. A same-URL ordinary reload, however, can expose a real change.
+        if(changedSinceLatest)m_openSeen=data;
+        return;
+    }
+    const QString titleKey=QStringLiteral("title"),headingKey=QStringLiteral("heading");
+    const auto oldAmount=m_openSeen.value(QStringLiteral("amount")).toString();
+    const auto newAmount=data.value(QStringLiteral("amount")).toString();
+    const auto currency=data.value(QStringLiteral("currency")).toString();
+    QString kind,detail;
+    if(!oldAmount.isEmpty()&&!newAmount.isEmpty()&&!currency.isEmpty()
+        &&currency==m_openSeen.value(QStringLiteral("currency")).toString()&&oldAmount!=newAmount){
+        kind=QStringLiteral("price");
+        detail=oldAmount+QLatin1Char(' ')+currency+QStringLiteral(" \u2192 ")+newAmount+QLatin1Char(' ')+currency;
+    }else{
+        const auto change=[&](const QString& k){
+            const auto prior=m_openSeen.value(k).toString();
+            const auto current=data.value(k).toString();
+            return !prior.isEmpty()&&!current.isEmpty()&&prior!=current ? current:QString{};
+        };
+        detail=change(headingKey);
+        if(!detail.isEmpty())kind=headingKey;
+        else{
+            detail=change(titleKey);
+            if(!detail.isEmpty())kind=titleKey;
+        }
+    }
+    QVariantMap notice;
+    if(!kind.isEmpty()&&!detail.isEmpty()){
+        const QString host=QString::fromLatin1(QUrl::toAce(u.host())).left(253);
+        if(!host.isEmpty())notice={{QStringLiteral("kind"),kind},{QStringLiteral("detail"),detail},{QStringLiteral("source"),host}};
+    }
+    // Identical mutations and reversions to the last acknowledged value must
+    // not produce repeated cards. Keep at most one concrete notice per tab.
+    if(m_openNotice!=notice){m_openNotice=notice;emit openUpdateChanged();}
+}
+
+
 BrowserTab::~BrowserTab()
 {
     if (m_view) {
@@ -374,6 +675,7 @@ BrowserTab::~BrowserTab()
         m_view = nullptr;
     }
     if (m_page) {
+        if (m_passwordPage) m_passwordPage->detach();
         m_page->disconnect(this);
         m_page->deleteLater();
         m_page = nullptr;
@@ -440,6 +742,7 @@ void BrowserTab::applyTheme()
 void BrowserTab::ensureChannel()
 {
     if (m_channel || !m_page) return;
+    if (m_passwordPage) m_passwordPage->detach();
     m_channel = new QWebChannel(m_page);
     m_bridge = new PageBridge(m_core, this, m_page, m_channel);
     m_channel->registerObject(QStringLiteral("deep"), m_bridge);
@@ -457,11 +760,31 @@ void BrowserTab::detachChannel()
     m_bridge = nullptr;
 }
 
+void BrowserTab::configurePasswordChannel(const QUrl& target)
+{
+    if (!m_page) return;
+    if (dt::isPrivilegedDocument(target)) {
+        if (m_passwordPage) m_passwordPage->detach();
+        return;
+    }
+    detachChannel();
+    if (!m_passwordPage && !isPrivate() && m_core->passwords()->enabled()
+        && !dt::passwordOrigin(target).isEmpty())
+        m_passwordPage = new dt::PasswordPage(this,m_page,m_core->passwords());
+    if (m_passwordPage) m_passwordPage->configure(target);
+}
+
 void BrowserTab::ensureView(bool loadPending)
 {
     if (m_view || !m_context) return;
 
     m_page = new BrowserPage(this, m_context->profile());
+    if (!isPrivate()) {
+        connect(m_core->settings(), &Settings::changed, this, [this](const QString& key,const QVariant&) {
+            if (key == QLatin1String("passwordManagerEnabled") && m_page)
+                configurePasswordChannel(m_page->url());
+        });
+    }
 
     m_view = new BrowserView(m_core->settings());
     m_view->setPage(m_page);
@@ -478,6 +801,7 @@ void BrowserTab::ensureView(bool loadPending)
             m_title = t;
             emit titleChanged(displayTitle());
         }
+        queueOpenUpdateSample();
     });
     connect(m_page, &QWebEnginePage::urlChanged, this, &BrowserTab::onUrlChanged);
     connect(m_page, &QWebEnginePage::recommendedStateChanged, this, [this](QWebEnginePage::LifecycleState state) {
@@ -487,6 +811,10 @@ void BrowserTab::ensureView(bool loadPending)
         // выгружаем по таймеру длительного простоя в BrowserWindow.
         Q_UNUSED(state);
     });
+    connect(m_page, &QWebEnginePage::lifecycleStateChanged, this,[this](QWebEnginePage::LifecycleState state){
+        if(state!=QWebEnginePage::LifecycleState::Active)stopOpenObservation(false,false);
+        else if(m_openAllowed)QTimer::singleShot(0,this,[this](){queueOpenUpdateSample();});
+    });
     connect(m_page, &QWebEnginePage::iconChanged, this, [this](const QIcon& icon) {
         if (m_showingError) return;
         m_icon = icon;
@@ -495,6 +823,11 @@ void BrowserTab::ensureView(bool loadPending)
     });
     connect(m_page, &QWebEnginePage::loadStarted, this, [this]() {
         if (m_showingError) return;
+        stopOpenObservation(false,true);
+        m_openRendererObserver=false;
+        m_openResponseUrl=QUrl();m_openResponseShared=false;
+        if(!m_openNotice.isEmpty()){m_openNotice.clear();emit openUpdateChanged();}
+        ++m_localDocumentId; m_localResponseUrl=QUrl(); m_localClaimed=false; m_localShared=false;
         m_loading = true;
         m_progress = 0;
         m_stopRequested = false;
@@ -511,16 +844,57 @@ void BrowserTab::ensureView(bool loadPending)
     });
     connect(m_page, &QWebEnginePage::loadingChanged, this, [this](const QWebEngineLoadingInfo& info) {
         if (info.status() == QWebEngineLoadingInfo::LoadStartedStatus) {
+            // QtWebEngine may bypass acceptNavigationRequest for JS redirects
+            // to external app schemes (window.location.href = "codex://...").
+            const QString extScheme = info.url().scheme().toLower();
+            if (!extScheme.isEmpty()
+                && extScheme != QLatin1String("http") && extScheme != QLatin1String("https")
+                && extScheme != QLatin1String("ws") && extScheme != QLatin1String("wss")
+                && extScheme != QLatin1String("deeptiz") && extScheme != QLatin1String("about")
+                && extScheme != QLatin1String("blob") && extScheme != QLatin1String("file")
+                && extScheme != QLatin1String("view-source") && extScheme != QLatin1String("data")
+                && extScheme != QLatin1String("javascript") && extScheme != QLatin1String("chrome-error")) {
+                // Из loadingChanged открываем только известные auth-callback
+                // схемы; остальные внешние протоколы — лишь по явному жесту.
+                if (isAutoAuthScheme(extScheme) && shouldOpenExternalUrl(info.url(), false))
+                    openExternalWithFallback(info.url());
+            }
             m_lastHttpStatusError = false;
             m_lastErrorDomain = 0;
             m_lastErrorCode = 0;
+        } else if (info.status() == QWebEngineLoadingInfo::LoadSucceededStatus) {
+#if QT_VERSION >= QT_VERSION_CHECK(6,6,0)
+            if(m_openAllowed&&!isPrivate()){
+                const auto headers=info.responseHeaders();
+                if(!info.isErrorPage()&&eligibleOpenUrl(info.url())&&dt::BookmarkUpdates::publicResponse(headers)){
+                    m_openResponseUrl=info.url();m_openResponseShared=false;
+                    for(auto it=headers.cbegin();it!=headers.cend();++it)if(it.key().toLower()=="cache-control"){
+                        for(const auto& token:it.value().toLower().split(','))if(token.trimmed()=="public")m_openResponseShared=true;
+                    }
+                    QTimer::singleShot(0,this,[this](){queueOpenUpdateSample();});
+                }else{stopOpenObservation(true,true);}
+            }
+            if(!isPrivate() && m_core->settings()->flag(QStringLiteral("bookmarkUpdates")) &&
+                 !dt::BookmarkUpdates::localKeyFor(info.url()).isEmpty()){
+                const auto headers=info.responseHeaders();
+                if(dt::BookmarkUpdates::publicResponse(headers)){
+                    m_localResponseUrl=info.url();
+                    for(auto it=headers.cbegin();it!=headers.cend();++it)if(it.key().toLower()=="cache-control"){
+                        for(const auto&token:it.value().toLower().split(','))if(token.trimmed()=="public")m_localShared=true;
+                    }
+                    QTimer::singleShot(0,this,[this](){m_core->inspectBookmarkedPage(this,m_window&&m_window->currentTab()==this);});
+                }else{m_core->bookmarkUpdates()->compareLocal(info.url(),{},false);}
+            }
+#endif
         } else if (info.status() == QWebEngineLoadingInfo::LoadFailedStatus) {
+            stopOpenObservation(true,true);
             m_lastErrorDomain = int(info.errorDomain());
             m_lastErrorCode = info.errorCode();
             m_lastHttpStatusError = (info.errorDomain() == QWebEngineLoadingInfo::HttpStatusCodeDomain
                                      || info.errorDomain() == QWebEngineLoadingInfo::HttpErrorDomain);
             if (m_pendingFailure) QTimer::singleShot(0, this, &BrowserTab::finishFailedLoad);
         } else if (info.status() == QWebEngineLoadingInfo::LoadStoppedStatus) {
+            stopOpenObservation(true,true);
             m_lastErrorDomain = int(info.errorDomain());
             m_lastErrorCode = info.errorCode();
             m_lastHttpStatusError = false;
@@ -597,8 +971,8 @@ void BrowserTab::ensureView(bool loadPending)
         m_lastHttpStatusError = false;
         applyJsPolicyForUrl(target);
         m_view->setZoomFactor(m_zoom);
-        if (target.scheme() == QLatin1String("deeptiz")) ensureChannel();
-        else detachChannel();
+        if (dt::isPrivilegedDocument(target)) ensureChannel();
+        else configurePasswordChannel(target);
         m_page->load(target);
         emit urlChanged(target);
     } else {
@@ -610,10 +984,12 @@ void BrowserTab::onUrlChanged(const QUrl& url)
 {
     if (m_showingError) return;
     if (!url.isValid() || url.isEmpty()) return;
+    if((!m_openBaselineUrl.isEmpty()&&m_openBaselineUrl!=url)
+        ||(!m_openResponseUrl.isEmpty()&&m_openResponseUrl!=url))stopOpenObservation(true,true);
     const QString scheme = url.scheme().toLower();
     if (scheme == QLatin1String("chrome-error")) return;
-    if (scheme == QLatin1String("deeptiz")) ensureChannel();
-    else detachChannel();
+    if (dt::isPrivilegedDocument(url)) ensureChannel();
+    else configurePasswordChannel(url);
 
     const QString host = url.host().toLower();
     const bool accountsGoogle = host == QLatin1String("accounts.google.com");
@@ -660,6 +1036,7 @@ void BrowserTab::handleGoogleCookieMismatch()
 
 void BrowserTab::showErrorPage()
 {
+    stopOpenObservation(true,true);
     m_showingError = true;
     m_loading = false;
     m_progress = 0;
@@ -706,11 +1083,12 @@ void BrowserTab::onLoadFinished(bool ok)
         else if (m_requestedUrl.scheme() == QLatin1String("http") || m_requestedUrl.scheme() == QLatin1String("https")) actual = m_requestedUrl;
         if (actual.isValid() && !actual.isEmpty()) {
             m_url = actual;
-            if (!isPrivate()) m_core->history()->addVisit(actual.toString(), m_title);
+            if (!isPrivate()) { m_core->history()->addVisit(actual.toString(), m_title); m_core->inspectBookmarkedPage(this,m_window && m_window->currentTab()==this); }
         }
         m_requestedUrl.clear();
         m_failedUrl = QUrl();
         applySiteOverrides();
+        queueOpenUpdateSample();
         return;
     }
 
@@ -809,8 +1187,8 @@ void BrowserTab::loadUrl(const QUrl& raw)
         if (!m_googleCookieRecoveryInFlight) m_googleCookieRecoveryAttempts = 0;
     }
 
-    if (target.scheme() == QLatin1String("deeptiz")) ensureChannel();
-    else detachChannel();
+    if (dt::isPrivilegedDocument(target)) ensureChannel();
+    else configurePasswordChannel(target);
 
     if (!m_view || !m_page) {
         m_pendingUrl = target;
@@ -847,8 +1225,8 @@ void BrowserTab::goBack()
     }
     if (m_page->history()->canGoBack()) {
         const QList<QWebEngineHistoryItem> items = m_page->history()->backItems(1);
-        if (!items.isEmpty() && items.first().url().scheme() == QLatin1String("deeptiz")) ensureChannel();
-        else detachChannel();
+        if (!items.isEmpty() && dt::isPrivilegedDocument(items.first().url())) ensureChannel();
+        else configurePasswordChannel(items.isEmpty() ? QUrl() : items.first().url());
         m_page->history()->back();
     }
 }
@@ -858,8 +1236,8 @@ void BrowserTab::goForward()
     if (!m_page || m_showingError) return;
     if (m_page->history()->canGoForward()) {
         const QList<QWebEngineHistoryItem> items = m_page->history()->forwardItems(1);
-        if (!items.isEmpty() && items.first().url().scheme() == QLatin1String("deeptiz")) ensureChannel();
-        else detachChannel();
+        if (!items.isEmpty() && dt::isPrivilegedDocument(items.first().url())) ensureChannel();
+        else configurePasswordChannel(items.isEmpty() ? QUrl() : items.first().url());
         m_page->history()->forward();
     }
 }
@@ -935,6 +1313,16 @@ void BrowserTab::resetZoom()
     setZoomFactor(qBound(0.3, m_core->settings()->num(QStringLiteral("defaultZoom"), 100) / 100.0, 3.0));
 }
 
+bool BrowserTab::canReuseStart() const
+{
+    const auto isStart=[](const QUrl& u){
+        return dt::isPrivilegedDocument(u) && u.host()==QLatin1String("newtab")
+            && !u.hasQuery() && !u.hasFragment();
+    };
+    return !isPrivate() && !hasCustomTitle() && !m_loading && m_page && m_view && m_bridge &&
+        isStart(m_url) && isStart(m_page->url()) && !canGoBack() && !canGoForward() && !m_bridge->hasStartWork();
+}
+
 bool BrowserTab::canGoBack() const
 {
     if (!m_page) return false;
@@ -951,10 +1339,11 @@ bool BrowserTab::canGoForward() const
 void BrowserTab::freeze()
 {
     if (!m_page || m_loading || m_showingError) return;
-    if (m_window && m_window->isTabVisibleInSplit(this)) return;
+    if (m_window && (m_window->isTabVisibleInSplit(this) || m_window->isPopupFlowTab(this))) return;
     if (m_page->recentlyAudible()) return;
     if (m_frozenSinceMs == 0) m_frozenSinceMs = QDateTime::currentMSecsSinceEpoch();
     if (m_page->lifecycleState() == QWebEnginePage::LifecycleState::Active) {
+        stopOpenObservation(false,true);
         m_page->setLifecycleState(QWebEnginePage::LifecycleState::Frozen);
     }
 }
@@ -973,7 +1362,7 @@ qint64 BrowserTab::frozenForMs() const
 bool BrowserTab::canDiscard() const
 {
     if (!m_page || !m_view || !m_window) return false;
-    if (m_window->isTabVisibleInSplit(this)) return false;
+    if (m_window->isTabVisibleInSplit(this) || m_window->isPopupFlowTab(this)) return false;
     if (m_loading || m_showingError || m_stopRequested) return false;
     if (m_page->recentlyAudible()) return false;
     const auto st = m_page->lifecycleState();
@@ -986,8 +1375,10 @@ void BrowserTab::discard()
     if (!canDiscard()) return;
     // QtWebEngine выгружает рендерер страницы, сохраняя вкладку, её адрес,
     // заголовок и историю; при возврате страница автоматически перезагрузится.
+    stopOpenObservation(false,false);
     m_page->setLifecycleState(QWebEnginePage::LifecycleState::Discarded);
     if (m_page->lifecycleState() == QWebEnginePage::LifecycleState::Discarded) {
+        m_openResponseUrl=QUrl();m_openResponseShared=false;m_openRendererObserver=false;
         m_loading = false;
         m_progress = 0;
         emit loadingChanged(false);
@@ -1003,6 +1394,7 @@ void BrowserTab::discard()
 
 void BrowserTab::activate()
 {
+    acknowledgeOpenUpdate();
     m_frozenSinceMs = 0;
     if (m_page) {
         const auto st = m_page->lifecycleState();
@@ -1013,5 +1405,7 @@ void BrowserTab::activate()
             m_page->setLifecycleState(QWebEnginePage::LifecycleState::Active);
         }
     }
+    if(!m_openAllowed&&m_openRendererObserver)stopOpenObservation(true,true);
     applySiteOverrides();
+    queueOpenUpdateSample();
 }

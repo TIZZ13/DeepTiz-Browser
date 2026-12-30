@@ -1,3 +1,4 @@
+#include "updatepolicy.h"
 #include "updatemanager.h"
 #include "appcore.h"
 #include "i18n.h"
@@ -109,17 +110,27 @@ AuthenticodeState checkAuthenticode(const QString&)
 }
 #endif
 
-bool isAllowedUpdateUrl(const QString& urlStr)
+QUrl customReleaseSource()
 {
-    const QUrl u(urlStr);
-    if (!u.isValid() || u.isEmpty()) return false;
-    if (u.scheme() == QLatin1String("https")) return true;
-    if (u.scheme() == QLatin1String("http")) {
-        if (qEnvironmentVariable("DEEPTIZ_UPDATE_URL").trimmed().isEmpty()) return false;
-        const QString h = u.host().toLower();
-        return h == QLatin1String("localhost") || h == QLatin1String("127.0.0.1") || h == QLatin1String("::1");
-    }
-    return false;
+    return QUrl(qEnvironmentVariable("DEEPTIZ_UPDATE_URL").trimmed());
+}
+void protectUpdateReply(QNetworkReply* reply, const QString& tag={},const QString& name={})
+{
+    const QUrl custom=customReleaseSource();
+    QObject::connect(reply,&QNetworkReply::redirected,reply,[reply,custom,tag,name](const QUrl& url){
+        const QUrl target=reply->url().resolved(url);
+        const bool ok=name.isEmpty()?dt::allowedReleaseMetadata(target,custom)
+                                    :dt::allowedReleaseRedirect(target,tag,name,custom);
+        if (ok) emit reply->redirectAllowed();
+        else reply->abort();
+    });
+}
+void boundUpdateReply(QNetworkReply* reply,qint64 maximum)
+{
+    reply->setReadBufferSize(maximum+1);
+    QObject::connect(reply,&QIODevice::readyRead,reply,[reply,maximum]{
+        if (reply->bytesAvailable()>maximum) reply->abort();
+    });
 }
 
 #if !defined(Q_OS_WIN)
@@ -273,7 +284,7 @@ void UpdateManager::start()
 {
 #if !defined(Q_OS_WIN)
     if (isFlatpakInstall()) {
-        setState(Phase::Disabled, I18n::t(QStringLiteral("Обновления Flatpak устанавливаются через flatpak update.")));
+        setState(Phase::Disabled, I18n::t(QStringLiteral("Скачайте новую версию Flatpak из релиза или обновите приложение через его настроенный репозиторий.")));
         return;
     }
 #endif
@@ -342,7 +353,7 @@ void UpdateManager::checkForUpdates(bool userInitiated)
 {
 #if !defined(Q_OS_WIN)
     if (isFlatpakInstall()) {
-        setState(Phase::Disabled, I18n::t(QStringLiteral("Обновления Flatpak устанавливаются через flatpak update.")));
+        setState(Phase::Disabled, I18n::t(QStringLiteral("Скачайте новую версию Flatpak из релиза или обновите приложение через его настроенный репозиторий.")));
         return;
     }
 #endif
@@ -363,7 +374,7 @@ void UpdateManager::checkForUpdates(bool userInitiated)
     QString url = qEnvironmentVariable("DEEPTIZ_UPDATE_URL").trimmed();
     if (url.isEmpty())
         url = QStringLiteral("https://api.github.com/repos/TIZZ13/DeepTiz-Browser/releases/latest");
-    if (!isAllowedUpdateUrl(url)) {
+    if (!dt::allowedReleaseMetadata(QUrl(url),customReleaseSource())) {
         setState(Phase::Error, QString(), I18n::t(QStringLiteral("Некорректный ответ сервера обновлений.")));
         return;
     }
@@ -372,9 +383,10 @@ void UpdateManager::checkForUpdates(bool userInitiated)
     req.setHeader(QNetworkRequest::UserAgentHeader,
                   QStringLiteral("DeepTiz-Browser/%1").arg(QCoreApplication::applicationVersion()));
     req.setTransferTimeout(30000);
-    req.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
+    req.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::UserVerifiedRedirectPolicy);
     setState(Phase::Checking, I18n::t(QStringLiteral("Проверка обновлений…")));
     QNetworkReply* reply = m_nam->get(req);
+    protectUpdateReply(reply); boundUpdateReply(reply,2*1024*1024);
     m_reply = reply;
     connect(reply, &QNetworkReply::finished, this, [this, reply]() { onReleaseReply(reply); });
 }
@@ -413,7 +425,7 @@ void UpdateManager::onReleaseReply(QNetworkReply* reply)
     }
     const QJsonObject release = doc.object();
     const QString tag = release.value(QStringLiteral("tag_name")).toString().trimmed();
-    if (tag.isEmpty()) {
+    if (!dt::updateTag(tag) || release.value(QStringLiteral("draft")).toBool() || release.value(QStringLiteral("prerelease")).toBool()) {
         setState(Phase::Error, QString(), I18n::t(QStringLiteral("В ответе сервера нет версии релиза.")));
         return;
     }
@@ -434,8 +446,12 @@ void UpdateManager::onReleaseReply(QNetworkReply* reply)
     for (const QJsonValue& v : assets) {
         const QJsonObject a = v.toObject();
         if (a.value(QStringLiteral("name")).toString() == QLatin1String("SHA256SUMS")) {
-            m_checksumsUrl = a.value(QStringLiteral("browser_download_url")).toString();
-            break;
+            const QString url=a.value(QStringLiteral("browser_download_url")).toString();
+            if (!m_checksumsUrl.isEmpty() || !dt::allowedReleaseAsset(QUrl(url),tag,QStringLiteral("SHA256SUMS"),customReleaseSource())) {
+                setState(Phase::Error,QString(),I18n::t(QStringLiteral("Некорректный ответ сервера обновлений.")));
+                return;
+            }
+            m_checksumsUrl=url;
         }
     }
     QString assetName, assetUrl, err;
@@ -462,7 +478,7 @@ bool UpdateManager::selectAsset(const QJsonObject& release, QString* name, QStri
         const QJsonObject a = v.toObject();
         const QString n = a.value(QStringLiteral("name")).toString();
         const QString u = a.value(QStringLiteral("browser_download_url")).toString();
-        if (n.isEmpty() || u.isEmpty() || !isAllowedUpdateUrl(u)) continue;
+        if (!dt::allowedReleaseAsset(QUrl(u),release.value(QStringLiteral("tag_name")).toString(),n,customReleaseSource())) continue;
         const QString lower = n.toLower();
         bool pick = false;
 #if defined(Q_OS_WIN)
@@ -511,7 +527,7 @@ void UpdateManager::beginDownload()
         setState(Phase::Error, QString(), I18n::t(QStringLiteral("В релизе нет контрольных сумм (SHA256SUMS) — обновление отклонено.")));
         return;
     }
-    if (!isAllowedUpdateUrl(m_checksumsUrl)) {
+    if (!dt::allowedReleaseAsset(QUrl(m_checksumsUrl),m_latestTag,QStringLiteral("SHA256SUMS"),customReleaseSource())) {
         setState(Phase::Error, QString(), I18n::t(QStringLiteral("Некорректный ответ сервера обновлений.")));
         return;
     }
@@ -519,9 +535,10 @@ void UpdateManager::beginDownload()
     req.setHeader(QNetworkRequest::UserAgentHeader,
                   QStringLiteral("DeepTiz-Browser/%1").arg(QCoreApplication::applicationVersion()));
     req.setTransferTimeout(30000);
-    req.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
+    req.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::UserVerifiedRedirectPolicy);
     setState(Phase::Downloading, I18n::t(QStringLiteral("Обновление %1 скачивается…")).arg(m_latestVersion));
     QNetworkReply* reply = m_nam->get(req);
+    protectUpdateReply(reply,m_latestTag,QStringLiteral("SHA256SUMS")); boundUpdateReply(reply,1024*1024);
     m_reply = reply;
     connect(reply, &QNetworkReply::finished, this, [this, reply]() { onChecksumsReply(reply); });
 }
@@ -552,23 +569,7 @@ void UpdateManager::onChecksumsReply(QNetworkReply* reply)
                  I18n::t(QStringLiteral("Не удалось скачать контрольные суммы: HTTP %1")).arg(httpStatus));
         return;
     }
-    m_expectedSha.clear();
-    const QList<QByteArray> lines = data.split('\n');
-    for (const QByteArray& raw : lines) {
-        const QString line = QString::fromLatin1(raw).trimmed();
-        if (line.isEmpty()) continue;
-        const QStringList parts = line.split(QRegularExpression(QStringLiteral("\\s+")), Qt::SkipEmptyParts);
-        if (parts.size() < 2) continue;
-        const QString hash = parts.at(0).toLower();
-        QString fname = parts.at(1);
-        if (fname.startsWith(QLatin1Char('*'))) fname.remove(0, 1);
-        if (fname == m_assetName || QFileInfo(fname).fileName() == QFileInfo(m_assetName).fileName()) {
-            if (hash.size() == 64 && hash.contains(QRegularExpression(QStringLiteral("^[0-9a-f]{64}$")))) {
-                m_expectedSha = hash;
-                break;
-            }
-        }
-    }
+    m_expectedSha=dt::releaseDigest(data,m_assetName);
     if (m_expectedSha.isEmpty()) {
         setState(Phase::Error, QString(), I18n::t(QStringLiteral("В SHA256SUMS нет суммы для файла обновления.")));
         return;
@@ -593,7 +594,7 @@ void UpdateManager::onChecksumsReply(QNetworkReply* reply)
     m_received = 0;
     m_total = 0;
     m_downloading = true;
-    if (!isAllowedUpdateUrl(m_assetUrl)) {
+    if (!dt::allowedReleaseAsset(QUrl(m_assetUrl),m_latestTag,m_assetName,customReleaseSource())) {
         setState(Phase::Error, QString(), I18n::t(QStringLiteral("Некорректный ответ сервера обновлений.")));
         return;
     }
@@ -601,8 +602,10 @@ void UpdateManager::onChecksumsReply(QNetworkReply* reply)
     req.setHeader(QNetworkRequest::UserAgentHeader,
                   QStringLiteral("DeepTiz-Browser/%1").arg(QCoreApplication::applicationVersion()));
     req.setTransferTimeout(120000);
-    req.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
+    req.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::UserVerifiedRedirectPolicy);
     QNetworkReply* download = m_nam->get(req);
+    protectUpdateReply(download,m_latestTag,m_assetName);
+    download->setReadBufferSize(256*1024);
     m_reply = download;
     connect(download, &QNetworkReply::readyRead, this, [this, download]() {
         if (!m_downloadFile) return;
@@ -611,7 +614,7 @@ void UpdateManager::onChecksumsReply(QNetworkReply* reply)
             download->abort();
             return;
         }
-        m_downloadFile->write(chunk);
+        if (m_downloadFile->write(chunk)!=chunk.size()) download->abort();
     });
     connect(download, &QNetworkReply::downloadProgress, this, &UpdateManager::onAssetProgress);
     connect(download, &QNetworkReply::finished, this, [this, download]() { onAssetReply(download); });
@@ -627,12 +630,13 @@ void UpdateManager::onAssetProgress(qint64 received, qint64 total)
 void UpdateManager::onAssetReply(QNetworkReply* reply)
 {
     if (!reply) return;
+    bool fileOk=true;
     if (m_downloadFile) {
         while (reply->bytesAvailable() > 0) {
             const QByteArray chunk = reply->readAll();
-            if (m_downloadFile->size() + chunk.size() <= kMaxUpdateBytes) m_downloadFile->write(chunk);
+            if (m_downloadFile->size()+chunk.size()>kMaxUpdateBytes || m_downloadFile->write(chunk)!=chunk.size()) fileOk=false;
         }
-        m_downloadFile->flush();
+        if (!m_downloadFile->flush()) fileOk=false;
         m_downloadFile->close();
         delete m_downloadFile;
         m_downloadFile = nullptr;
@@ -643,6 +647,7 @@ void UpdateManager::onAssetReply(QNetworkReply* reply)
     if (m_reply == reply) m_reply = nullptr;
     reply->deleteLater();
     m_downloading = false;
+    if (!fileOk) { QFile::remove(m_downloadPath); setState(Phase::Error,QString(),I18n::t(QStringLiteral("Файл обновления не сохранился."))); return; }
     if (netError != QNetworkReply::NoError) {
         if (!m_downloadPath.isEmpty())
             QFile::remove(m_downloadPath);

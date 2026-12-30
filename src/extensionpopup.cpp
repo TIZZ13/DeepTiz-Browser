@@ -1,3 +1,4 @@
+#include "browserwindow.h"
 #include "extensionpopup.h"
 #include "appcore.h"
 #include "extensionmanager.h"
@@ -82,7 +83,7 @@ ExtensionPopup::ExtensionPopup(AppCore* core, QWidget* parent)
     m_profile->setSpellCheckEnabled(false);
     m_profile->setPushServiceEnabled(false);
     m_profile->settings()->setAttribute(QWebEngineSettings::LocalContentCanAccessRemoteUrls, true);
-    m_profile->settings()->setAttribute(QWebEngineSettings::LocalContentCanAccessFileUrls, true);
+    m_profile->settings()->setAttribute(QWebEngineSettings::LocalContentCanAccessFileUrls, false);
     m_profile->installUrlSchemeHandler(QByteArrayLiteral("deeptiz"),
                                        new InternalSchemeHandler(m_core ? m_core->extensions() : nullptr, m_profile));
 
@@ -181,7 +182,7 @@ void ExtensionPopup::openPage(const QString& id, const QString& page, const QStr
     m_profile->scripts()->insert(script);
 
     if (m_core && m_core->extensionRuntime())
-        m_core->extensionRuntime()->registerPage(id, m_page, false);
+        m_core->extensionRuntime()->registerPage(id,m_page,false,qobject_cast<BrowserWindow*>(parentWidget())?qobject_cast<BrowserWindow*>(parentWidget())->currentTab():nullptr);
     const QSize initial(options ? QSize(720, 580) : QSize(380, 480));
     placeWithinOwner(initial);
     m_page->load(QUrl(QStringLiteral("deeptiz://%1/%2").arg(id, page)));

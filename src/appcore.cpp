@@ -1,5 +1,7 @@
 #include <QDesktopServices>
 #include "appcore.h"
+#include "bookmarkupdates.h"
+#include "passwordvault.h"
 #include "adblocker.h"
 #include "browsercontext.h"
 #include "browserwindow.h"
@@ -19,6 +21,8 @@
 #include "util.h"
 
 #include <QApplication>
+#include <QUuid>
+#include <algorithm>
 #include <QBuffer>
 #include <QDir>
 #include <QElapsedTimer>
@@ -45,6 +49,7 @@
 #include <QUrlQuery>
 #include <QWebEngineCookieStore>
 #include <QWebEnginePage>
+#include <QWebEngineScript>
 #include <QWebEngineProfile>
 
 AppCore::AppCore(QObject* parent)
@@ -71,9 +76,15 @@ AppCore::AppCore(QObject* parent)
     m_settings = new Settings(this);
     I18n::setLanguage(m_settings->str(QStringLiteral("language")));
     m_theme = new Theme(m_settings, this);
+    m_passwords = new dt::PasswordVault(m_settings, m_theme, this);
     m_history = new HistoryStore(this);
     m_searchHistory = new SearchHistoryStore(this);
     m_bookmarks = new BookmarkStore(this);
+    m_bookmarkUpdates = new dt::BookmarkUpdates(dt::configDir()+QStringLiteral("/bookmark-updates.json"),this);
+    connect(m_bookmarkUpdates,&dt::BookmarkUpdates::changed,this,&AppCore::startUpdatesChanged);
+    m_bookmarkUpdates->setEnabled(m_settings->flag(QStringLiteral("bookmarkUpdates")));
+    syncBookmarkCandidates();
+    connect(m_bookmarks,&BookmarkStore::changed,this,&AppCore::syncBookmarkCandidates);
     m_adBlocker = new AdBlocker(this);
     m_adBlocker->loadBuiltinSync();
     m_adBlocker->setTotalBlocked(static_cast<quint64>(qMax(0, m_settings->num(QStringLiteral("blockedTotal"), 0))));
@@ -90,6 +101,7 @@ AppCore::AppCore(QObject* parent)
 
     connect(m_settings, &Settings::changed, this, &AppCore::onSettingChanged);
     connect(m_settings, &Settings::bulkChanged, this, [this]() {
+        m_bookmarkUpdates->setEnabled(m_settings->flag(QStringLiteral("bookmarkUpdates"))); syncBookmarkCandidates(); updateBookmarkSession();
         m_theme->reload();
         m_needContextRefresh = true;
         m_needAdblockReload = true;
@@ -102,6 +114,112 @@ AppCore::AppCore(QObject* parent)
 AppCore::~AppCore()
 {
     shutdown();
+}
+
+void AppCore::syncBookmarkCandidates()
+{
+    if (!m_settings->flag(QStringLiteral("bookmarkUpdates"))) { m_bookmarkUpdates->setBookmarks({}); return; }
+    QSet<QString> keys;
+    for(const auto& b:m_bookmarks->all()){
+        if(b.type!=BookmarkStore::TypeBookmark)continue;
+        const QString key=dt::BookmarkUpdates::bookmarkKey(QUrl(b.url));
+        if(!key.isEmpty())keys.insert(key);
+    }
+    m_bookmarkUpdates->setBookmarks(keys);
+    for(auto*w:std::as_const(m_windows))if(w&&!w->isPrivate())inspectBookmarkedPage(w->currentTab(),false);
+}
+
+void AppCore::updateBookmarkSession()
+{
+    bool normal=false,priv=false;for(auto*w:std::as_const(m_windows))if(w){if(w->isPrivate())priv=true;else normal=true;}
+    m_bookmarkUpdates->setSessionAllowed(normal&&!priv);
+    const bool allow=normal&&!priv&&m_settings->flag(QStringLiteral("bookmarkUpdates"));
+    if(m_openUpdatesAllowed==allow)return;
+    m_openUpdatesAllowed=allow;
+    for(auto*w:std::as_const(m_windows))if(w)for(auto*t:w->tabs())if(t)t->setOpenUpdatesAllowed(allow&&!w->isPrivate());
+    if(!allow)m_openNotices.clear();
+    emit startUpdatesChanged();
+}
+
+void AppCore::registerOpenUpdates(BrowserTab*tab){
+    if(!tab)return;
+    connect(tab,&BrowserTab::openUpdateChanged,this,[this,tab](){
+        if(!m_openUpdatesAllowed||tab->isPrivate()||tab->openUpdate().isEmpty())m_openNotices.remove(tab);
+        else m_openNotices[tab]={QUuid::createUuid().toString(QUuid::WithoutBraces),++m_updateOrder};
+        emit startUpdatesChanged();
+    });
+    connect(tab,&QObject::destroyed,this,[this,tab](){if(m_openNotices.remove(tab))emit startUpdatesChanged();});
+    tab->setOpenUpdatesAllowed(m_openUpdatesAllowed&&!tab->isPrivate());
+}
+QVariantList AppCore::startUpdates(BrowserWindow*owner)const{
+    QVariantList out;if(!m_openUpdatesAllowed||!owner||owner->isPrivate()||!m_windows.contains(owner))return out;
+    QSet<QString> providers;
+    auto tabs=m_openNotices.keys();
+    std::sort(tabs.begin(),tabs.end(),[this](BrowserTab*a,BrowserTab*b){return m_openNotices.value(a).order>m_openNotices.value(b).order;});
+    for(auto*t:tabs){
+        if(!t||t->isPrivate())continue;auto row=t->openUpdate();if(row.isEmpty()||row.value("detail").toString().isEmpty())continue;
+        auto w=t->browserWindow();if(!w||!m_windows.contains(w)||!w->tabs().contains(t))continue;
+        row.insert("id",m_openNotices.value(t).id);
+        out<<QVariantMap{{"id",row["id"]},{"kind",row["kind"]},{"source",row["source"]},{"detail",row["detail"]}};
+        const auto key=dt::BookmarkUpdates::keyFor(t->url());if(!key.isEmpty())providers.insert(key);
+        if(out.size()>=12)return out;
+    }
+    for(const auto&v:m_bookmarkUpdates->publicUpdates()){
+        auto row=v.toMap();if(providers.contains(row.value("key").toString()))continue;
+        // Never expose arbitrary URLs/commands or local fingerprints to the start page.
+        row.remove("url");row.remove("key");out<<row;if(out.size()>=12)break;
+    }return out;
+}
+bool AppCore::useStartUpdate(BrowserWindow*owner,const QString&id,bool open){
+    if(!m_openUpdatesAllowed||!owner||owner->isPrivate()||!m_windows.contains(owner)||id.size()>90)return false;
+    auto select=[owner](BrowserTab*t){auto*w=t->browserWindow();w->setCurrentTab(t);
+        if(w!=owner){if(w->isMinimized())w->showNormal();w->raise();w->activateWindow();}
+    };
+    for(auto*t:m_openNotices.keys()){
+        if(!t||t->isPrivate()||m_openNotices.value(t).id!=id||t->openUpdate().isEmpty())continue;
+        auto*w=t->browserWindow();if(!w||!m_windows.contains(w)||!w->tabs().contains(t))return false;
+        t->acknowledgeOpenUpdate();if(open)select(t);return true;
+    }
+    for(const auto&v:m_bookmarkUpdates->publicUpdates()){
+        const auto row=v.toMap();if(row.value("id").toString()!=id)continue;
+        const auto key=row.value("key").toString();const QUrl dest(row.value("url").toString());
+        if(key.isEmpty()||dt::BookmarkUpdates::keyFor(dest)!=key)return false;
+        m_bookmarkUpdates->markRead(dest);
+        if(open){
+            for(auto*w:std::as_const(m_windows))if(w&&!w->isPrivate())for(auto*t:w->tabs())
+                if(t&&dt::BookmarkUpdates::keyFor(t->url())==key){select(t);return true;}
+            owner->addTab(dest,true);
+        }
+        return true;
+    }return false;
+}
+void AppCore::inspectBookmarkedPage(BrowserTab*tab,bool markRead)
+{
+    if(!tab||tab->isPrivate()||!tab->page()||tab->isLoading())return;
+    const QUrl u=tab->page()->url();if(!m_bookmarkUpdates->mayObserve(u))return;
+    // Confirm using metadata from the actual normal main-frame document, not a URL guess.
+    // The result is a boolean, never page text or session information.
+    if(dt::BookmarkUpdates::keyFor(u).isEmpty()){
+        if(!tab->claimLocalComparison(u))return;
+        static const QString sample=[](){QFile f(":/scripts/bookmark-snapshot.js");return f.open(QIODevice::ReadOnly)?QString::fromUtf8(f.readAll()):QString{};}();
+        if(sample.isEmpty())return;
+        const auto doc=tab->localDocumentId(), gen=m_bookmarkUpdates->generation();
+        QPointer<BrowserTab> guard(tab);QPointer<dt::BookmarkUpdates> service=m_bookmarkUpdates;
+        QString script=sample;script.replace(QStringLiteral("__DT_SHARED_PUBLIC__"),tab->sharedPublicResponse()?QStringLiteral("true"):QStringLiteral("false"));
+        tab->page()->runJavaScript(script,QWebEngineScript::ApplicationWorld,[guard,service,u,markRead,doc,gen](const QVariant&v){
+            if(!guard||!service||service->generation()!=gen||guard->localDocumentId()!=doc||!guard->page()||guard->page()->url()!=u||guard->isPrivate()||!v.isValid())return;
+            service->compareLocal(u,v.toString(),markRead);
+        });return;
+    }
+    const bool git=u.host()==QLatin1String("github.com");
+    const auto key=dt::BookmarkUpdates::keyFor(u);
+    const QString script=git ? QStringLiteral("(()=>{const m=n=>document.querySelector('meta[name=\"'+n+'\"]')?.content||'';return m('octolytics-dimension-repository_public')==='true' && m('octolytics-dimension-repository_nwo').toLowerCase()===%1;})()")
+        .arg("'"+key.mid(3)+"'") : QStringLiteral("(()=>{const a=document.querySelector('meta[property=\"og:url\"]')?.content || document.querySelector('link[rel=canonical]')?.href; if(!a)return false;try{const u=new URL(a);return u.origin==='https://store.steampowered.com'&&u.pathname.split('/')[1]==='app'&&u.pathname.split('/')[2]==='%1';}catch{return false;}})()").arg(key.mid(6));
+    QPointer<BrowserTab> guard(tab);QPointer<dt::BookmarkUpdates> service=m_bookmarkUpdates;
+    tab->page()->runJavaScript(script,QWebEngineScript::ApplicationWorld,[guard,service,u,markRead](const QVariant&v){
+        if(!guard||!service||!guard->page()||guard->page()->url()!=u||guard->isPrivate()||!v.isValid())return;
+        service->observe(u,v.toBool(),markRead);
+    });
 }
 
 void AppCore::applyThemeToApp()
@@ -235,6 +353,7 @@ void AppCore::onSettingChanged(const QString& key, const QVariant& value)
         I18n::setLanguage(m_settings->str(QStringLiteral("language")));
         applyLanguageSettingsLive();
     }
+    if (key == QLatin1String("bookmarkUpdates")) {m_bookmarkUpdates->setEnabled(value.toBool()); syncBookmarkCandidates(); updateBookmarkSession();}
     if (key == QLatin1String("safeBrowsing") && m_downloads) {
         m_downloads->rescanCompleted();
     }
@@ -510,6 +629,7 @@ void AppCore::shutdown()
     if (m_history) m_history->save();
     if (m_searchHistory) m_searchHistory->save();
     if (m_bookmarks) m_bookmarks->save();
+    if (m_bookmarkUpdates) m_bookmarkUpdates->shutdown();
     if (m_updates) m_updates->shutdown();
     LocalProxy::instance().shutdown();
     m_settings->saveNow();
@@ -646,10 +766,29 @@ void AppCore::openExternalArgs(const QStringList& args)
     }
 
     if (initial.isEmpty()) {
-        activateExistingWindow();
+        if (privateFlag) openWindow({QStringLiteral("deeptiz://newtab")},true);
+        else activateExistingWindow();
         return;
     }
-    openWindow(initial, privateFlag);
+    if (privateFlag) {
+        openWindow(initial,true);
+        return;
+    }
+    BrowserWindow* target=nullptr;
+    auto* active=qobject_cast<BrowserWindow*>(QApplication::activeWindow());
+    if (active && m_windows.contains(active) && !active->isPrivate()) target=active;
+    if (!target)
+        for (auto it=m_windows.crbegin();it!=m_windows.crend();++it)
+            if (*it && !(*it)->isPrivate() && (*it)->isVisible() && !(*it)->isMinimized()) {target=*it;break;}
+    if (!target)
+        for (auto it=m_windows.crbegin();it!=m_windows.crend();++it)
+            if (*it && !(*it)->isPrivate()) {target=*it;break;}
+    if (!target) { openWindow(initial,false); return; }
+    QList<QUrl> targets;
+    for (const auto& url:initial) targets.append(QUrl(url));
+    target->openStartLinks(targets);
+    if (target->isMinimized()) target->showNormal();
+    target->show(); target->raise(); target->activateWindow();
 }
 
 BrowserWindow* AppCore::openWindow(const QStringList& urls, bool privateMode, bool deferInitial)
@@ -657,8 +796,10 @@ BrowserWindow* AppCore::openWindow(const QStringList& urls, bool privateMode, bo
     auto* w = new BrowserWindow(this, privateMode, nullptr, deferInitial);
     w->setAttribute(Qt::WA_DeleteOnClose, true);
     m_windows.append(w);
+    updateBookmarkSession();
     connect(w, &QObject::destroyed, this, [this, w]() {
         m_windows.removeAll(w);
+        updateBookmarkSession();
         if (m_windows.isEmpty() && !m_restarting) {
             QTimer::singleShot(0, qApp, &QCoreApplication::quit);
         }
@@ -742,6 +883,7 @@ void AppCore::clearBrowsingData(const QString& scope)
         if (m_searchHistory) m_searchHistory->clear();
     }
     if (all) {
+        QFile::remove(dt::configDir() + QStringLiteral("/ai_memory.json"));
         QFile marker(dt::configDir() + QStringLiteral("/.clear_all_on_start"));
         if (marker.open(QIODevice::WriteOnly)) { marker.write("1"); marker.close(); }
     } else if (scope == QLatin1String("storage")) {

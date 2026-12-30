@@ -2,7 +2,7 @@
 
 #include <QFile>
 #include <QGuiApplication>
-#include <QHash>
+#include <QCache>
 #include <QPainter>
 #include <QSvgRenderer>
 
@@ -12,11 +12,13 @@ QPixmap pixmap(const QString& name, int size, const QColor& color, qreal dpr)
 {
     if (dpr <= 0.0) dpr = qGuiApp ? qGuiApp->devicePixelRatio() : 1.0;
     if (dpr <= 0.0) dpr = 1.0;
-    static QHash<QString, QPixmap> cache;
+    // Animation colours and different themes/DPI previously accumulated
+    // forever. Bound only this reproducible icon cache; QPixmap's shared
+    // copies held by live widgets remain valid after LRU eviction.
+    static QCache<QString,QPixmap> cache(8*1024*1024);
     const QString key = name + QLatin1Char('|') + QString::number(size) + QLatin1Char('|')
                         + color.name(QColor::HexArgb) + QLatin1Char('|') + QString::number(dpr, 'f', 2);
-    auto it = cache.constFind(key);
-    if (it != cache.constEnd()) return it.value();
+    if (const auto* hit=cache.object(key))return *hit;
 
     QFile f(QStringLiteral(":/icons/%1.svg").arg(name));
     QPixmap pm;
@@ -33,7 +35,9 @@ QPixmap pixmap(const QString& name, int size, const QColor& color, qreal dpr)
     renderer.render(&p, QRectF(0, 0, px, px));
     p.end();
     pm.setDevicePixelRatio(dpr);
-    cache.insert(key, pm);
+    const qsizetype cost=qsizetype(pm.width())*pm.height()*qMax(1,pm.depth()/8)
+                        + key.size()*qsizetype(sizeof(QChar)) + 128;
+    cache.insert(key,new QPixmap(pm),cost);
     return pm;
 }
 

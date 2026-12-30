@@ -44,6 +44,7 @@ public:
     void focusAddress();
     void clearAddressFocus();
     bool isEditing() const { return m_hasFocus; }
+    bool hasNavigationDraft() const;
 
 signals:
     void navigateRequested(const QString& text);
@@ -145,6 +146,7 @@ public:
     void setBookmarks(const QList<Bookmark>& items);
     void setCompact(bool compact);
     void refreshTheme();
+    void refreshFavicon(const QString& host);
     void setFaviconProvider(std::function<QIcon(const QString&)> provider) { m_faviconProvider = std::move(provider); }
 
 signals:
@@ -167,6 +169,7 @@ private:
     void rebuild();
     void showFolderMenu(const QString& folderId, const QPoint& globalPos);
     void showEmptyMenu(const QPoint& globalPos);
+    QMenu* makeFolderMenu(QWidget* parent, const QString& folderId);
     void buildFolderMenu(QMenu* menu, const QString& folderId, const ThemeColors& c);
     void showItemContextMenu(const QPoint& globalPos, const QString& id);
     void collectFolderTargets(const QString& parentId, const QString& prefix, QList<QPair<QString, QString>>& out) const;

@@ -1,4 +1,6 @@
+#include "internaldocument.h"
 #include "settingspanel.h"
+#include "passwordsettings.h"
 #include "appcore.h"
 #include "bridge.h"
 #include "browsercontext.h"
@@ -35,11 +37,9 @@ public:
 protected:
     bool acceptNavigationRequest(const QUrl& url, NavigationType type, bool isMainFrame) override
     {
-        Q_UNUSED(isMainFrame);
-        // Панель настроек — только внутренняя страница: наружу не уходим.
-        if (url.scheme() == QLatin1String("deeptiz")) return true;
-        if (type == NavigationTypeLinkClicked) return false;
-        return false;
+        Q_UNUSED(type);
+        // This pane owns a privileged settings bridge; no embedded documents.
+        return isMainFrame && dt::isPrivilegedDocument(url) && url.host() == QLatin1String("settings");
     }
 };
 
@@ -54,6 +54,7 @@ SettingsPanel::SettingsPanel(AppCore* core, BrowserWindow* owner, QWidget* paren
 
     const ThemeColors c = m_core ? m_core->theme()->colors() : ThemeColors{};
     auto* root = new QVBoxLayout(this);
+    m_root = root;
     root->setContentsMargins(0, 0, 0, 0);
     root->setSpacing(0);
 
@@ -128,6 +129,7 @@ void SettingsPanel::refreshTheme()
     if (!m_owner) return;
     const ThemeColors c = m_core ? m_core->theme()->colors() : ThemeColors{};
     if (m_page) m_page->setBackgroundColor(c.bgDeep);
+    if (m_passwords) m_passwords->refreshTheme();
     if (m_header) {
         m_header->setStyleSheet(QStringLiteral(
             "QFrame#dtSettingsHeader { background: transparent; border: none; }"
@@ -234,14 +236,29 @@ void SettingsPanel::open(const QString& section)
     m_closing = false;
     m_closingSignalPending = false;
     const QString hash = section.startsWith(QLatin1Char('#')) ? section.mid(1) : section;
-    if (!m_loaded) {
-        m_pendingSection = hash;
-        const QUrl target(QStringLiteral("deeptiz://settings/") + (hash.isEmpty() ? QString() : QStringLiteral("#") + hash));
-        m_view->setUrl(target);
-        m_loaded = true;
-    } else if (!hash.isEmpty()) {
-        m_pendingSection = hash;
-        applySection(hash);
+    const bool passwordSection = hash == QLatin1String("passwords");
+    if (passwordSection && (!m_owner || m_owner->isPrivate())) return;
+
+    if (passwordSection) {
+        if (!m_passwords) {
+            m_passwords = new PasswordSettingsPage(m_core,m_owner,this);
+            m_root->addWidget(m_passwords,1);
+            connect(m_passwords,&PasswordSettingsPage::backRequested,this,[this]{open(QStringLiteral("privacy"));});
+        }
+        m_view->hide();
+        m_passwords->show();
+    } else {
+        if (m_passwords) {m_passwords->deactivate();m_passwords->hide();}
+        m_view->show();
+        if (!m_loaded) {
+            m_pendingSection = hash;
+            const QUrl target(QStringLiteral("deeptiz://settings/") + (hash.isEmpty() ? QString() : QStringLiteral("#") + hash));
+            m_view->setUrl(target);
+            m_loaded = true;
+        } else if (!hash.isEmpty()) {
+            m_pendingSection = hash;
+            applySection(hash);
+        }
     }
     const bool wasVisible = isVisible();
     syncGeometry(false);
@@ -252,12 +269,16 @@ void SettingsPanel::open(const QString& section)
     } else {
         syncGeometry(false);
     }
-    m_view->setFocus(Qt::OtherFocusReason);
+    if (passwordSection) {
+        m_passwords->activate();
+        m_passwords->setFocus(Qt::OtherFocusReason);
+    } else m_view->setFocus(Qt::OtherFocusReason);
 }
 
 void SettingsPanel::closeAnimated()
 {
     if (!isVisible() || m_closing) return;
+    if(m_passwords)m_passwords->maskAll();
     m_closing = true;
     const bool anim = m_core && m_core->theme()->animations();
     if (!anim) {
@@ -288,6 +309,7 @@ void SettingsPanel::resizeEvent(QResizeEvent* event)
 
 void SettingsPanel::hideEvent(QHideEvent* event)
 {
+    if(m_passwords)m_passwords->deactivate();
     stopAnim();
     m_closing = false;
     QWidget::hideEvent(event);

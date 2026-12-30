@@ -13,12 +13,6 @@ const QList<FontChoice>& rawRegistry()
         { QStringLiteral("inter"), QStringLiteral("DeepTiz"),
           QStringLiteral("Фирменный шрифт браузера — Inter"), QStringLiteral("Базовый"),
           { QStringLiteral("Inter-Regular.ttf"), QStringLiteral("Inter-Medium.ttf"), QStringLiteral("Inter-SemiBold.ttf") }, false },
-        { QStringLiteral("terraria"), QStringLiteral("Terraria"),
-          QStringLiteral("Как в Terraria и моде Яндекс Музыки · Andy Bold"), QStringLiteral("Игровой"),
-          { QStringLiteral("terraria.ttf") }, false },
-        { QStringLiteral("minecraft"), QStringLiteral("Minecraft"),
-          QStringLiteral("Пиксельный Minecraft Rus — как в игре"), QStringLiteral("Игровой"),
-          { QStringLiteral("minecraft.ttf") }, false },
         { QStringLiteral("jetbrains"), QStringLiteral("JetBrains Mono"),
           QStringLiteral("Моноширинный для кода и терминалов"), QStringLiteral("Техно"),
           { QStringLiteral("jetbrains.ttf") }, false },
@@ -65,6 +59,15 @@ const QList<FontChoice>& rawRegistry()
     return list;
 }
 
+// Preserve user preferences imported from older releases without distributing
+// the two unverified font files. Map only these legacy IDs to OFL alternatives.
+QString compatibleFontId(const QString& id)
+{
+    if (id == QLatin1String("terraria")) return QStringLiteral("caveat");
+    if (id == QLatin1String("minecraft")) return QStringLiteral("pixelify");
+    return id;
+}
+
 const FontChoice* findRaw(const QString& id)
 {
     for (const FontChoice& c : rawRegistry()) {
@@ -107,8 +110,9 @@ const QList<FontChoice>& Fonts::choices()
 
 const FontChoice* Fonts::find(const QString& id)
 {
+    const QString compatible = compatibleFontId(id);
     for (const FontChoice& c : translatedRegistry()) {
-        if (c.id == id) return &c;
+        if (c.id == compatible) return &c;
     }
     return nullptr;
 }
@@ -122,7 +126,8 @@ QStringList Fonts::ids()
 
 QString Fonts::normalizeId(const QString& id)
 {
-    return findRaw(id) ? id : QStringLiteral("inter");
+    const QString compatible = compatibleFontId(id);
+    return findRaw(compatible) ? compatible : QStringLiteral("inter");
 }
 
 namespace {
@@ -145,8 +150,6 @@ void ensureFontRegistered(const QString& idIn)
     }
     if (fam.isEmpty()) {
         fam = (c->id == QLatin1String("inter")) ? QStringLiteral("Inter")
-              : (c->id == QLatin1String("terraria")) ? QStringLiteral("Andy")
-              : (c->id == QLatin1String("minecraft")) ? QStringLiteral("Minecraft Rus")
               : I18n::t(c->title);
     }
     families().insert(id, fam);
@@ -192,8 +195,6 @@ QByteArray Fonts::webFontData(const QString& id)
 {
     const QString norm = normalizeId(id);
     if (norm == QLatin1String("inter")) return {};
-    const QString path = (norm == QLatin1String("terraria")) ? QStringLiteral(":/fonts/terraria.woff2")
-                        : (norm == QLatin1String("minecraft")) ? QStringLiteral(":/fonts/minecraft.woff2")
-                        : QStringLiteral(":/fonts/%1.woff2").arg(norm);
+    const QString path = QStringLiteral(":/fonts/%1.woff2").arg(norm);
     return resourceBytes(path);
 }

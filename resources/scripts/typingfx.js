@@ -200,7 +200,8 @@
 
     function isInternalTypingTarget(el) {
         return !!el && (el.id === 'typingPreview'
-            || (el.classList && el.classList.contains('dtw-note-input')));
+            || (el.classList && (el.classList.contains('dtw-note-input')
+                || el.classList.contains('dtw-ai-input'))));
     }
 
     function isTransparentColor(v) {

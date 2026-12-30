@@ -1,3 +1,6 @@
+#include "extensionpolicy.h"
+#include "internaldocument.h"
+#include "aiweblifetime.h"
 #include "extensionruntime.h"
 
 #include "appcore.h"
@@ -109,7 +112,7 @@ protected:
     }
 
 private:
-    ExtensionRuntime* m_runtime = nullptr;
+    QPointer<ExtensionRuntime> m_runtime;
 };
 
 } // namespace
@@ -125,10 +128,8 @@ ExtensionRuntime::~ExtensionRuntime()
         Background b = m_backgrounds.takeLast();
         if (b.page) {
             unregisterPage(b.page);
-            b.page->setParent(nullptr);
-            b.page->deleteLater();
         }
-        if (b.profile) b.profile->deleteLater();
+        dt::retireAiWebContext(b.page, b.profile);
     }
 }
 
@@ -139,16 +140,16 @@ void ExtensionRuntime::initialize()
     m_core->extensions()->ensureLoaded();
     connect(m_core->extensions(), &ExtensionManager::changed, this, &ExtensionRuntime::refreshBackgrounds,
             Qt::UniqueConnection);
-    refreshBackgrounds();
     if (!m_eventTimer) {
         m_eventTimer = new QTimer(this);
+        m_eventTimer->setObjectName(QStringLiteral("dtExtensionEvents"));
         m_eventTimer->setInterval(400);
         connect(m_eventTimer, &QTimer::timeout, this, &ExtensionRuntime::pollEvents);
-        m_eventTimer->start();
     }
+    refreshBackgrounds();
 }
 
-void ExtensionRuntime::registerPage(const QString& extId, QWebEnginePage* page, bool background)
+void ExtensionRuntime::registerPage(const QString& extId, QWebEnginePage* page, bool background,BrowserTab* gestureTab)
 {
     if (!page || extId.isEmpty()) return;
     if (PageEntry* existing = entryFor(page)) {
@@ -160,6 +161,9 @@ void ExtensionRuntime::registerPage(const QString& extId, QWebEnginePage* page, 
     entry.page = page;
     entry.extId = extId;
     entry.background = background;
+    if (!background && gestureTab && !gestureTab->isPrivate() && dt::ordinaryWebPage(gestureTab->url())) {
+        entry.gestureTab=gestureTab; entry.gestureUrl=gestureTab->url();
+    }
     m_pages.append(entry);
     connect(page, &QObject::destroyed, this, [this, page]() { unregisterPage(page); });
 }
@@ -207,6 +211,14 @@ bool ExtensionRuntime::isBackgroundPage(QWebEnginePage* page) const
 bool ExtensionRuntime::handleConsoleBridge(QWebEnginePage* page, const QString& message)
 {
     if (!m_core || !m_core->extensions()) return false;
+    if (PageEntry* entry = entryFor(page)) {
+        if (!dt::isOwnExtensionDocument(page->url(), entry->extId)
+            || !m_core->extensions()->isEnabled(entry->extId)) return false;
+    }
+    if (!entryFor(page)) {
+        auto* tab = tabForPage(page);
+        if (!tab || !dt::ordinaryWebPage(page->url())) return false;
+    }
     const QString token = m_core->extensions()->storageToken();
     if (token.isEmpty()) return false;
 
@@ -287,6 +299,7 @@ void ExtensionRuntime::handleProxyMessage(QWebEnginePage* source, const QJsonObj
     const QString pass = creds.value(QStringLiteral("pass")).toString();
     if (id.isEmpty()) return;
 
+    if (!m_core || !m_core->extensions() || !dt::extensionHasPermission(m_core->extensions()->manifestFor(id),QStringLiteral("proxy"))) return;
     if (action == QLatin1String("get")) {
         QJsonObject value = m_proxyValues.value(id);
         if (value.isEmpty()) value.insert(QStringLiteral("mode"), QStringLiteral("direct"));
@@ -371,7 +384,7 @@ QString ExtensionRuntime::pendingKey(QWebEnginePage* page, const QString& reqId)
 
 QString ExtensionRuntime::messageExtId(QWebEnginePage* source, const QString& claimed) const
 {
-    if (claimed.isEmpty()) return {};
+    if (claimed.isEmpty() || !m_core || !m_core->extensions() || !m_core->extensions()->isEnabled(claimed)) return {};
     if (PageEntry* entry = const_cast<ExtensionRuntime*>(this)->entryFor(source)) {
         // Registered extension pages may only act for the extension that owns them.
         if (entry->extId != claimed) return {};
@@ -415,7 +428,7 @@ void ExtensionRuntime::handleRuntimeMessage(QWebEnginePage* source, const QJsonO
     senderObj.insert(QStringLiteral("url"), source ? source->url().toString() : QString());
     if (fromContent) {
         if (BrowserTab* tab = tabForPage(source)) {
-            senderObj.insert(QStringLiteral("tab"), tabObject(tab));
+            senderObj.insert(QStringLiteral("tab"), tabObject(tab,id));
             senderObj.insert(QStringLiteral("frameId"), 0);
         }
     }
@@ -480,9 +493,18 @@ void ExtensionRuntime::handleFetchMessage(QWebEnginePage* source, const QJsonObj
         replyFetch(source, reqId, result);
         return;
     }
-    if (!m_nam) m_nam = new QNetworkAccessManager(this);
+    PageEntry* owner=entryFor(source);
+    if (!owner || !m_core || !m_core->extensions()->isEnabled(owner->extId)) return;
+    const QString ownerId=owner->extId;
+    if (!dt::extensionHasHost(m_core->extensions()->manifestFor(ownerId),url) || !url.userInfo().isEmpty()) {
+        QJsonObject result{{QStringLiteral("status"),0},{QStringLiteral("ok"),false},
+                           {QStringLiteral("error"),QStringLiteral("Extension lacks host permission")}};
+        replyFetch(source,reqId,result); return;
+    }
+    auto*& network=m_networks[owner->extId];
+    if (!network) network=new QNetworkAccessManager(this);
     QNetworkRequest req(url);
-    req.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
+    req.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::UserVerifiedRedirectPolicy);
     req.setHeader(QNetworkRequest::UserAgentHeader,
                   dt::defaultChromeUa(QStringLiteral("140.0.0.0")) + QStringLiteral(" DeepTiz/1.0"));
     const QJsonObject headers = o.value(QStringLiteral("headers")).toObject();
@@ -497,13 +519,27 @@ void ExtensionRuntime::handleFetchMessage(QWebEnginePage* source, const QJsonObj
     const QByteArray body = QByteArray::fromBase64(o.value(QStringLiteral("bodyBase64")).toString().toLatin1());
     const QString m = method.isEmpty() ? QStringLiteral("GET") : method;
     QNetworkReply* reply = nullptr;
-    if (m == QLatin1String("GET") && body.isEmpty()) reply = m_nam->get(req);
-    else if (m == QLatin1String("HEAD")) reply = m_nam->head(req);
-    else if (m == QLatin1String("POST")) reply = m_nam->post(req, body);
-    else if (m == QLatin1String("PUT")) reply = m_nam->put(req, body);
-    else if (m == QLatin1String("DELETE") && body.isEmpty()) reply = m_nam->deleteResource(req);
-    else reply = m_nam->sendCustomRequest(req, m.toUtf8(), body);
+    if (m == QLatin1String("GET") && body.isEmpty()) reply = network->get(req);
+    else if (m == QLatin1String("HEAD")) reply = network->head(req);
+    else if (m == QLatin1String("POST")) reply = network->post(req, body);
+    else if (m == QLatin1String("PUT")) reply = network->put(req, body);
+    else if (m == QLatin1String("DELETE") && body.isEmpty()) reply = network->deleteResource(req);
+    else reply = network->sendCustomRequest(req, m.toUtf8(), body);
     if (!reply) return;
+    connect(reply,&QNetworkReply::redirected,reply,[this,reply,ownerId](const QUrl& next){
+        const QUrl u=reply->url().resolved(next);
+        if ((reply->url().scheme()!=QLatin1String("https") || u.scheme()==QLatin1String("https"))
+            && u.userInfo().isEmpty() && m_core && m_core->extensions()
+            && dt::extensionHasHost(m_core->extensions()->manifestFor(ownerId),u)) emit reply->redirectAllowed();
+        else reply->abort();
+    });
+    // The existing custom bridge serializes the full response; constrain that
+    // memory use rather than allowing an unlimited native buffer.
+    constexpr qint64 maxResponse=64LL*1024*1024;
+    reply->setReadBufferSize(maxResponse+1);
+    connect(reply,&QIODevice::readyRead,reply,[reply]{
+        if(reply->bytesAvailable()>maxResponse) reply->abort();
+    });
 
     const QString key = pendingKey(source, reqId);
     FetchEntry entry;
@@ -522,7 +558,7 @@ void ExtensionRuntime::handleFetchMessage(QWebEnginePage* source, const QJsonObj
         QJsonObject result;
         const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
         const QString reason = reply->attribute(QNetworkRequest::HttpReasonPhraseAttribute).toString();
-        const QByteArray data = reply->readAll();
+        const QByteArray data = reply->bytesAvailable()<=64LL*1024*1024?reply->readAll():QByteArray{};
         QJsonObject respHeaders;
         const auto rawHeaders = reply->rawHeaderPairs();
         for (const QNetworkReply::RawHeaderPair& pair : rawHeaders) {
@@ -571,7 +607,14 @@ void ExtensionRuntime::replyFetch(QWebEnginePage* page, const QString& reqId, co
 void ExtensionRuntime::sendJs(QWebEnginePage* page, const QString& js)
 {
     if (!page || js.isEmpty()) return;
-    page->runJavaScript(js);
+    const PageEntry* entry = entryFor(page);
+    if (!entry || !dt::isOwnExtensionDocument(page->url(), entry->extId)
+        || !m_core || !m_core->extensions() || !m_core->extensions()->isEnabled(entry->extId)) return;
+    // The queued script must recheck the document in case navigation completes
+    // between the native URL check and script execution.
+    const QString guarded = QStringLiteral("if (location.protocol === 'deeptiz:' && location.hostname === %1 && (!location.port || location.port === '443')) {\n")
+                            .arg(jsStr(entry->extId)) + js + QStringLiteral("\n}");
+    page->runJavaScript(guarded);
 }
 
 void ExtensionRuntime::sendJsInWorld(QWebEnginePage* page, const QString& js, quint32 worldId)
@@ -618,7 +661,7 @@ BrowserTab* ExtensionRuntime::findTab(qint64 id) const
 {
     if (!m_core) return nullptr;
     for (BrowserWindow* w : m_core->windows()) {
-        if (!w) continue;
+        if (!w || w->isPrivate()) continue;
         for (BrowserTab* t : w->tabs()) {
             if (t && const_cast<ExtensionRuntime*>(this)->tabId(t) == id) return t;
         }
@@ -630,7 +673,7 @@ BrowserWindow* ExtensionRuntime::findWindow(qint64 id) const
 {
     if (!m_core) return nullptr;
     for (BrowserWindow* w : m_core->windows()) {
-        if (w && const_cast<ExtensionRuntime*>(this)->windowId(w) == id) return w;
+        if (w && !w->isPrivate() && const_cast<ExtensionRuntime*>(this)->windowId(w) == id) return w;
     }
     return nullptr;
 }
@@ -641,28 +684,29 @@ BrowserWindow* ExtensionRuntime::focusedWindow() const
     const auto& wins = m_core->windows();
     if (QWidget* aw = QApplication::activeWindow()) {
         if (auto* bw = qobject_cast<BrowserWindow*>(aw)) {
-            if (wins.contains(bw)) {
+            if (!bw->isPrivate() && wins.contains(bw)) {
                 m_lastFocusedWindow = bw;
                 return bw;
             }
         }
     }
     for (BrowserWindow* w : wins) {
-        if (w && w->isActiveWindow()) {
+        if (w && !w->isPrivate() && w->isActiveWindow()) {
             m_lastFocusedWindow = w;
             return w;
         }
     }
-    if (m_lastFocusedWindow && wins.contains(m_lastFocusedWindow.data()))
+    if (m_lastFocusedWindow && !m_lastFocusedWindow->isPrivate() && wins.contains(m_lastFocusedWindow.data()))
         return m_lastFocusedWindow.data();
-    return wins.isEmpty() ? nullptr : wins.last();
+    for (auto i=wins.crbegin();i!=wins.crend();++i) if (*i && !(*i)->isPrivate()) return *i;
+    return nullptr;
 }
 
 BrowserTab* ExtensionRuntime::tabForPage(QWebEnginePage* page) const
 {
     if (!page || !m_core) return nullptr;
     for (BrowserWindow* w : m_core->windows()) {
-        if (!w) continue;
+        if (!w || w->isPrivate()) continue;
         for (BrowserTab* t : w->tabs()) {
             if (t && t->page() == page) return t;
         }
@@ -670,10 +714,10 @@ BrowserTab* ExtensionRuntime::tabForPage(QWebEnginePage* page) const
     return nullptr;
 }
 
-QJsonObject ExtensionRuntime::tabObject(BrowserTab* tab) const
+QJsonObject ExtensionRuntime::tabObject(BrowserTab* tab, const QString& extId) const
 {
     QJsonObject o;
-    if (!tab) return o;
+    if (!tab || tab->isPrivate()) return o;
     ExtensionRuntime* self = const_cast<ExtensionRuntime*>(this);
     BrowserWindow* w = tab->browserWindow();
     const bool active = w && w->currentTab() == tab;
@@ -695,13 +739,13 @@ QJsonObject ExtensionRuntime::tabObject(BrowserTab* tab) const
     o.insert(QStringLiteral("height"), tab->view() ? tab->view()->height() : 0);
     o.insert(QStringLiteral("audible"), false);
     o.insert(QStringLiteral("frozen"), false);
-    return o;
+    return extId.isEmpty() ? o : redactTab(o,extId);
 }
 
-QJsonObject ExtensionRuntime::windowObject(BrowserWindow* window, bool withTabs) const
+QJsonObject ExtensionRuntime::windowObject(BrowserWindow* window, bool withTabs, const QString& extId) const
 {
     QJsonObject o;
-    if (!window) return o;
+    if (!window || window->isPrivate()) return o;
     ExtensionRuntime* self = const_cast<ExtensionRuntime*>(this);
     o.insert(QStringLiteral("id"), double(self->windowId(window)));
     o.insert(QStringLiteral("focused"), focusedWindow() == window);
@@ -720,7 +764,7 @@ QJsonObject ExtensionRuntime::windowObject(BrowserWindow* window, bool withTabs)
     if (withTabs) {
         QJsonArray tabs;
         for (BrowserTab* t : window->tabs()) {
-            if (t) tabs.append(tabObject(t));
+            if (t) tabs.append(tabObject(t,extId));
         }
         o.insert(QStringLiteral("tabs"), tabs);
     }
@@ -732,7 +776,7 @@ QList<BrowserTab*> ExtensionRuntime::allTabs() const
     QList<BrowserTab*> out;
     if (!m_core) return out;
     for (BrowserWindow* w : m_core->windows()) {
-        if (!w) continue;
+        if (!w || w->isPrivate()) continue;
         for (BrowserTab* t : w->tabs()) {
             if (t) out.append(t);
         }
@@ -858,6 +902,7 @@ void ExtensionRuntime::handleTabsAction(QWebEnginePage* source, const QString& e
                 const QString st = t->isLoading() ? QStringLiteral("loading") : QStringLiteral("complete");
                 if (st != wantStatus) continue;
             }
+            if ((!urlFilters.isEmpty() || !titleFilters.isEmpty()) && !redactTab(tabObject(t),extId).contains(QStringLiteral("url"))) continue;
             if (!urlFilters.isEmpty()) {
                 bool matched = false;
                 const QString u = t->urlString();
@@ -872,7 +917,7 @@ void ExtensionRuntime::handleTabsAction(QWebEnginePage* source, const QString& e
                     if (globMatch(f.toString(), ti)) { matched = true; break; }
                 if (!matched) continue;
             }
-            out.append(tabObject(t));
+            out.append(tabObject(t,extId));
         }
         replyApi(source, reqId, out);
         return;
@@ -881,7 +926,7 @@ void ExtensionRuntime::handleTabsAction(QWebEnginePage* source, const QString& e
         const qint64 id = idFrom(params.value(QStringLiteral("tabId")));
         BrowserTab* tab = findTab(id);
         if (!tab) { fail(QStringLiteral("No tab with id: %1").arg(id)); return; }
-        replyApi(source, reqId, tabObject(tab));
+        replyApi(source, reqId, tabObject(tab,extId));
         return;
     }
     if (action == QLatin1String("create")) {
@@ -906,13 +951,13 @@ void ExtensionRuntime::handleTabsAction(QWebEnginePage* source, const QString& e
             if (!w || !w->currentTab()) { fail(QStringLiteral("Could not create a window")); return; }
             if (params.value(QStringLiteral("pinned")).toBool(false))
                 w->setTabPinned(w->currentTab(), true);
-            replyApi(source, reqId, tabObject(w->currentTab()));
+            replyApi(source, reqId, tabObject(w->currentTab(),extId));
             return;
         }
         BrowserTab* tab = w->addTab(targetUrl, active, false);
         if (!tab) { fail(QStringLiteral("Could not create a tab")); return; }
         if (params.value(QStringLiteral("pinned")).toBool(false)) w->setTabPinned(tab, true);
-        replyApi(source, reqId, tabObject(tab));
+        replyApi(source, reqId, tabObject(tab,extId));
         return;
     }
     if (action == QLatin1String("update")) {
@@ -940,7 +985,7 @@ void ExtensionRuntime::handleTabsAction(QWebEnginePage* source, const QString& e
             if (BrowserWindow* w = tab->browserWindow())
                 w->setTabPinned(tab, props.value(QStringLiteral("pinned")).toBool());
         }
-        replyApi(source, reqId, tabObject(tab));
+        replyApi(source, reqId, tabObject(tab,extId));
         return;
     }
     if (action == QLatin1String("remove")) {
@@ -999,6 +1044,7 @@ void ExtensionRuntime::handleTabsAction(QWebEnginePage* source, const QString& e
         if (!tab->page()) tab->ensureView(true);
         QWebEnginePage* page = tab->page();
         if (!page) { fail(QStringLiteral("Could not establish connection. Receiving end does not exist.")); return; }
+        if (!dt::ordinaryWebPage(tab->url()) || !dt::ordinaryWebPage(page->url())) { fail(QStringLiteral("Restricted browser document")); return; }
         const QString deliveryId = QStringLiteral("sm%1").arg(++m_seq);
         const QJsonValue message = params.value(QStringLiteral("message"));
         m_contentPending.insert(pendingKey(page, deliveryId),
@@ -1012,7 +1058,7 @@ void ExtensionRuntime::handleTabsAction(QWebEnginePage* source, const QString& e
             .arg(jsStr(extId), jsStr(deliveryId), jsValue(message), jsObject(senderObj));
         QPointer<QWebEnginePage> src(source);
         QPointer<QWebEnginePage> pg(page);
-        page->runJavaScript(js, QWebEngineScript::ApplicationWorld,
+        page->runJavaScript(QStringLiteral("if (location.href === %1) {\n").arg(jsStr(page->url().toString(QUrl::FullyEncoded))) + js + QStringLiteral("\n}"), QWebEngineScript::ApplicationWorld,
             [this, src, reqId, deliveryId, pg](const QVariant& rv) {
                 if (rv.toBool()) return;
                 if (pg) m_contentPending.remove(pendingKey(pg.data(), deliveryId));
@@ -1055,8 +1101,10 @@ void ExtensionRuntime::handleTabsAction(QWebEnginePage* source, const QString& e
         if (!tab->page()) tab->ensureView(true);
         QWebEnginePage* page = tab->page();
         if (!page) { fail(QStringLiteral("Could not execute script in tab")); return; }
+        if (!dt::ordinaryWebPage(tab->url()) || !dt::ordinaryWebPage(page->url())) { fail(QStringLiteral("Restricted browser document")); return; }
+        if (!canScriptTab(extId,tab,source,false)) { fail(QStringLiteral("Extension lacks permission for this site")); return; }
         QPointer<QWebEnginePage> src(source);
-        page->runJavaScript(script, QWebEngineScript::ApplicationWorld,
+        page->runJavaScript(QStringLiteral("if (location.href === %1) {\n").arg(jsStr(page->url().toString(QUrl::FullyEncoded))) + script + QStringLiteral("\n}"), QWebEngineScript::ApplicationWorld,
             [this, src, reqId](const QVariant& rv) {
                 if (!src) return;
                 QJsonArray out;
@@ -1071,7 +1119,6 @@ void ExtensionRuntime::handleTabsAction(QWebEnginePage* source, const QString& e
 void ExtensionRuntime::handleWindowsAction(QWebEnginePage* source, const QString& extId, const QString& reqId,
                                            const QString& action, const QJsonObject& params)
 {
-    Q_UNUSED(extId);
     auto idFrom = [](const QJsonValue& v) -> qint64 {
         if (v.isString()) return v.toString().toLongLong();
         if (v.isDouble()) return qint64(v.toDouble());
@@ -1093,7 +1140,7 @@ void ExtensionRuntime::handleWindowsAction(QWebEnginePage* source, const QString
         const bool populate = populateFrom(info);
         QJsonArray out;
         for (BrowserWindow* w : m_core->windows()) {
-            if (w) out.append(windowObject(w, populate));
+            if (w && !w->isPrivate()) out.append(windowObject(w,populate,extId));
         }
         replyApi(source, reqId, out);
         return;
@@ -1102,7 +1149,7 @@ void ExtensionRuntime::handleWindowsAction(QWebEnginePage* source, const QString
         const QJsonObject info = getInfoFrom(params);
         BrowserWindow* w = focusedWindow();
         if (!w) { fail(QStringLiteral("No current window")); return; }
-        replyApi(source, reqId, windowObject(w, populateFrom(info)));
+        replyApi(source, reqId, windowObject(w,populateFrom(info),extId));
         return;
     }
     if (action == QLatin1String("get")) {
@@ -1110,7 +1157,7 @@ void ExtensionRuntime::handleWindowsAction(QWebEnginePage* source, const QString
         BrowserWindow* w = findWindow(wid);
         if (!w) { fail(QStringLiteral("No window with id: %1").arg(wid)); return; }
         const QJsonObject info = params.value(QStringLiteral("getInfo")).toObject();
-        replyApi(source, reqId, windowObject(w, populateFrom(info)));
+        replyApi(source, reqId, windowObject(w,populateFrom(info),extId));
         return;
     }
     if (action == QLatin1String("create")) {
@@ -1122,6 +1169,7 @@ void ExtensionRuntime::handleWindowsAction(QWebEnginePage* source, const QString
             for (const QJsonValue& v : uv.toArray()) if (v.isString() && !v.toString().isEmpty()) urls << v.toString();
         }
         const bool incognito = params.value(QStringLiteral("incognito")).toBool(false);
+        if (incognito) { fail(QStringLiteral("Extensions do not have private-window access")); return; }
         if (urls.isEmpty()) urls << QStringLiteral("deeptiz://newtab");
         BrowserWindow* w = m_core->openWindow(urls, incognito, false);
         if (!w) { fail(QStringLiteral("Could not create a window")); return; }
@@ -1143,7 +1191,7 @@ void ExtensionRuntime::handleWindowsAction(QWebEnginePage* source, const QString
             w->raise();
             w->activateWindow();
         }
-        replyApi(source, reqId, windowObject(w, false));
+        replyApi(source, reqId, windowObject(w,false,extId));
         return;
     }
     if (action == QLatin1String("update")) {
@@ -1177,7 +1225,7 @@ void ExtensionRuntime::handleWindowsAction(QWebEnginePage* source, const QString
         } else if (props.value(QStringLiteral("drawAttention")).toBool(false)) {
             QApplication::alert(w);
         }
-        replyApi(source, reqId, windowObject(w, false));
+        replyApi(source, reqId, windowObject(w,false,extId));
         return;
     }
     if (action == QLatin1String("remove")) {
@@ -1216,6 +1264,8 @@ void ExtensionRuntime::handleScriptingAction(QWebEnginePage* source, const QStri
         if (!tab->page()) tab->ensureView(true);
         QWebEnginePage* page = tab->page();
         if (!page) { fail(QStringLiteral("Could not access tab page")); return; }
+        if (!dt::ordinaryWebPage(tab->url()) || !dt::ordinaryWebPage(page->url())) { fail(QStringLiteral("Restricted browser document")); return; }
+        if (!canScriptTab(extId,tab,source,true)) { fail(QStringLiteral("Extension lacks permission for this site")); return; }
         QString script;
         QString err;
         const QJsonArray files = params.value(QStringLiteral("files")).toArray();
@@ -1237,7 +1287,7 @@ void ExtensionRuntime::handleScriptingAction(QWebEnginePage* source, const QStri
                                   ? quint32(QWebEngineScript::MainWorld)
                                   : quint32(QWebEngineScript::ApplicationWorld);
         QPointer<QWebEnginePage> src(source);
-        page->runJavaScript(script, world, [this, src, reqId](const QVariant& rv) {
+        page->runJavaScript(QStringLiteral("if (location.href === %1) {\n").arg(jsStr(page->url().toString(QUrl::FullyEncoded))) + script + QStringLiteral("\n}"), world, [this, src, reqId](const QVariant& rv) {
             if (!src) return;
             QJsonObject item;
             item.insert(QStringLiteral("frameId"), 0);
@@ -1254,6 +1304,8 @@ void ExtensionRuntime::handleScriptingAction(QWebEnginePage* source, const QStri
         if (!tab->page()) tab->ensureView(true);
         QWebEnginePage* page = tab->page();
         if (!page) { fail(QStringLiteral("Could not access tab page")); return; }
+        if (!dt::ordinaryWebPage(tab->url()) || !dt::ordinaryWebPage(page->url())) { fail(QStringLiteral("Restricted browser document")); return; }
+        if (!canScriptTab(extId,tab,source,true)) { fail(QStringLiteral("Extension lacks permission for this site")); return; }
         QString css = params.value(QStringLiteral("css")).toString();
         const QJsonArray files = params.value(QStringLiteral("files")).toArray();
         if (!files.isEmpty()) {
@@ -1281,7 +1333,7 @@ void ExtensionRuntime::handleScriptingAction(QWebEnginePage* source, const QStri
                 .arg(jsStr(extId), jsStr(key));
         }
         QPointer<QWebEnginePage> src(source);
-        page->runJavaScript(js, QWebEngineScript::ApplicationWorld,
+        page->runJavaScript(QStringLiteral("if (location.href === %1) {\n").arg(jsStr(page->url().toString(QUrl::FullyEncoded))) + js + QStringLiteral("\n}"), QWebEngineScript::ApplicationWorld,
             [this, src, reqId](const QVariant&) {
                 if (src) replyApi(src, reqId, QJsonValue::Null);
             });
@@ -1290,13 +1342,58 @@ void ExtensionRuntime::handleScriptingAction(QWebEnginePage* source, const QStri
     fail(QStringLiteral("API method is not implemented: scripting.") + action);
 }
 
+bool ExtensionRuntime::canScriptTab(const QString& id,BrowserTab* tab,QWebEnginePage* source,bool modern) const
+{
+    if (!tab || tab->isPrivate() || !tab->page() || !dt::ordinaryWebPage(tab->page()->url()) || tab->page()->url()!=tab->url()
+        || !m_core || !m_core->extensions()) return false;
+    const auto manifest=m_core->extensions()->manifestFor(id);
+    if (modern && !dt::extensionHasPermission(manifest,QStringLiteral("scripting"))) return false;
+    if (dt::extensionHasHost(manifest,tab->url())) return true;
+    if (!dt::extensionHasPermission(manifest,QStringLiteral("activeTab"))) return false;
+    const auto* entry=const_cast<ExtensionRuntime*>(this)->entryFor(source);
+    // Keep activeTab scoped to the popup that the user opened and that exact
+    // document. Do not silently extend it to background pages or new tabs.
+    return entry && !entry->background && entry->gestureTab==tab && entry->gestureUrl==tab->url()
+        && tab->browserWindow() && tab->browserWindow()->currentTab()==tab;
+}
+
+bool ExtensionRuntime::canReadTab(const QString& extId,const QUrl& url) const
+{
+    return m_core && m_core->extensions() && dt::extensionCanReadTab(m_core->extensions()->manifestFor(extId),url);
+}
+QJsonObject ExtensionRuntime::redactTab(const QJsonObject& tab,const QString& id) const
+{
+    if (canReadTab(id,QUrl(tab.value(QStringLiteral("url")).toString()))) return tab;
+    const auto manifest=m_core && m_core->extensions()?m_core->extensions()->manifestFor(id):QJsonObject{};
+    if (dt::extensionHasPermission(manifest,QStringLiteral("activeTab"))) {
+        auto* target=findTab(qint64(tab.value(QStringLiteral("id")).toDouble(-1)));
+        for (const auto& entry:m_pages) if (entry.extId==id && entry.page && target && entry.gestureTab==target &&
+            entry.gestureUrl==target->url() && target->browserWindow()->currentTab()==target &&
+            dt::isOwnExtensionDocument(entry.page->url(),id)) return tab;
+    }
+    QJsonObject out=tab;
+    for (const QString& key : {QStringLiteral("url"), QStringLiteral("pendingUrl"), QStringLiteral("title"), QStringLiteral("favIconUrl")})
+        out.remove(key);
+    return out;
+}
+
 void ExtensionRuntime::broadcastEvent(const QString& event, const QJsonArray& args, QWebEnginePage* except)
 {
     if (event.isEmpty()) return;
-    QString js = QStringLiteral("window.__dtExtEvent && window.__dtExtEvent(%1, %2);")
-                     .arg(jsStr(event), jsArray(args));
     for (const PageEntry& e : m_pages) {
-        if (e.page && e.page.data() != except) sendJs(e.page.data(), js);
+        if (!e.page || e.page.data()==except) continue;
+        QJsonArray delivered=args;
+        if (event==QLatin1String("tabs.onCreated") && args.size()==1)
+            delivered[0]=redactTab(args.at(0).toObject(),e.extId);
+        if (event==QLatin1String("tabs.onUpdated") && args.size()==3) {
+            const QJsonObject tab=redactTab(args.at(2).toObject(),e.extId);
+            QJsonObject change=args.at(1).toObject();
+            for (const QString& key : {QStringLiteral("url"),QStringLiteral("title"),QStringLiteral("pendingUrl"),QStringLiteral("favIconUrl")})
+                if (!tab.contains(key)) change.remove(key);
+            if (change.isEmpty()) continue;
+            delivered[1]=change; delivered[2]=tab;
+        }
+        sendJs(e.page,QStringLiteral("window.__dtExtEvent && window.__dtExtEvent(%1, %2);").arg(jsStr(event),jsArray(delivered)));
     }
 }
 
@@ -1311,7 +1408,7 @@ void ExtensionRuntime::pollEvents()
     QHash<qint64, QJsonObject> newWinSnaps;
     QHash<qint64, qint64> newWinCurrent;
     for (BrowserWindow* w : m_core->windows()) {
-        if (!w) continue;
+        if (!w || w->isPrivate()) continue;
         orderedWindows.append(w);
         aliveWindows.insert(w);
         const qint64 wid = windowId(w);
@@ -1412,9 +1509,31 @@ void ExtensionRuntime::pollEvents()
 
 void ExtensionRuntime::refreshBackgrounds()
 {
+    if (m_core && m_core->extensions()) {
+        for (auto it=m_networks.begin();it!=m_networks.end();) {
+            if (!m_core->extensions()->isEnabled(it.key())) { it.value()->deleteLater();it=m_networks.erase(it); }
+            else ++it;
+        }
+    }
     if (!m_core || !m_core->extensions()) return;
+    const auto enabled=m_core->extensions()->enabledExtensions();
+    // Nobody can consume extension events while every extension is disabled.
+    // Preserve allocated tab/window IDs; QObject destruction already cleans
+    // these maps. Seed a fresh snapshot before a newly enabled background
+    // starts, and retain the original 400 ms cadence whenever enabled.
+    if(m_eventTimer && enabled.isEmpty()) {
+        m_eventTimer->stop();
+        m_tabSnapshots.clear();
+        m_windowSnapshots.clear();
+        m_windowCurrentTab.clear();
+        m_eventPollReady=false;
+    } else if(m_eventTimer && !m_eventTimer->isActive()) {
+        m_eventPollReady=false;
+        pollEvents();
+        m_eventTimer->start();
+    }
     QHash<QString, ExtensionInfo> want;
-    for (const ExtensionInfo& info : m_core->extensions()->enabledExtensions()) {
+    for (const ExtensionInfo& info : enabled) {
         const QJsonObject bg = info.manifest.value(QStringLiteral("background")).toObject();
         if (bg.contains(QStringLiteral("service_worker")) || bg.contains(QStringLiteral("scripts"))
             || bg.contains(QStringLiteral("page"))) {
@@ -1465,7 +1584,7 @@ void ExtensionRuntime::startBackground(const QString& id)
     profile->setPushServiceEnabled(false);
     profile->setHttpCacheMaximumSize(16 * 1024 * 1024);
     profile->settings()->setAttribute(QWebEngineSettings::LocalContentCanAccessRemoteUrls, true);
-    profile->settings()->setAttribute(QWebEngineSettings::LocalContentCanAccessFileUrls, true);
+    profile->settings()->setAttribute(QWebEngineSettings::LocalContentCanAccessFileUrls, false);
     profile->installUrlSchemeHandler(QByteArrayLiteral("deeptiz"),
                                      new InternalSchemeHandler(m_core->extensions(), profile));
 
@@ -1503,10 +1622,8 @@ void ExtensionRuntime::stopBackground(const QString& id)
         const Background b = m_backgrounds.takeAt(i);
         if (b.page) {
             unregisterPage(b.page.data());
-            b.page->setParent(nullptr);
-            b.page->deleteLater();
         }
-        if (b.profile) b.profile->deleteLater();
+        dt::retireAiWebContext(b.page, b.profile);
     }
     if (m_proxyPac.contains(id) || m_proxyValues.contains(id)) {
         m_proxyPac.remove(id);

@@ -9,6 +9,9 @@
 
 #include <cstdio>
 #include <mutex>
+#if defined(__GLIBC__)
+#include <malloc.h>
+#endif
 
 namespace {
 
@@ -77,8 +80,12 @@ bool isValidDomainName(const QString& d)
         || s == QLatin1String("localhost.localdomain") || s == QLatin1String("ip6-localhost")
         || s == QLatin1String("ip6-loopback") || s == QLatin1String("localdomain"))
         return false;
-    static const QRegularExpression re(QStringLiteral("^[a-z0-9_](?:[a-z0-9_.-]*[a-z0-9_])?$"));
-    if (!re.match(s).hasMatch()) return false;
+    const auto word=[](QChar ch) {
+        const auto c=ch.unicode();
+        return (c>='a'&&c<='z')||(c>='0'&&c<='9')||c=='_';
+    };
+    if (!word(s.front()) || !word(s.back())) return false;
+    for (QChar ch:s) if (!word(ch) && ch!=QLatin1Char('.') && ch!=QLatin1Char('-')) return false;
     if (dt::isIpHost(s)) return false;
     return true;
 }
@@ -120,6 +127,19 @@ bool optionTypeMask(const QString& name, quint32& bit)
     return false;
 }
 
+void appendEscaped(QChar ch, QString& out)
+{
+    const ushort c=ch.unicode();
+    if (c>0 && c<128) {
+        const bool word = (c>='a' && c<='z') || (c>='A' && c<='Z')
+                       || (c>='0' && c<='9') || c=='_';
+        if (!word) out += QLatin1Char('\\');
+        out += ch;
+    } else {
+        out += QRegularExpression::escape(QString(ch));
+    }
+}
+
 QString abpToRegex(const QString& p)
 {
     QString out;
@@ -135,9 +155,9 @@ QString abpToRegex(const QString& p)
             if (i == 0) out += QLatin1Char('^');
             else if (i == n - 1) out += QLatin1Char('$');
         } else if (ch == QLatin1Char('\\') && i + 1 < n) {
-            out += QRegularExpression::escape(QString(p.at(++i)));
+            appendEscaped(p.at(++i),out);
         } else {
-            out += QRegularExpression::escape(QString(ch));
+            appendEscaped(ch,out);
         }
     }
     return out;
@@ -185,10 +205,20 @@ AdBlocker::AdBlocker(QObject* parent)
 
 QSharedPointer<RuleSet> AdBlocker::parseRules(const QStringList& lines)
 {
+    qsizetype i = 0;
+    return parseNext([&](QString& line) {
+        if (i == lines.size()) return false;
+        line = lines.at(i++);
+        return true;
+    });
+}
+
+QSharedPointer<RuleSet> AdBlocker::parseNext(const std::function<bool(QString&)>& next)
+{
     auto rs = QSharedPointer<RuleSet>::create();
     int count = 0;
-
-    for (const QString& rawLine : lines) {
+    QString rawLine;
+    while (next(rawLine)) {
         QString line = rawLine.trimmed();
         if (line.isEmpty()) continue;
         if (line.startsWith(QLatin1Char('!')) || line.startsWith(QLatin1Char('['))) continue;
@@ -210,7 +240,8 @@ QSharedPointer<RuleSet> AdBlocker::parseRules(const QStringList& lines)
 
         // Hosts-file style lines: "0.0.0.0 domain", "127.0.0.1 domain", ":: domain"
         if (line.contains(QLatin1Char(' ')) || line.contains(QLatin1Char('\t'))) {
-            const QStringList tok = line.split(QRegularExpression(QStringLiteral("\\s+")), Qt::SkipEmptyParts);
+            static const QRegularExpression whitespace(QStringLiteral("\\s+"));
+            const QStringList tok = line.split(whitespace,Qt::SkipEmptyParts);
             if (tok.size() >= 2) {
                 const QString& first = tok.at(0);
                 if (first == QLatin1String("0.0.0.0") || first == QLatin1String("127.0.0.1")
@@ -228,7 +259,6 @@ QSharedPointer<RuleSet> AdBlocker::parseRules(const QStringList& lines)
             }
         }
 
-        const QString lowerLine = line.toLower();
 
         // Regex rules: /pattern/ or /pattern/$options
         bool isRegex = false;
@@ -433,9 +463,12 @@ QSharedPointer<RuleSet> AdBlocker::parseRules(const QStringList& lines)
             std::fprintf(stderr, "[ADB-PARSE] raw=%s -> regex=%s typeMask=%u\n", qPrintable(rawLine), qPrintable(r.regex.pattern()), r.typeMask);
         }
         ++count;
-        Q_UNUSED(lowerLine);
     }
 
+    rs->blockDomains.finalize();
+    rs->allowDomains.finalize();
+    rs->blockIndex.build(rs->genericBlocks);
+    rs->exceptionIndex.build(rs->genericExceptions);
     rs->ruleCount = count;
     return rs;
 }
@@ -482,9 +515,10 @@ bool AdBlocker::shouldBlock(const QUrl& requestUrl, const QUrl& firstPartyUrl,
         }
     }
     // 3. Generic exceptions
-    for (const FilterRule& r : rs->genericExceptions) {
-        if (r.matches(lowerUrl, host, thirdParty, typeBit, hostSuffixes)) return false;
-    }
+    const auto matchesGeneric = [&](const FilterRule& r) {
+        return r.matches(lowerUrl,host,thirdParty,typeBit,hostSuffixes);
+    };
+    if (rs->exceptionIndex.firstMatch(rs->genericExceptions,QStringView(lowerUrl),matchesGeneric)) return false;
     // 4. Blocked domains
     for (const QString& s : reqSuffixes) {
         if (rs->blockDomains.contains(s)) {
@@ -504,16 +538,14 @@ bool AdBlocker::shouldBlock(const QUrl& requestUrl, const QUrl& firstPartyUrl,
         }
     }
     // 6. Generic block rules
-    for (const FilterRule& r : rs->genericBlocks) {
-        if (r.matches(lowerUrl, host, thirdParty, typeBit, hostSuffixes)) {
-            if (dbg) {
-                const QByteArray pl = r.plain.toUtf8();
-                const QByteArray rp = r.regex.pattern().toUtf8();
-                std::fprintf(stderr, "[ADB] generic useReg=%d plain=[%s] regex=[%s]\n",
-                             r.useRegex ? 1 : 0, pl.constData(), rp.constData());
-            }
-            return true;
+    if (const auto* r=rs->blockIndex.firstMatch(rs->genericBlocks,QStringView(lowerUrl),matchesGeneric)) {
+        if (dbg) {
+            const QByteArray pl=r->plain.toUtf8();
+            const QByteArray rp=r->regex.pattern().toUtf8();
+            std::fprintf(stderr,"[ADB] generic useReg=%d plain=[%s] regex=[%s]\n",
+                         r->useRegex?1:0,pl.constData(),rp.constData());
         }
+        return true;
     }
     return false;
 }
@@ -539,32 +571,48 @@ void AdBlocker::applyRuleSet(const QSharedPointer<RuleSet>& rules)
     emit rulesChanged();
 }
 
-QStringList AdBlocker::collectLines(const QString& customFilters, bool includeExternal)
+QSharedPointer<RuleSet> AdBlocker::parseRuleFiles(const QStringList& paths, const QString& customFilters)
 {
-    QStringList lines;
-    auto readInto = [&lines](const QString& path) {
-        QFile f(path);
-        if (!f.open(QIODevice::ReadOnly | QIODevice::Text)) return;
-        QTextStream ts(&f);
-        ts.setEncoding(QStringConverter::Utf8);
-        while (!ts.atEnd()) {
-            const QString l = ts.readLine();
-            if (!l.isEmpty()) lines.append(l);
+    // Keep only one file's stream buffer and one line alive. Rule order,
+    // decoding, missing-file handling and custom-filter priority are unchanged.
+    QFile file;
+    QTextStream stream;
+    qsizetype pathIndex = 0;
+    QStringList custom;
+    qsizetype customIndex = 0;
+    bool customReady = false;
+    return parseNext([&](QString& line) {
+        for (;;) {
+            if (file.isOpen()) {
+                if (!stream.atEnd()) {
+                    line = stream.readLine();
+                    if (!line.isEmpty()) return true;
+                    continue;
+                }
+                stream.setDevice(nullptr);
+                file.close();
+            }
+            if (pathIndex < paths.size()) {
+                file.setFileName(paths.at(pathIndex++));
+                if (file.open(QIODevice::ReadOnly | QIODevice::Text)) {
+                    stream.setDevice(&file);
+                    stream.setEncoding(QStringConverter::Utf8);
+                    stream.setAutoDetectUnicode(true);
+                }
+                continue;
+            }
+            if (!customReady) {
+                customReady = true;
+                if (!customFilters.trimmed().isEmpty())
+                    custom = customFilters.split(QLatin1Char('\n'));
+            }
+            while (customIndex < custom.size()) {
+                line = custom.at(customIndex++);
+                if (!line.trimmed().isEmpty()) return true;
+            }
+            return false;
         }
-    };
-    readInto(QStringLiteral(":/filters/builtin.txt"));
-    QDir dir(dt::filtersDir());
-    if (includeExternal && dir.exists()) {
-        const QStringList files = dir.entryList({ QStringLiteral("*.txt") }, QDir::Files, QDir::Name);
-        for (const QString& name : files) readInto(dir.filePath(name));
-    }
-    if (!customFilters.trimmed().isEmpty()) {
-        const QStringList custom = customFilters.split(QLatin1Char('\n'));
-        for (const QString& l : custom) {
-            if (!l.trimmed().isEmpty()) lines.append(l);
-        }
-    }
-    return lines;
+    });
 }
 
 void AdBlocker::startParse(const QString& customFilters, bool includeExternal)
@@ -585,7 +633,19 @@ void AdBlocker::startParse(const QString& customFilters, bool includeExternal)
     // Чтение и разбор списков (несколько мегабайт) выполняем в фоновом потоке,
     // чтобы не блокировать запуск и отрисовку окна.
     m_watcher->setFuture(QtConcurrent::run([customFilters, includeExternal]() {
-        return AdBlocker::parseRules(AdBlocker::collectLines(customFilters, includeExternal));
+        QStringList paths{QStringLiteral(":/filters/builtin.txt")};
+        QDir dir(dt::filtersDir());
+        if (includeExternal && dir.exists()) {
+            const QStringList files = dir.entryList({QStringLiteral("*.txt")}, QDir::Files, QDir::Name);
+            for (const QString& name : files) paths.append(dir.filePath(name));
+        }
+        auto rules = AdBlocker::parseRuleFiles(paths, customFilters);
+#if defined(__GLIBC__)
+        // The parsing task is finished; return unused heap pages, not rules,
+        // to the OS. This runs on the background worker, never the UI thread.
+        malloc_trim(0);
+#endif
+        return rules;
     }));
 }
 
@@ -604,16 +664,7 @@ void AdBlocker::reloadAsync(const QString& customFilters, bool includeExternal)
 
 void AdBlocker::loadBuiltinSync()
 {
-    QFile f(QStringLiteral(":/filters/builtin.txt"));
-    QStringList lines;
-    if (f.open(QIODevice::ReadOnly | QIODevice::Text)) {
-        QTextStream ts(&f);
-        while (!ts.atEnd()) {
-            const QString l = ts.readLine();
-            if (!l.isEmpty()) lines.append(l);
-        }
-    }
-    applyRuleSet(parseRules(lines));
+    applyRuleSet(parseRuleFiles({QStringLiteral(":/filters/builtin.txt")}));
 }
 
 void AdBlocker::recordBlocked(const QString& host, quint64 count)

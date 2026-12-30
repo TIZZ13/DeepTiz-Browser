@@ -2,6 +2,23 @@
 
 All notable changes to DeepTiz Browser are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.2.11] — Limited public preview
+
+### Added
+- Quiet concrete New Tab updates for eligible open public tabs and bookmarks; public GitHub releases/Steam news checks, local comparison elsewhere, configurable, no forced reloads or frozen-tab wakeups.
+- DeepTiz AI widget: external Google Search AI answers, supported attachment handling, expanded reading, copying and local dialogue recall. Provider and privacy limits documented in PRIVACY.md.
+- Local OS-protected password manager (Ctrl+Shift+L), consent-based saving and eligible HTTPS autofill.
+- Smooth reordering of bookmark links and nested folders, four-corner widget resizing, 17 accents (10 added), five refreshed static/live wallpaper pairs and settings navigation improvements.
+- First-run OS language with English fallback, verified HTTP/HTTPS Linux default assignment (eligible raw AppImage registration), illustrated Windows manual-confirmation guide.
+
+### Fixed and changed
+- Safe reuse of empty start tabs, compatible login-popup/auth callback handling, bounded and acknowledged single-instance IPC, graceful lock/socket cleanup, AppImage supervisor handling.
+- Original transparent search-history appearance with an overlap-only mask for shortcut tiles, and native Escape handling on the internal start page.
+- Targeted privacy/authorization, extension, download and update validation changes; ad-filter, icon/favicon, address-bar, extension polling and AI attachment optimizations; conditional Linux low-NVIDIA-VRAM software rendering.
+- AppImage direct FUSE/extraction runtime, explicit Linux ABI and libsecret dependencies, supported Windows registration metadata; release package compatibility must be verified separately.
+
+See the bilingual [.github/release-notes/v1.2.11.md](.github/release-notes/v1.2.11.md) draft. Public preview assets are limited to verified native Arch/CachyOS x86-64 packages. They do not bundle Qt/Chromium/FFmpeg codecs. The 15 OFL families are retained; legacy Terraria/Minecraft IDs migrate to Caveat/Pixelify Sans. Full release/platform verification remains pending.
+
 ## [1.2.10] — 2026-12-24
 
 ### Added
@@ -18,7 +35,7 @@ All notable changes to DeepTiz Browser are documented here. Format follows [Keep
 - **Search history:** new local search-query history (`config/search_history.json`, max 1000 entries) with case-insensitive deduplication, automatic move-to-front, repeat-count tracking, per-query and global removal, and clearing together with browsing history / clear-on-exit. Private windows never record or show search history.
 - **Search-history UI:** transparent glass dropdown under the new-tab search field (recent/matching queries, keyboard ↑/↓/Enter/Esc/Delete, per-row delete on hover; clear action on the History page), search queries included in address-bar suggestions and Ctrl+K command palette, a «Поисковые запросы» tab with search/delete/clear on the History page, Ctrl+Shift+H to open that tab directly, and a query counter in Settings → Data. The welcome/onboarding shortcut and feature lists now mention search history.
 
-## [1.2.8] — 2026-12-24
+## [1.2.8] — 2026-12-24 (intermediate changes; no separate public release)
 
 ### Fixed
 - **YouTube click/F5 freeze:** removed the `--disable-frame-rate-limit` Chromium flag (kept `--disable-gpu-vsync`), which stalled YouTube's module loader and left the watch page as a 12-character skeleton after reloading; also exempted `/generate_204` connectivity probes from adblock rules (EasyPrivacy's `/generate_204?$image` was blocking `www.youtube.com/generate_204?...`, stalling the player after clicking a video). Verified with isolated profile copies: click playback starts, F5 reload hydrates the full watch page.
@@ -26,7 +43,7 @@ All notable changes to DeepTiz Browser are documented here. Format follows [Keep
 - **External app browser login / single instance:** a second launch forwards URLs/arguments to the running instance over a local socket, and external custom-scheme redirects (`mailto:`, `roblox-studio-auth:`) open via the system handler.
 - **Cloudflare DoH:** uses the IP endpoint `https://1.1.1.1/dns-query` to avoid DNS bootstrap failures when the system resolver is blocked.
 - **Extensions:** real `chrome.tabs` (`query/get/create/update/remove/reload/goBack/goForward/sendMessage/executeScript` plus basic events), `chrome.windows` (`getAll/getCurrent/getLastFocused/get/create/update/remove` plus events, `populate: true`), and `chrome.scripting` (`executeScript` with `func`/`files`/`args`/`world`, `insertCSS`, `removeCSS`); content-script ↔ background messaging and `tabs.sendMessage`; extension fetch bridge UA updated to Chrome 140. Documented the honest support matrix in `docs/EXTENSIONS.md` and `PRIVACY.md`.
-- **Telemetry/privacy audit:** confirmed no telemetry or analytics code; documented every outbound endpoint (GitHub updates, filter lists, Chrome Web Store, DoH) and the Chromium flags that disable metrics/crash reporting/background networking.
+- **Telemetry/privacy audit:** audited project telemetry/analytics paths; documented known project-initiated network endpoints (GitHub updates, filter lists, Chrome Web Store, DoH) and the Chromium flags that disable metrics/crash reporting/background networking.
 
 ## [1.2.7] — 2026-12-23
 
@@ -202,7 +219,7 @@ First public release for Linux and Windows 10/11.
 - 17 selectable fonts (Terraria, Minecraft, Inter, etc.) normalized to consistent size across UI, pages, widgets, and websites.
 - Typing animations (5 styles), synthesized key sounds (5 packs), smooth scrolling, wheel sensitivity, `Ctrl+wheel` zoom pill, new-tab search-engine picker.
 - Startup splash with time-of-day greeting and first-run onboarding.
-- Privacy suite: ad/tracker blocker, HTTPS-only, anti-fingerprinting, WebRTC off, DoH/proxy, zero telemetry, Firefox cookie import, local download scanner.
+- Privacy suite: ad/tracker blocker, HTTPS-only, anti-fingerprinting, WebRTC off, DoH/proxy, no browser-project analytics service, Firefox cookie import, local download scanner.
 - Tools: screenshot, PDF export, view source, DevTools; export/import bookmarks (Netscape HTML/JSON) and settings (JSON); address bar suggestions; session autosave.
 - Tests (`ctest`), Linux `.deb`/`.tar.gz` packaging, Windows `windeployqt` zip + Inno Setup installer, GitHub Actions CI and release workflows.
 

@@ -1,9 +1,8 @@
-name: Release
+name: Release candidate verification (no publication)
 
+# Public preview: source build/test only. Publication and upload of binary release
+# assets require separate verification and an explicit maintainer action.
 on:
-  push:
-    tags:
-      - 'v*'
   workflow_dispatch:
 
 permissions:
@@ -11,14 +10,14 @@ permissions:
 
 jobs:
   linux:
-    name: Linux packages
+    name: Linux build & tests
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - name: Install system dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y cmake ninja-build g++ pkg-config dpkg-dev binutils \
+          sudo apt-get install -y cmake ninja-build g++ pkg-config libsecret-1-dev xdg-utils dpkg-dev binutils \
             libgl1-mesa-dev libxkbcommon-dev libxkbcommon-x11-0 libnss3 libxcomposite1 \
             libxdamage1 libxrandr2 libxtst6 libasound2t64 libxcb-cursor0 libxcb-icccm4 \
             libxcb-image0 libxcb-keysyms1 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 \
@@ -38,92 +37,16 @@ jobs:
 
       - name: Install Qt WebEngine extension
         run: python3 tools/install_qt_webengine.py --version "${{ steps.qtver.outputs.version }}" --target "$QT_ROOT_DIR"
-      - name: Build & test
+      - name: Configure
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DDEEPTIZ_BUILD_TESTS=ON -DDEEPTIZ_NATIVE_OPTIMIZATIONS=OFF -DCMAKE_PREFIX_PATH="$QT_ROOT_DIR"
+      - name: Build
+        run: cmake --build build -j$(nproc)
+      - name: Tests
         run: |
-          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DDEEPTIZ_BUILD_TESTS=ON -DCMAKE_PREFIX_PATH="$QT_ROOT_DIR"
-          cmake --build build -j$(nproc)
           export QT_QPA_PLATFORM=offscreen
           ctest --test-dir build --output-on-failure
-      - name: Package
-        run: |
-          chmod +x packaging/linux/package.sh
-          BUILD_DIR=build DIST_DIR=dist ./packaging/linux/package.sh
-      - uses: actions/upload-artifact@v4
-        with:
-          name: release-linux
-          path: |
-            dist/DeepTiz-Browser-*.tar.gz
-            dist/DeepTiz-Browser-*.deb
-
-  appimage:
-    name: Linux AppImage
-    runs-on: ubuntu-22.04
-    steps:
-      - uses: actions/checkout@v4
-      - name: Install system dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y cmake ninja-build g++ pkg-config patchelf curl \
-            libgl1-mesa-dev libxkbcommon-dev libxkbcommon-x11-0 libnss3 libxcomposite1 \
-            libxdamage1 libxrandr2 libxtst6 libasound2 libxcb-cursor0 libxcb-icccm4 \
-            libxcb-image0 libxcb-keysyms1 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 \
-            libegl1 libopengl0 libfontconfig1 libfreetype6
-      - name: Read Qt version
-        id: qtver
-        shell: bash
-        run: echo "version=$(cat .github/qt-version)" >> "$GITHUB_OUTPUT"
-      - name: Install Qt 6 (base + modules)
-        uses: jurplel/install-qt-action@v4
-        with:
-          version: ${{ steps.qtver.outputs.version }}
-          arch: 'linux_gcc_64'
-          modules: 'qtwebchannel qtpositioning'
-          cache: true
-
-      - name: Install Qt WebEngine extension
-        run: python3 tools/install_qt_webengine.py --version "${{ steps.qtver.outputs.version }}" --target "$QT_ROOT_DIR"
-      - name: Build
-        run: |
-          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DDEEPTIZ_BUILD_TESTS=OFF -DCMAKE_PREFIX_PATH="$QT_ROOT_DIR"
-          cmake --build build -j$(nproc)
-      - name: Build AppImage
-        run: |
-          chmod +x packaging/linux/appimage.sh
-          BUILD_DIR=build DIST_DIR=dist ./packaging/linux/appimage.sh
-      - uses: actions/upload-artifact@v4
-        with:
-          name: release-appimage
-          path: dist/DeepTiz-Browser-*.AppImage
-
-  flatpak:
-    name: Linux Flatpak
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v4
-      - name: Install Flatpak tooling
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y flatpak flatpak-builder
-          flatpak remote-add --if-not-exists --user flathub https://flathub.org/repo/flathub.flatpakrepo
-          flatpak install -y --user --noninteractive flathub org.kde.Platform//6.11 org.kde.Sdk//6.11 io.qt.qtwebengine.BaseApp//6.11
-      - name: Build Flatpak bundle
-        run: |
-          export FLATPAK_USER_DIR="$HOME/.local/share/flatpak"
-          VERSION="$(sed -n 's/^project(DeepTizBrowser VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt | head -1)"
-          flatpak-builder --user --force-clean --disable-rofiles-fuse --default-branch=stable \
-            --repo=flatpak-repo build-flatpak packaging/flatpak/io.github.tizz13.DeepTizBrowser.yml
-          mkdir -p dist
-          flatpak build-bundle --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo \
-            flatpak-repo "dist/DeepTiz-Browser-${VERSION}-linux-x64.flatpak" \
-            io.github.tizz13.DeepTizBrowser stable
-          ls -lh dist
-      - uses: actions/upload-artifact@v4
-        with:
-          name: release-flatpak
-          path: dist/DeepTiz-Browser-*.flatpak
-
   windows:
-    name: Windows packages
+    name: Windows build & tests
     runs-on: windows-latest
     defaults:
       run:
@@ -156,7 +79,7 @@ jobs:
       - name: Configure
         run: |
           $ErrorActionPreference = 'Stop'
-          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DDEEPTIZ_BUILD_TESTS=ON -DCMAKE_PREFIX_PATH="$env:QT_ROOT_DIR"
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DDEEPTIZ_BUILD_TESTS=ON -DDEEPTIZ_NATIVE_OPTIMIZATIONS=OFF -DCMAKE_PREFIX_PATH="$env:QT_ROOT_DIR"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Build
         run: |
@@ -169,92 +92,3 @@ jobs:
           $env:QT_QPA_PLATFORM = 'offscreen'
           ctest --test-dir build --output-on-failure
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Package zip
-        env:
-          WINDOWS_PFX_BASE64: ${{ secrets.WINDOWS_PFX_BASE64 }}
-          WINDOWS_PFX_PASSWORD: ${{ secrets.WINDOWS_PFX_PASSWORD }}
-          WINDOWS_CERT_THUMBPRINT: ${{ secrets.WINDOWS_CERT_THUMBPRINT }}
-        run: |
-          $ErrorActionPreference = 'Stop'
-          pwsh -NoProfile -File packaging/windows/package.ps1 -BuildDir build -Configuration Release
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Build installer (Inno Setup)
-        run: |
-          $ErrorActionPreference = 'Stop'
-          choco install innosetup -y --no-progress
-          $iscc = Get-ChildItem "C:\Program Files (x86)\Inno Setup*" -Filter ISCC.exe -Recurse | Select-Object -First 1
-          if (-not $iscc) { throw "ISCC.exe not found" }
-          $ver = (Select-String -Path CMakeLists.txt -Pattern 'project\(DeepTizBrowser VERSION ([0-9.]+)' ).Matches[0].Groups[1].Value
-          $stage = (Resolve-Path ("dist\DeepTiz-Browser-$ver-win64")).Path
-          $out = (Resolve-Path dist).Path
-          & $iscc.FullName "/DMyAppVersion=$ver" "/DSourceDir=$stage" "/DOutputDir=$out" "packaging\windows\deeptiz.iss"
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Sign Windows installer
-        env:
-          WINDOWS_PFX_BASE64: ${{ secrets.WINDOWS_PFX_BASE64 }}
-          WINDOWS_PFX_PASSWORD: ${{ secrets.WINDOWS_PFX_PASSWORD }}
-          WINDOWS_CERT_THUMBPRINT: ${{ secrets.WINDOWS_CERT_THUMBPRINT }}
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $installers = @(Get-ChildItem dist -Filter '*setup.exe' | ForEach-Object { $_.FullName })
-          & packaging/windows/sign.ps1 -Files $installers
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - uses: actions/upload-artifact@v4
-        with:
-          name: release-windows
-          path: |
-            dist/DeepTiz-Browser-*-win64.zip
-            dist/DeepTiz-Browser-*-win64-setup.exe
-
-  publish:
-    name: Publish GitHub Release
-    needs: [linux, appimage, flatpak, windows]
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: write
-      attestations: write
-      id-token: write
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          path: artifacts
-      - name: Collect release assets
-        run: |
-          mkdir -p release-assets
-          find artifacts -type f \( -name '*.deb' -o -name '*.tar.gz' -o -name '*.AppImage' -o -name '*.flatpak' -o -name '*.zip' -o -name '*setup.exe' \) -exec cp -v {} release-assets/ \;
-          ls -lh release-assets
-      - name: Generate checksums and sign Linux assets
-        env:
-          GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
-          GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
-        run: bash packaging/linux/sign.sh release-assets
-      - name: Publish build provenance attestations
-        uses: actions/attest-build-provenance@v4
-        with:
-          subject-path: 'release-assets/*'
-      - name: Prepare release notes
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ github.ref_type == 'tag' && github.ref_name || 'v1.2.10' }}
-        run: |
-          notes=".github/release-notes/${RELEASE_TAG}.md"
-          if [ -f "$notes" ]; then
-            cp "$notes" release-body.md
-          else
-            curl -fsSL -X POST \
-              -H "Authorization: Bearer $GH_TOKEN" \
-              -H "Accept: application/vnd.github+json" \
-              -H "X-GitHub-Api-Version: 2022-11-28" \
-              "https://api.github.com/repos/${GITHUB_REPOSITORY}/releases/generate-notes" \
-              -d "{\"tag_name\":\"${RELEASE_TAG}\",\"target_commitish\":\"${GITHUB_SHA}\"}" \
-              | python3 -c 'import json, sys; print(json.load(sys.stdin)["body"])' > release-body.md
-          fi
-          cat release-body.md
-      - uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || 'v1.2.10' }}
-          body_path: release-body.md
-          files: release-assets/*
-          draft: false
-          prerelease: false
