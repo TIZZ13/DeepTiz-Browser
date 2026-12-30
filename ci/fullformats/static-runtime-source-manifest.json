@@ -1,0 +1,62 @@
+[
+  {
+    "component": "mimalloc2",
+    "filename": "mimalloc-2.1.7.tar.gz",
+    "url": "https://github.com/microsoft/mimalloc/archive/v2.1.7/mimalloc-2.1.7.tar.gz",
+    "official_pinned_algorithm": "sha512",
+    "official_pinned_checksum": "4e30976758015c76a146acc1bfc8501e2e5c61b81db77d253de0d58a8edef987669243f232210667b32ef8da3a33286642acb56ba526fd24c4ba925b44403730",
+    "sha256": "0eed39319f139afde8515010ff59baf24de9e47ea316a315398e8027d198202d",
+    "bytes": 1181422,
+    "verified_source_bytes": true
+  },
+  {
+    "component": "musl",
+    "filename": "musl-1.2.5.tar.gz",
+    "url": "https://musl.libc.org/releases/musl-1.2.5.tar.gz",
+    "official_pinned_algorithm": "sha512",
+    "official_pinned_checksum": "7bb7f7833923cd69c7a1a9b8a5f1784bfd5289663eb6061dcd43d583e45987df8a68a1be05d75cc1c88a3f5b610653d1a70f4a9cff4d8f7fd41ae73ee058c17c",
+    "sha256": "a9a118bbe84d8764da0ea0d28b3ab3fae8477fc7e4085d90102b8596fc7c75e4",
+    "bytes": 1080786,
+    "verified_source_bytes": true
+  },
+  {
+    "component": "zlib",
+    "filename": "zlib-1.4.tar.gz",
+    "url": "https://zlib.net/fossils/zlib-1.4.tar.gz",
+    "official_pinned_algorithm": "sha512",
+    "official_pinned_checksum": "13f02285da85956ff722d814695b96807aff7a511ebf4b6d98cf708c353920666093cc18b6653cd7992c8e75c103f7b4baf2de3a105c2db9dcd62bab2c940859",
+    "sha256": "02dd159783677a749c04adbdd02b55b8a2bcc7e054f51b76b549199a916ad584",
+    "bytes": 1507140,
+    "verified_source_bytes": true
+  },
+  {
+    "component": "zstd",
+    "filename": "zstd-1.6.0.tar.gz",
+    "url": "https://github.com/facebook/zstd/archive/v1.6.0.tar.gz",
+    "official_pinned_algorithm": "sha512",
+    "official_pinned_checksum": "da2c039eae103c6c4d1be89601af5a097b46d1598d4b749fe10903b78c5eb797c820869eaa2ef4f4694e70d5f01a44621cd2a0a12050ef69b3e0e4b7e3fcc309",
+    "sha256": "289bb207935e5b4f241239f9832e665fa6b9636c3f87f479e125371e13842b8e",
+    "bytes": 2583537,
+    "verified_source_bytes": true
+  },
+  {
+    "component": "libfuse",
+    "filename": "fuse-3.15.0.tar.xz",
+    "url": "https://github.com/libfuse/libfuse/releases/download/fuse-3.15.0/fuse-3.15.0.tar.xz",
+    "official_pinned_algorithm": "sha256",
+    "official_pinned_checksum": "70589cfd5e1cff7ccd6ac91c86c01be340b227285c5e200baa284e401eea2ca0",
+    "sha256": "70589cfd5e1cff7ccd6ac91c86c01be340b227285c5e200baa284e401eea2ca0",
+    "bytes": 4589124,
+    "verified_source_bytes": true
+  },
+  {
+    "component": "squashfuse",
+    "filename": "squashfuse-0.5.2.tar.gz",
+    "url": "https://github.com/vasi/squashfuse/archive/0.5.2.tar.gz",
+    "official_pinned_algorithm": "sha256",
+    "official_pinned_checksum": "db0238c5981dabbd80ee09ae15387f390091668ca060a7bc38047912491443d3",
+    "sha256": "db0238c5981dabbd80ee09ae15387f390091668ca060a7bc38047912491443d3",
+    "bytes": 75404,
+    "verified_source_bytes": true
+  }
+]
