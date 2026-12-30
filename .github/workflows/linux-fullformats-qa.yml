@@ -23,8 +23,12 @@ jobs:
           path: exact-source
           persist-credentials: false
       - name: Verify authorized public corresponding source and notices exist with exact GitHub digests
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          curl -fsSL --retry 2 --max-time 30 https://api.github.com/repos/TIZZ13/DeepTiz-Browser/releases/tags/v1.2.11 -o "$RUNNER_TEMP/source-release.json"
+          # Authenticated read-only API for standard runner rate-limit protection;
+          # the source companions were independently verified public by the maintainer.
+          curl -fsSL --retry 2 --max-time 30 -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' https://api.github.com/repos/TIZZ13/DeepTiz-Browser/releases/tags/v1.2.11 -o "$RUNNER_TEMP/source-release.json"
           python3 - <<'PYVERIFY'
           import os,json,pathlib
           q=json.loads((pathlib.Path(os.environ['RUNNER_TEMP'])/'source-release.json').read_text());a={x['name']:x for x in q['assets']}
