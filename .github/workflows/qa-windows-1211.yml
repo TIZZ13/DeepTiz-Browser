@@ -1,4 +1,4 @@
-name: QA Windows 1.2.11 (candidate artifacts only)
+name: QA Windows 1.2.11 (evidence only, no binary upload)
 
 on:
   push:
@@ -82,6 +82,32 @@ jobs:
             if (-not (Get-ChildItem $stage -Recurse -File -Filter $n | Select-Object -First 1)) { throw "Missing deployment item: $n" }
           }
           if ((Get-FileHash build\deeptiz-browser.exe -Algorithm SHA256).Hash -ne (Get-FileHash "$stage\deeptiz-browser.exe" -Algorithm SHA256).Hash) { throw 'Deployed application differs from the tested build' }
+          # Packaging-only correction: unmodified release CRT DLLs from official VS REDIST.
+          # Microsoft redistribution terms apply; this job generates evidence only, not public binaries.
+          if (-not $env:VCToolsRedistDir) { throw 'Official VS redistributable directory unavailable' }
+          $redist = (Resolve-Path $env:VCToolsRedistDir).Path
+          $dirs = @(Get-ChildItem (Join-Path $redist 'x64') -Directory | Where-Object { $_.Name -match '^Microsoft\.VC[0-9]+\.CRT$' })
+          if ($dirs.Count -ne 1) { throw 'Ambiguous official x64 release CRT' }
+          $crtDir = $dirs[0]
+          $records = @()
+          foreach ($dll in Get-ChildItem $crtDir.FullName -File -Filter '*.dll') {
+            if ($dll.Name -match '(?i)d\.dll$') { throw "Unexpected debug DLL: $($dll.Name)" }
+            $sig = Get-AuthenticodeSignature $dll.FullName
+            if ($sig.Status -ne 'Valid') { throw "Unverified official CRT signature: $($dll.Name) $($sig.Status)" }
+            $dest = Join-Path $stage $dll.Name
+            Copy-Item $dll.FullName $dest -Force
+            $hash = (Get-FileHash $dll.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ((Get-FileHash $dest -Algorithm SHA256).Hash.ToLowerInvariant() -ne $hash) { throw "CRT copy changed: $($dll.Name)" }
+            $records += [ordered]@{name=$dll.Name;version=$dll.VersionInfo.FileVersion;bytes=$dll.Length;sha256=$hash;signature='Valid';source=("VC/Redist/MSVC/"+(Split-Path $redist -Leaf)+"/x64/"+$crtDir.Name+"/"+$dll.Name)}
+          }
+          foreach ($required in @('msvcp140.dll','msvcp140_1.dll','vcruntime140.dll','vcruntime140_1.dll')) {
+            if (-not ($records | Where-Object { $_.name -eq $required })) { throw "Official app-local runtime missing $required" }
+          }
+          # The old stage only copied vc_redist.exe without running it. App-local deployment
+          # removes that unused installer in this disposable candidate stage, not system components.
+          if (Test-Path (Join-Path $stage 'vc_redist.x64.exe')) { Remove-Item -LiteralPath (Join-Path $stage 'vc_redist.x64.exe') }
+          $records | ConvertTo-Json -Depth 4 | Set-Content dist\MSVC-REDIST.json -Encoding utf8
+          Write-Host "App-local signed release CRT DLLs: $($records.Count)"
       - name: Include Qt runtime provenance and license material
         run: |
           $ErrorActionPreference = 'Stop'
@@ -96,6 +122,25 @@ jobs:
             Copy-Item $dir.FullName (Join-Path $notices "Qt-LICENSES-$i") -Recurse -Force
           }
           Write-Host "Qt SDK license directories copied: $i"
+          $sbom = Join-Path $qtRoot 'sbom'
+          if (Test-Path $sbom -PathType Container) {
+            Copy-Item $sbom (Join-Path $notices 'qt-sdk-sbom') -Recurse -Force
+            Write-Host "Qt SDK SBOM files: $(@(Get-ChildItem $sbom -Recurse -File).Count)"
+          } else { Write-Warning 'Qt SDK SBOM directory absent; full runtime source/notice review remains pending' }
+          Copy-Item dist\MSVC-REDIST.json (Join-Path $notices 'MSVC-REDIST.json')
+          foreach ($n in @('dxcompiler.dll','dxil.dll')) {
+            $version = (Get-Item (Join-Path $stage $n)).VersionInfo.ProductVersion
+            if ($version -notmatch '21d28f727') { throw "DXC source correspondence changed: $n $version" }
+          }
+          Invoke-WebRequest 'https://raw.githubusercontent.com/microsoft/DirectXShaderCompiler/21d28f727ad395b59394815ef76012e432f7e4e5/LICENSE.TXT' -OutFile (Join-Path $notices 'DXC-LICENSE.TXT')
+          Invoke-WebRequest 'https://raw.githubusercontent.com/microsoft/DirectXShaderCompiler/21d28f727ad395b59394815ef76012e432f7e4e5/ThirdPartyNotices.txt' -OutFile (Join-Path $notices 'DXC-ThirdPartyNotices.txt')
+          if ((Get-FileHash (Join-Path $notices 'DXC-LICENSE.TXT') -Algorithm SHA256).Hash.ToLowerInvariant() -ne '27a49e35d1da96eba18fba54bc882667ff0ff8c0254f16f2b6e165d605ba7df8') { throw 'DXC license hash mismatch' }
+          if ((Get-FileHash (Join-Path $notices 'DXC-ThirdPartyNotices.txt') -Algorithm SHA256).Hash.ToLowerInvariant() -ne '19512a5d0a015ef16d167272c164da49a604614a786206212a80ad486ed0be6d') { throw 'DXC notices hash mismatch' }
+          Invoke-WebRequest 'https://learn.microsoft.com/en-us/visualstudio/releases/2026/redistribution' -OutFile (Join-Path $notices 'Microsoft-REDIST-list.html')
+          foreach ($n in @('d3dcompiler_47.dll','dxcompiler.dll','dxil.dll')) {
+            $f = Get-Item (Join-Path $stage $n)
+            Write-Host "$n $($f.VersionInfo.ProductVersion) $((Get-FileHash $f.FullName -Algorithm SHA256).Hash)"
+          }
           Invoke-WebRequest 'https://www.gnu.org/licenses/lgpl-3.0.txt' -OutFile (Join-Path $notices 'LGPL-3.0.txt')
           Invoke-WebRequest 'https://doc.qt.io/qtwebengine/qtwebengine-licensing.html' -OutFile (Join-Path $notices 'Qt-WebEngine-Licensing.html')
           Invoke-WebRequest 'https://doc.qt.io/qt-6/licensing.html' -OutFile (Join-Path $notices 'Qt-Licensing.html')
@@ -107,14 +152,26 @@ jobs:
           Qt licensing: https://doc.qt.io/qt-6/licensing.html
           Qt WebEngine third-party notices: https://doc.qt.io/qtwebengine/qtwebengine-licensing.html
           Corresponding upstream source archives: https://download.qt.io/official_releases/qt/6.12/6.12.1/submodules/
-          Qt WebEngine sources: https://code.qt.io/cgit/qt/qtwebengine.git/
+          Qt WebEngine extension source 6.140.1: https://download.qt.io/official_releases/qtwebengine/6.140/6.140.1/src/
+          Chromium 140.0.7339.264, security backports 158.0.8127.89: https://wiki.qt.io/QtWebEngine/ChromiumVersions
+          DXC/dxil source commit: https://github.com/microsoft/DirectXShaderCompiler/tree/21d28f727ad395b59394815ef76012e432f7e4e5
+          LGPL replacement: close DeepTiz, unpack the ZIP in a separate directory, replace the ABI-compatible Qt runtime DLLs/plugins/WebEngine resources there with your own source build, and run deeptiz-browser.exe. No signature check of a user-modified app-local Qt runtime is imposed by DeepTiz; rebuild the app from the exact published source with your Qt prefix if needed.
+          Shared source/third-party notices and corresponding source maintenance plan remain a distinct release gate.
           Qt SDK license directories copied from the downloaded official SDK: $i.
           Qt runtime deployment by windeployqt; packaged runtime/license provenance must be reviewed before public release.
-          Microsoft Visual C++ redistributable runtime deployed by windeployqt from the licensed standard build environment.
+          Microsoft Visual C++ app-local unmodified release CRT DLLs came from the official VS redist directory, with SHA-256, version and signature evidence in MSVC-REDIST.json. Public redistribution remains subject to applicable Microsoft license terms.
           Inno Setup review candidate is unsigned. No independent audit or Windows 10/11 physical-machine test is implied.
           "@ | Set-Content (Join-Path $notices 'RUNTIME-NOTICE.txt') -Encoding utf8
           $zip = Join-Path (Resolve-Path dist).Path 'DeepTiz-Browser-1.2.11-win64.zip'
           Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $zip -Force
+          $inventory = foreach ($file in (Get-ChildItem $stage -Recurse -File | Sort-Object FullName)) {
+            $rel = $file.FullName.Substring($stage.Length + 1).Replace('\','/')
+            $rel + [char]9 + $file.Length + [char]9 + (Get-FileHash $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          }
+          $inventory | Set-Content dist\WINDOWS-RUNTIME-INVENTORY.tsv -Encoding utf8
+          if (Test-Path (Join-Path $notices 'qt-sdk-sbom')) {
+            Copy-Item (Join-Path $notices 'qt-sdk-sbom') dist\qt-sdk-sbom -Recurse -Force
+          }
       - name: Install pinned official Inno Setup on disposable runner
         run: |
           $ErrorActionPreference = 'Stop'
@@ -171,7 +228,8 @@ jobs:
             }
           }
           @'
-          import http.server, json, os, pathlib, socket, subprocess, sys, threading, time, urllib.request, urllib.parse
+          import http.server, json, os, pathlib, socket, subprocess, sys, threading, time, urllib.request, urllib.parse, ctypes
+          from ctypes import wintypes
           opener=urllib.request.build_opener(urllib.request.ProxyHandler({}))
           hits=[]
           os.environ['NO_PROXY']='127.0.0.1,localhost'
@@ -191,6 +249,32 @@ jobs:
               def log_message(self, *args): pass
           web = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Fixture)
           threading.Thread(target=web.serve_forever, daemon=True).start()
+          def loaded_app_local(pid, exe):
+              kernel=ctypes.WinDLL('kernel32',use_last_error=True); psapi=ctypes.WinDLL('psapi',use_last_error=True)
+              kernel.OpenProcess.argtypes=[wintypes.DWORD,wintypes.BOOL,wintypes.DWORD]; kernel.OpenProcess.restype=wintypes.HANDLE
+              kernel.CloseHandle.argtypes=[wintypes.HANDLE]; kernel.CloseHandle.restype=wintypes.BOOL
+              psapi.EnumProcessModulesEx.argtypes=[wintypes.HANDLE,ctypes.POINTER(wintypes.HMODULE),wintypes.DWORD,ctypes.POINTER(wintypes.DWORD),wintypes.DWORD]; psapi.EnumProcessModulesEx.restype=wintypes.BOOL
+              psapi.GetModuleFileNameExW.argtypes=[wintypes.HANDLE,wintypes.HMODULE,wintypes.LPWSTR,wintypes.DWORD]; psapi.GetModuleFileNameExW.restype=wintypes.DWORD
+              handle=kernel.OpenProcess(0x0400|0x0010,False,pid)
+              if not handle: raise ctypes.WinError(ctypes.get_last_error())
+              try:
+                  array=(wintypes.HMODULE*4096)(); needed=wintypes.DWORD()
+                  if not psapi.EnumProcessModulesEx(handle,array,ctypes.sizeof(array),ctypes.byref(needed),3): raise ctypes.WinError(ctypes.get_last_error())
+                  if needed.value>ctypes.sizeof(array): raise RuntimeError('module list too large')
+                  paths={}
+                  for m in array[:needed.value//ctypes.sizeof(wintypes.HMODULE)]:
+                      buf=ctypes.create_unicode_buffer(32768)
+                      if psapi.GetModuleFileNameExW(handle,m,buf,len(buf)):
+                          p=pathlib.Path(buf.value);paths[p.name.lower()]=p
+                  wanted=('msvcp140.dll','msvcp140_1.dll','vcruntime140.dll','vcruntime140_1.dll','qt6core.dll','qt6webenginecore.dll')
+                  result={}
+                  for name in wanted:
+                      actual=paths.get(name)
+                      if actual is None or os.path.normcase(str(actual.resolve()))!=os.path.normcase(str((exe.parent/name).resolve())):
+                          raise RuntimeError('DLL did not load from app-local directory: '+name+' '+str(actual))
+                      result[name]='application directory'
+                  return result
+              finally: kernel.CloseHandle(handle)
           def smoke(exe, profile):
               profile.mkdir(parents=True)
               appdata = profile / 'roaming'; local = profile / 'local'
@@ -218,8 +302,9 @@ jobs:
                               for t in targets:
                                   actual=urllib.parse.urlsplit(t.get('url',''))
                                   if actual.hostname=='127.0.0.1' and actual.port==web.server_port and t.get('title','').startswith('DT-QA-PASS|') and len(hits)>start_hits:
+                                      modules=loaded_app_local(proc.pid,exe)
                                       ok=True
-                                      return {'javascript_fixture':'pass','title':t['title'],'process_started':True,'http_requests':len(hits)-start_hits}
+                                      return {'javascript_fixture':'pass','title':t['title'],'process_started':True,'http_requests':len(hits)-start_hits,'loaded_modules':modules}
                           except (OSError,ValueError) as err: last_error=str(err)
                           time.sleep(.5)
                       raise RuntimeError('packaged WebEngine did not render the offline fixture')
@@ -261,15 +346,17 @@ jobs:
           # Generate only the actual checksum lines (no signatures or release writes).
           $lines | Set-Content dist\SHA256SUMS -Encoding ascii
           if (git status --porcelain --untracked-files=no) { throw 'Tracked application source changed during build' }
-      - name: Upload review artifacts only (not GitHub Release)
+      - name: Upload evidence only (no runtime binaries or release files)
+        if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: windows-1.2.11-candidate
+          name: windows-1.2.11-QA-evidence-no-binaries
           path: |
-            dist/DeepTiz-Browser-1.2.11-win64.zip
-            dist/DeepTiz-Browser-1.2.11-win64-setup.exe
             dist/WINDOWS-QA.json
+            dist/MSVC-REDIST.json
+            dist/WINDOWS-RUNTIME-INVENTORY.tsv
+            dist/qt-sdk-sbom/
             dist/SHA256SUMS
-          if-no-files-found: error
+          if-no-files-found: warn
           retention-days: 3
           compression-level: 0
