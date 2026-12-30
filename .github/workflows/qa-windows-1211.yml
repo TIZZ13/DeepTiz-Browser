@@ -39,7 +39,7 @@ jobs:
             @{name='DeepTiz-Browser-1.2.11-third-party-sources.tar';size=1526784000;sha='c1324be805c312d6bd623a8b79a264b99051d36eb67aa0ddda31b04523471a2b'},
             @{name='QT-6.12.1-WebEngine-6.140.1-SOURCE-LICENSE-TEXTS.zip';size=2577688;sha='62ffa2fac93b124e7bedff8a61fbb201c787b309a3d39fe779c7cca4bee46bfa'},
             @{name='THIRD-PARTY-SOURCE-REBUILD.md';size=11240;sha='c5e10771420b3ebc2d4cfd3f8fa2d643a294c89a8299bb4b4f7b480bbc8ed6e2'},
-            @{name='THIRD-PARTY-SOURCE-MANIFEST.sha256';size=51597;sha='7e4595d7c6c88b1a6f7f8151e4f17fe960e5a0c315da614e8ebc3a949'}
+            @{name='THIRD-PARTY-SOURCE-MANIFEST.sha256';size=51597;sha='7e4595d7c6c88b1a6f7f8151e4f17ec7e214fe960e5a0c315da614e8ebc3a949'}
           )
           foreach ($e in $expected) {
             $a = @($r.assets | Where-Object { $_.name -eq $e.name })
@@ -172,7 +172,7 @@ jobs:
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
           if ((Get-FileHash (Join-Path $notices 'THIRD-PARTY-SOURCE-REBUILD.md') -Algorithm SHA256).Hash.ToLowerInvariant() -ne 'c5e10771420b3ebc2d4cfd3f8fa2d643a294c89a8299bb4b4f7b480bbc8ed6e2') { throw 'Source rebuild instructions changed' }
-          if ((Get-FileHash (Join-Path $notices 'THIRD-PARTY-SOURCE-MANIFEST.sha256') -Algorithm SHA256).Hash.ToLowerInvariant() -ne '7e4595d7c6c88b1a6f7f8151e4f17fe960e5a0c315da614e8ebc3a949') { throw 'Public source manifest changed' }
+          if ((Get-FileHash (Join-Path $notices 'THIRD-PARTY-SOURCE-MANIFEST.sha256') -Algorithm SHA256).Hash.ToLowerInvariant() -ne '7e4595d7c6c88b1a6f7f8151e4f17ec7e214fe960e5a0c315da614e8ebc3a949') { throw 'Public source manifest changed' }
           @'
           import pathlib,zipfile,hashlib,json,re,sys
           notices=pathlib.Path(sys.argv[1]);evidence=pathlib.Path(sys.argv[2])
