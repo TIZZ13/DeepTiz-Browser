@@ -97,6 +97,8 @@ jobs:
           }
           Write-Host "Qt SDK license directories copied: $i"
           Invoke-WebRequest 'https://www.gnu.org/licenses/lgpl-3.0.txt' -OutFile (Join-Path $notices 'LGPL-3.0.txt')
+          Invoke-WebRequest 'https://doc.qt.io/qtwebengine/qtwebengine-licensing.html' -OutFile (Join-Path $notices 'Qt-WebEngine-Licensing.html')
+          Invoke-WebRequest 'https://doc.qt.io/qt-6/licensing.html' -OutFile (Join-Path $notices 'Qt-Licensing.html')
           @"
           DeepTiz Browser 1.2.11 Windows x64 review candidate.
           Source: https://github.com/TIZZ13/DeepTiz-Browser/tree/e76209ed5697dc54827eed152394c765f1a83adc
@@ -169,13 +171,17 @@ jobs:
             }
           }
           @'
-          import http.server, json, os, pathlib, socket, subprocess, sys, threading, time, urllib.request
+          import http.server, json, os, pathlib, socket, subprocess, sys, threading, time, urllib.request, urllib.parse
+          opener=urllib.request.build_opener(urllib.request.ProxyHandler({}))
+          hits=[]
+          os.environ['NO_PROXY']='127.0.0.1,localhost'
           def port():
               with socket.socket() as sock:
                   sock.bind(("127.0.0.1", 0))
                   return sock.getsockname()[1]
           class Fixture(http.server.BaseHTTPRequestHandler):
               def do_GET(self):
+                  hits.append(self.path)
                   page = b"""<!doctype html><meta charset=utf-8><title>starting</title><body>DeepTiz offline fixture<script>
                   let v=document.createElement('video'), a=document.createElement('audio');
                   document.title='DT-QA-PASS|vp9='+v.canPlayType('video/webm; codecs="vp9"')+
@@ -190,32 +196,42 @@ jobs:
               appdata = profile / 'roaming'; local = profile / 'local'
               conf = appdata / 'DeepTiz Browser'; conf.mkdir(parents=True)
               local.mkdir()
-              (conf/'settings.json').write_text(json.dumps({'onboardingDone':True,'setupDone':True,'language':'en','autoUpdate':False,'adblock':False,'filterLists':False,'bookmarkUpdates':False,'dohEnabled':False,'privacyPreset':'custom'}))
+              (conf/'settings.json').write_text(json.dumps({'onboardingDone':True,'setupDone':True,'language':'en','autoUpdate':False,'adblock':False,'filterLists':False,'bookmarkUpdates':False,'dohEnabled':False,'httpsOnly':False,'proxyMode':'none','safeBrowsing':False,'privacyPreset':'custom'}))
               debug = port()
               env=os.environ.copy()
               for k in ('QT_ROOT_DIR','Qt6_DIR','Qt6_ROOT','QML2_IMPORT_PATH','QT_PLUGIN_PATH','QT_QPA_PLATFORM_PLUGIN_PATH'):
                   env.pop(k,None)
-              env.update(APPDATA=str(appdata),LOCALAPPDATA=str(local),PATH=os.environ['SystemRoot']+'\\System32;'+os.environ['SystemRoot'],QT_QPA_PLATFORM='offscreen',QTWEBENGINE_REMOTE_DEBUGGING='127.0.0.1:'+str(debug),DEEPTIZ_SOFTWARE_GPU='1',DEEPTIZ_TEST_NOACTIVATE='1',DEEPTIZ_NO_UPDATE_PROMPT='1')
+              env.pop('DEEPTIZ_TEST_NOACTIVATE',None)
+              env.update(APPDATA=str(appdata),LOCALAPPDATA=str(local),PATH=os.environ['SystemRoot']+'\\System32;'+os.environ['SystemRoot'],QT_QPA_PLATFORM='windows',QTWEBENGINE_REMOTE_DEBUGGING='127.0.0.1:'+str(debug),DEEPTIZ_SOFTWARE_GPU='1',DEEPTIZ_NO_UPDATE_PROMPT='1',NO_PROXY='127.0.0.1,localhost',QT_LOGGING_RULES='qt.webenginecontext.debug=true')
               addr='http://127.0.0.1:'+str(web.server_port)+'/fixture'
               with (profile/'launch.log').open('wb') as log:
-                  proc=subprocess.Popen([str(exe),addr],cwd=str(exe.parent),env=env,stdout=log,stderr=log)
+                  last_targets=[]; last_error=''; start_hits=len(hits); ok=False
+                  proc=subprocess.Popen([str(exe),'--url',addr],cwd=str(exe.parent),env=env,stdout=log,stderr=log)
                   try:
-                      until=time.monotonic()+70
+                      until=time.monotonic()+95
                       while time.monotonic()<until:
                           if proc.poll() is not None: raise RuntimeError('browser exited: '+str(proc.returncode))
                           try:
-                              with urllib.request.urlopen('http://127.0.0.1:'+str(debug)+'/json/list',timeout=2) as reply:
+                              with opener.open('http://127.0.0.1:'+str(debug)+'/json/list',timeout=2) as reply:
                                   targets=json.load(reply)
+                              last_targets=[{'url':t.get('url'),'title':t.get('title')} for t in targets]
                               for t in targets:
-                                  if t.get('url')==addr and t.get('title','').startswith('DT-QA-PASS|'):
-                                      return {'javascript_fixture':'pass','title':t['title'],'process_started':True}
-                          except (OSError,ValueError): pass
+                                  actual=urllib.parse.urlsplit(t.get('url',''))
+                                  if actual.hostname=='127.0.0.1' and actual.port==web.server_port and t.get('title','').startswith('DT-QA-PASS|') and len(hits)>start_hits:
+                                      ok=True
+                                      return {'javascript_fixture':'pass','title':t['title'],'process_started':True,'http_requests':len(hits)-start_hits}
+                          except (OSError,ValueError) as err: last_error=str(err)
                           time.sleep(.5)
                       raise RuntimeError('packaged WebEngine did not render the offline fixture')
                   finally:
                       if proc.poll() is None: subprocess.run(['taskkill','/PID',str(proc.pid),'/T','/F'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,check=False)
                       try: proc.wait(timeout=10)
                       except subprocess.TimeoutExpired: proc.kill(); proc.wait()
+                      log.flush()
+                      if not ok:
+                          print('Rendered-target diagnostic:',json.dumps(last_targets),flush=True)
+                          print('Last CDP error:',last_error,'Fixture HTTP requests:',len(hits)-start_hits,flush=True)
+                          print('Packaged native launch log:',(profile/'launch.log').read_bytes()[-12000:].decode(errors='replace'),flush=True)
           root=pathlib.Path(sys.argv[1])
           result={'source_commit':'e76209ed5697dc54827eed152394c765f1a83adc','runner':'Windows hosted CI (not physical Windows 10/11)','zip':smoke(root/'zip'/'deeptiz-browser.exe',root/'zip-profile'),'installed':smoke(root/'installed'/'deeptiz-browser.exe',root/'installed-profile'),'media_note':'canPlayType capability only, not complete real-media playback or DRM validation'}
           web.shutdown()
