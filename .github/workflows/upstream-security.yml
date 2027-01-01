@@ -35,7 +35,7 @@ jobs:
           fi
       - name: Open security update pull request
         if: steps.check.outputs.updated == 'true'
-        uses: peter-evans/create-pull-request@v6
+        uses: peter-evans/create-pull-request@v7
         with:
           branch: security/qt-${{ steps.check.outputs.version }}
           delete-branch: true
