@@ -59,7 +59,7 @@ jobs:
         run: echo "version=$(cat .github/qt-version)" >> "$GITHUB_OUTPUT"
 
       - name: Install Python for Qt archive extraction
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: '3.13'
 
